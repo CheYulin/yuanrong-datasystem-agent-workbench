@@ -1,0 +1,33 @@
+{
+  "type": "new self-built experimental port, not the private provider",
+  "reference_pr": "https://github.com/volcengine/OpenViking/pull/2520",
+  "reference_branch_sha": "ebd3e08d30dbfc41a3b4dc804ddcffa6df1ca292",
+  "openviking_sha": "b8e88959f3ab437b4d08514eceaa7221cca470dc",
+  "datasystem_sha": "5693607ffadabd4a450e3bceca93ee7373d8defd",
+  "scope": "single-host exclusive namespace; one owner; real DS KV whole-record commits",
+  "abi_header_sha256": "820b512d9d365cbfc8777a402b810e9f3d3f3ab18ebab41fc84964acf7604609",
+  "json_header_sha256": "9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6",
+  "local_validation": {
+    "provider_syntax": "passed: g++ C++17 Wall Wextra Wpedantic against current DS/OV headers",
+    "contract_harness_syntax": "passed",
+    "runtime_contract": "not run here; requires SDK library + live worker"
+  },
+  "known_limits": [
+    "not multi-host or HA",
+    "whole-state serialization and copies",
+    "read+write amplification",
+    "per-handle mutex",
+    "state record max32MiB by default",
+    "manual cleanup/new namespace after abnormal or uncertain close"
+  ],
+  "trace_config": {
+    "threshold_param": "trace_threshold_us",
+    "method": "public KVClient::UpdateConfig after Init; MonitorConfigPath empty",
+    "client_flags": [
+      "client_slow_log_process_slower_than",
+      "client_slow_log_rpc_slower_than"
+    ],
+    "requires": "DATASYSTEM_CLIENT_CONFIG_PATH unset",
+    "audit": "measured pid/tid/monotonic/lock/SDK/codec/copy/bytes; emission excluded from duration"
+  }
+}

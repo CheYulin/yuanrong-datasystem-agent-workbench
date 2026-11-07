@@ -1,0 +1,490 @@
+diff --git a/scripts/trace_analysis/collection_bands.py b/scripts/trace_analysis/collection_bands.py
+new file mode 100644
+index 0000000..5c0a4f1
+--- /dev/null
++++ b/scripts/trace_analysis/collection_bands.py
+@@ -0,0 +1,62 @@
++"""Classify complete raw-log Runs from already-triaged SDK root access facts."""
++from collections import Counter
++
++from .ingest.triage import ACCESS_RE
++
++RAW_BANDS = ("<5ms", "5–7ms", "7–10ms", "10–20ms", ">20ms",
++             "错误（SDK根操作失败）", "未观测（SDK根操作）")
++
++
++def _root_fact(trace):
++    facts = {}
++    for item in trace.get("evidence", []):
++        match = ACCESS_RE.search(item.get("text", ""))
++        if match is None or match.group(2) != "DS_KV_CLIENT_GET":
++            continue
++        status, _, duration, _ = match.groups()
++        key = item["text"].strip()
++        facts.setdefault(key, {"status": int(status), "duration_us": int(duration),
++                               "source": {field: item.get(field)
++                                          for field in ("source", "member", "line")}})
++    if len(facts) != 1:
++        return {"status": None, "duration_us": None,
++                "reason": "missing_root_access" if not facts else "ambiguous_root_access"}
++    return next(iter(facts.values()))
++
++
++def _band(fact):
++    if fact["status"] is None or fact["duration_us"] is None:
++        return RAW_BANDS[-1]
++    if fact["status"] != 0:
++        return RAW_BANDS[-2]
++    duration = fact["duration_us"]
++    for limit, label in ((5000, "<5ms"), (7000, "5–7ms"), (10000, "7–10ms")):
++        if duration < limit:
++            return label
++    return "10–20ms" if duration <= 20000 else ">20ms"
++
++
++def raw_band_index(summary, rows):
++    traces = summary.get("traces")
++    if not isinstance(traces, dict):
++        raise ValueError("raw_logs input_layout requires a Triage traces mapping")
++    ids = [row.get("trace_id") for row in rows]
++    if any(not isinstance(trace, str) or not trace for trace in ids) or len(set(ids)) != len(ids):
++        raise ValueError("raw_logs read model has invalid or duplicate Trace IDs")
++    missing = set(ids) - traces.keys()
++    if missing:
++        raise ValueError(f"raw_logs read model has {len(missing)} unmatched Trace IDs in Triage")
++    mapping, observations = {}, {}
++    for trace_id in ids:
++        fact = _root_fact(traces[trace_id])
++        label = _band(fact)
++        mapping[trace_id] = label
++        observations[trace_id] = {"band": label, **fact}
++    counts = Counter(mapping.values())
++    provenance = {"schema_version": 1, "input_layout": "raw_logs",
++                  "method": "triage_evidence_sdk_root_access", "operation": "DS_KV_CLIENT_GET",
++                  "boundary_us": {"lt_5000": "<5ms", "lt_7000": "5–7ms",
++                                  "lt_10000": "7–10ms", "le_20000": "10–20ms"},
++                  "trace_count": len(ids), "band_counts": dict(counts),
++                  "observations": observations}
++    return mapping, counts, provenance
+diff --git a/scripts/trace_analysis/delivery_validation.py b/scripts/trace_analysis/delivery_validation.py
+index b64298f..5ed3059 100644
+--- a/scripts/trace_analysis/delivery_validation.py
++++ b/scripts/trace_analysis/delivery_validation.py
+@@ -2,12 +2,14 @@
+ from __future__ import annotations
+ 
+ import json
++import math
+ from pathlib import Path
+ 
+ from .validation import validate_data, validate_write_data
+ from .evidence.normalized import summary_digest
+ from .orchestration.publication import current_publication, validate_publication
+ from .analysis.issue_model import validate_issue_model
++from .collection_bands import raw_band_index
+ 
+ MODEL_FIELDS = ("triage_json", "evidence_json", "analysis_json", "write_analysis_json",
+                 "numa_analysis_json", "issues_analysis_json")
+@@ -55,6 +57,15 @@ def _mapping(value):
+     return value if isinstance(value, dict) else {}
+ 
+ 
++def _raw_quantile(facts, ratio):
++    values = sorted(fact["duration_us"] / 1000.0 for fact in facts if fact["duration_us"] is not None)
++    if not values:
++        return None
++    position = (len(values) - 1) * ratio
++    low, high = math.floor(position), math.ceil(position)
++    return round(values[low] + (values[high] - values[low]) * (position - low), 3)
++
++
+ def _compare(actual, expected, label, errors):
+     if actual != expected or type(actual) is not int:
+         errors.append(f"{label}: expected {expected}, got {actual}")
+@@ -132,6 +143,32 @@ def _model_checks(root, cfg, run, errors):
+             if run.get("issue_summary") != issue_model.get("counts"):
+                 errors.append(f"{cfg['id']}.issues: suite issue summary differs from model")
+     triage = models.get("triage_json", {})
++    if cfg.get("input_layout") == "raw_logs":
++        try:
++            if run.get("input_layout") != "raw_logs":
++                errors.append(f"{cfg['id']}.input_layout: differs from raw_logs manifest")
++            _, expected_counts, expected_provenance = raw_band_index(
++                triage, models.get("analysis_json", {}).get("traces", []))
++            if run.get("band_provenance") != expected_provenance:
++                errors.append(f"{cfg['id']}.band_provenance: differs from Triage SDK root evidence")
++            actual_counts = {label: band.get("sample_count") for label, band in run.get("bands", {}).items()
++                             if band.get("sample_count")}
++            if actual_counts != dict(expected_counts):
++                errors.append(f"{cfg['id']}.bands: differs from Triage SDK root evidence")
++            facts = list(expected_provenance["observations"].values())
++            overview_read = _mapping(_mapping(run.get("overview_summary")).get("read"))
++            if overview_read.get("bands") != dict(expected_counts):
++                errors.append(f"{cfg['id']}.overview.bands: differs from Triage SDK root evidence")
++            for label, band in run.get("bands", {}).items():
++                band_facts = [fact for fact in facts if fact["band"] == label]
++                for field, ratio in (("client_p50_ms", .5), ("client_p90_ms", .9), ("client_max_ms", 1.0)):
++                    if band.get(field) != _raw_quantile(band_facts, ratio):
++                        errors.append(f"{cfg['id']}.bands.{label}.{field}: differs from SDK roots")
++            for field, ratio in (("p50_ms", .5), ("p90_ms", .9), ("max_ms", 1.0)):
++                if overview_read.get(field) != _raw_quantile(facts, ratio):
++                    errors.append(f"{cfg['id']}.overview.{field}: differs from SDK roots")
++        except (KeyError, TypeError, ValueError) as error:
++            errors.append(f"{cfg['id']}.raw_logs: {error}")
+     source_ids = set(triage.get("traces", {})) if isinstance(triage.get("traces"), dict) else set()
+     if "trace_count" in triage:
+         _compare(triage["trace_count"], len(source_ids), f"{cfg['id']}.triage.trace_count", errors)
+diff --git a/scripts/trace_analysis/overview.py b/scripts/trace_analysis/overview.py
+index b490460..4ef1c1c 100644
+--- a/scripts/trace_analysis/overview.py
++++ b/scripts/trace_analysis/overview.py
+@@ -94,7 +94,9 @@ def render(suite, echarts_source):
+     data = {"schema_version": 1, "title": suite["title"],
+             "source_ref": suite.get("tool_head") or suite.get("source_ref"),
+             "source_note": suite.get("source_note") or "源码参考基线不等于已确认部署版本",
+-            "sampling": suite.get("sampling") or {}, "bands": BANDS,
++            "sampling": suite.get("sampling") or {},
++            "bands": (suite["band_order"] if any(run.get("input_layout") == "raw_logs"
++                                                  for run in suite["runs"]) else BANDS),
+             "runs": [run["overview_summary"] for run in suite["runs"]],
+             "notes": suite.get("overview") or [], "focus": suite.get("focus") or {},
+             "downloads": (
+diff --git a/scripts/trace_analysis/pipeline.py b/scripts/trace_analysis/pipeline.py
+index bed4ab5..bf886e1 100644
+--- a/scripts/trace_analysis/pipeline.py
++++ b/scripts/trace_analysis/pipeline.py
+@@ -248,7 +248,7 @@ def run_one(config, manifest, output_root, force, resume, tool_hash, budget=None
+ 
+     metadata_keys = (
+         "id", "label", "implementation", "local_cache", "placement", "read_path",
+-        "size", "load", "client_shape", "case_study_only", "sampling_cap_per_band",
++        "size", "load", "client_shape", "case_study_only", "sampling_cap_per_band", "input_layout",
+     )
+     provenance = {}
+     for stage, result in (("triage", triage_result), ("evidence", evidence_result), ("read", read_result),
+@@ -326,6 +326,8 @@ def preflight_pipeline(manifest_path: Path) -> dict[str, Any]:
+         raise ValueError("pipeline manifest requires source_head and source_base")
+     for cfg in runs:
+         validate_run_booleans(cfg)
++        if cfg.get("input_layout", "classified_traces") not in ("classified_traces", "raw_logs"):
++            raise ValueError("input_layout must be classified_traces or raw_logs")
+         _read_view(cfg)
+         run_id = str(cfg.get("id", ""))
+         if run_id in {"", ".", ".."} or any(c in run_id for c in "/\\:"):
+diff --git a/scripts/trace_analysis/suite.py b/scripts/trace_analysis/suite.py
+index e1ab0ea..cd36b9d 100644
+--- a/scripts/trace_analysis/suite.py
++++ b/scripts/trace_analysis/suite.py
+@@ -17,6 +17,7 @@ import sys
+ from .resources import echarts_path
+ from .delivery_validation import validate_suite
+ from .archive import collection_cohort, trace_member_id
++from .collection_bands import RAW_BANDS, raw_band_index
+ from . import overview as ds_trace_overview
+ 
+ SCHEMA_VERSION = 1
+@@ -213,8 +214,9 @@ def _control_insights(runs: list[dict[str, Any]], groups: list[dict[str, Any]])
+     insights: list[dict[str, str]] = []
+     for group in groups:
+         members = [by_id[run_id] for run_id in group["run_ids"]]
+-        for band in BANDS:
+-            if not all(run["bands"][band]["sample_count"] for run in members):
++        for band in members[0]["bands"]:
++            if not all(run["bands"][band]["sample_count"] and
++                       run["bands"][band]["client_p90_ms"] is not None for run in members):
+                 continue
+             parts = []
+             for run in members:
+@@ -256,18 +258,35 @@ def build_suite(manifest: dict[str, Any]) -> dict[str, Any]:
+         if not analysis_path.is_file():
+             raise ValueError(f"analysis JSON not found: {analysis_path}")
+         analysis = json.loads(analysis_path.read_text(encoding="utf-8"))
+-        trace_bands, member_counts = _archive_trace_bands(archive_path)
+-        grouped = {label: [] for label in BANDS}
++        layout = cfg.get("input_layout") or "classified_traces"
++        band_provenance = None
++        if layout == "raw_logs":
++            summary_path = Path(cfg["triage_json"])
++            summary = json.loads(summary_path.read_text(encoding="utf-8"))
++            trace_bands, member_counts, band_provenance = raw_band_index(summary, analysis.get("traces", []))
++            run_bands = RAW_BANDS
++        elif layout == "classified_traces":
++            trace_bands, member_counts = _archive_trace_bands(archive_path)
++            run_bands = BANDS
++        else:
++            raise ValueError("input_layout must be classified_traces or raw_logs")
++        grouped = {label: [] for label in run_bands}
+         unmatched: list[str] = []
+         for row in analysis.get("traces", []):
+             band = trace_bands.get(row.get("trace_id"))
+             if band is None:
+                 unmatched.append(str(row.get("trace_id")))
+             else:
+-                grouped[band].append(row)
++                band_row = row
++                if band_provenance is not None:
++                    fact = band_provenance["observations"][row["trace_id"]]
++                    band_row = {**row, "client_ms": (fact["duration_us"] / 1000.0
++                                                     if fact["duration_us"] is not None else None),
++                                "failed": fact["status"] is not None and fact["status"] != 0}
++                grouped[band].append(band_row)
+         if unmatched:
+             raise ValueError(f"run {cfg['id']} has {len(unmatched)} unmatched Trace IDs")
+-        cap = int(cfg.get("sampling_cap_per_band") or cap_default)
++        cap = 0 if layout == "raw_logs" else int(cfg.get("sampling_cap_per_band") or cap_default)
+         run_keys = (
+             "id",
+             "label",
+@@ -288,6 +307,7 @@ def build_suite(manifest: dict[str, Any]) -> dict[str, Any]:
+             "write_analysis_json",
+             "numa_analysis_json",
+             "case_study_only",
++            "input_layout",
+         )
+         run = {key: cfg.get(key) for key in run_keys}
+         if cfg.get("issues_analysis_json"):
+@@ -348,17 +368,31 @@ def build_suite(manifest: dict[str, Any]) -> dict[str, Any]:
+                 "unmatched_trace_count": 0,
+                 "bands": {
+                     label: _summarize_band(grouped[label], member_counts[label], cap)
+-                    for label in BANDS
++                    for label in run_bands
+                 },
+             }
+         )
++        if band_provenance is not None:
++            run["band_provenance"] = band_provenance
+         if issue_model is not None:
+             run["issue_summary"] = issue_model["counts"]
+         run["overview_summary"] = ds_trace_overview.summarize_run(cfg, analysis, write_model, numa_model)
++        if band_provenance is not None:
++            run["overview_summary"]["read"]["bands"] = dict(member_counts)
++            run["overview_summary"]["read"]["band_source"] = band_provenance["method"]
++            latencies = [fact["duration_us"] / 1000.0 for fact in band_provenance["observations"].values()
++                         if fact["duration_us"] is not None]
++            for field, ratio in (("p50_ms", .5), ("p90_ms", .9), ("max_ms", 1.0)):
++                run["overview_summary"]["read"][field] = _percentile(latencies, ratio)
+         if issue_model is not None:
+             run["overview_summary"]["issues"] = issue_model["counts"]
+         runs.append(run)
+     control_groups = _control_groups(runs)
++    raw_present = any(run.get("input_layout") == "raw_logs" for run in runs)
++    band_order = list(dict.fromkeys(label for run in runs for label in run["bands"]))
++    for run in runs:
++        for label in band_order:
++            run["bands"].setdefault(label, _summarize_band([], 0, 0))
+     return {
+         "schema_version": SCHEMA_VERSION,
+         "title": manifest.get("title") or "DataSystem 多Run分档关键瓶颈分析",
+@@ -368,15 +402,16 @@ def build_suite(manifest: dict[str, Any]) -> dict[str, Any]:
+         "sampling": manifest.get("sampling") or {},
+         "overview": manifest.get("overview") or [],
+         "runs": runs,
++        "band_order": band_order,
+         "control_groups": control_groups,
+         "insights": _control_insights(runs, control_groups),
+         "limitations": [
+-            "Per-band counts are capped anomaly samples, not occurrence rates or a "
+-            "denominator for benefit percentages.",
++            ("Explicit raw_logs Runs classify all read-model Traces from Triage SDK root access facts; "
++             "missing or ambiguous roots remain unobserved. Counts describe this collected Run, not production incidence."
++             if raw_present else "Per-band counts are capped anomaly samples, not occurrence rates or a denominator for benefit percentages."),
+             "Each run remains isolated; control-variable comparisons use normalized "
+             "within-band composition and latency only.",
+-            "Archive access is limited to member names for band provenance; trace content "
+-            "is parsed only by ds_trace_analysis.py triage.",
++            "Legacy classified_traces uses archive member names; explicit raw_logs uses existing Triage evidence, with no second raw-log parser.",
+             "Missing RPC, URMA, CPU, lock, or scheduling evidence remains unobserved and is never normalized to zero.",
+         ],
+     }
+@@ -385,7 +420,7 @@ def build_suite(manifest: dict[str, Any]) -> dict[str, Any]:
+ def load_manifest(path: Path) -> dict[str, Any]:
+     manifest = json.loads(path.read_text(encoding="utf-8"))
+     for run in manifest.get("runs") or []:
+-        for field in ("input_archive", "analysis_json", "write_analysis_json", "numa_analysis_json",
++        for field in ("input_archive", "analysis_json", "write_analysis_json", "numa_analysis_json", "triage_json",
+                       "issues_analysis_json"):
+             if not run.get(field):
+                 continue
+@@ -499,13 +534,16 @@ def render_suite_html(suite: dict[str, Any], echarts_source: str) -> str:
+     template = HTML.replace("__REPORT_TITLE__", html.escape(str(suite["title"])))
+     template = template.replace(
+         "const BAND_ORDER=['5–7ms','7–10ms','10–20ms','>20ms']",
+-        "const BAND_ORDER=" + json.dumps(BANDS, ensure_ascii=False),
++        "const BAND_ORDER=" + json.dumps(suite.get("band_order", BANDS), ensure_ascii=False),
+     )
+     template = template.replace(
+         "</head>",
+         '<style>body *{font-family:"Microsoft YaHei","微软雅黑",sans-serif!important}</style></head>',
+         1,
+     )
++    if any(run.get("input_layout") == "raw_logs" for run in suite["runs"]):
++        template = template.replace("本报告使用 capped anomaly samples。每档达到上限只表示采集封顶，不是线上发生率；跨run不计算收益百分比。每个run独立解析并链接到自己的详细页面。",
++                                    "raw_logs Run 展示全部已解析读取 Trace；按实际 SDK 根操作时延/状态分档，缺失证据保持未观测。采集范围不等于线上发生率；各 Run 独立解析。")
+     return template.replace("__ECHARTS_SOURCE__", echarts_source, 1).replace("__DATA_JSON__", data_json, 1)
+ 
+ 
+diff --git a/tests/scripts/ds_trace_analysis/analysis/test_ds_trace_raw_suite.py b/tests/scripts/ds_trace_analysis/analysis/test_ds_trace_raw_suite.py
+new file mode 100644
+index 0000000..7ce4ea5
+--- /dev/null
++++ b/tests/scripts/ds_trace_analysis/analysis/test_ds_trace_raw_suite.py
+@@ -0,0 +1,158 @@
++"""Raw suites use actual SDK roots and keep legacy archive guards strict."""
++import copy
++import io
++import json
++import tarfile
++
++import pytest
++
++from trace_test_loader import load_fresh
++from trace_analysis.collection_bands import RAW_BANDS, raw_band_index
++
++
++def root(status, duration, *, operation="DS_KV_CLIENT_GET"):
++    return {"text": f"2026-11-06T10:00:00 | I | access | | 7:8 | trace | | {status} | {operation} | {duration} | 4096 | {{}} | ",
++            "source": "raw.tar.gz", "member": "client/access.log", "line": 7}
++
++
++@pytest.mark.parametrize("duration,label", [(0, "<5ms"), (4999, "<5ms"), (5000, "5–7ms"),
++    (6999, "5–7ms"), (7000, "7–10ms"), (9999, "7–10ms"), (10000, "10–20ms"),
++    (20000, "10–20ms"), (20001, ">20ms")])
++def test_actual_root_boundaries_ignore_model_latency_and_worker_retry(duration, label):
++    summary = {"traces": {"t": {"evidence": [root(0, duration), root(1001, 20001, operation="DS_POSIX_GET")],
++                                  "errors": {"status=1001": 1}}}}
++    mapping, counts, provenance = raw_band_index(summary, [{"trace_id": "t", "client_ms": float("nan"), "failed": True}])
++    assert mapping == {"t": label}
++    assert counts == {label: 1}
++    assert provenance["observations"]["t"]["status"] == 0
++    assert provenance["observations"]["t"]["duration_us"] == duration
++
++
++def test_errors_missing_ambiguous_and_duplicate_evidence_preserve_every_trace():
++    summary = {"traces": {
++        "error": {"evidence": [root(1001, 20)]},
++        "missing": {"evidence": [root(0, 20, operation="DS_POSIX_GET")]},
++        "ambiguous": {"evidence": [root(0, 20), root(0, 21)]},
++        "duplicate": {"evidence": [root(0, 20), root(0, 20)]}}}
++    rows = [{"trace_id": key} for key in summary["traces"]]
++    mapping, counts, provenance = raw_band_index(summary, rows)
++    assert counts == {RAW_BANDS[-2]: 1, RAW_BANDS[-1]: 2, "<5ms": 1}
++    assert set(mapping) == set(summary["traces"])
++    assert sum(counts.values()) == len(rows)
++    assert provenance["observations"]["ambiguous"]["reason"] == "ambiguous_root_access"
++    assert provenance["observations"]["missing"]["duration_us"] is None
++    with pytest.raises(ValueError, match="unmatched Trace IDs"):
++        raw_band_index(summary, [{"trace_id": "foreign"}])
++    with pytest.raises(ValueError, match="duplicate Trace IDs"):
++        raw_band_index(summary, [rows[0], rows[0]])
++
++
++def test_distinct_same_duration_roots_are_ambiguous_not_deduplicated():
++    first = root(0, 20)
++    second = {**first, "text": first["text"].replace("7:8", "7:9")}
++    mapping, _, provenance = raw_band_index({"traces": {"t": {"evidence": [first, second]}}},
++                                           [{"trace_id": "t"}])
++    assert mapping["t"] == RAW_BANDS[-1]
++    assert provenance["observations"]["t"]["duration_us"] is None
++
++
++def raw_case(tmp_path):
++    archive = tmp_path / "raw.tar.gz"
++    with tarfile.open(archive, "w:gz") as stream:
++        payload = b"ordinary raw log file, not classified Trace filenames"
++        info = tarfile.TarInfo("client/access.log"); info.size = len(payload)
++        stream.addfile(info, io.BytesIO(payload))
++    summary = tmp_path / "summary.json"
++    summary.write_text(json.dumps({"traces": {"fast": {"evidence": [root(0, 10)]},
++                                             "error": {"evidence": [root(1001, 50)]}}}))
++    analysis = tmp_path / "read.json"
++    analysis.write_text(json.dumps({"traces": [{"trace_id": "fast", "client_ms": .01, "failed": False},
++                                               {"trace_id": "error", "client_ms": .05, "failed": True}]}))
++    return {"id": "raw", "input_layout": "raw_logs", "input_archive": str(archive),
++            "triage_json": str(summary), "analysis_json": str(analysis)}
++
++
++def test_explicit_raw_mode_is_full_population_not_fallback_for_legacy(tmp_path):
++    cfg = raw_case(tmp_path)
++    suite = load_fresh("suite")
++    result = suite.build_suite({"schema_version": 1, "runs": [cfg], "sampling": {"max_per_band": 1}})
++    run = result["runs"][0]
++    assert run["trace_count"] == 2
++    assert run["bands"]["<5ms"]["sample_count"] == 1
++    assert run["bands"][RAW_BANDS[-2]]["sample_count"] == 1
++    assert not any(band["capped"] for band in run["bands"].values())
++    assert run["overview_summary"]["read"]["bands"] == {"<5ms": 1, RAW_BANDS[-2]: 1}
++    page = suite.render_suite_html(result, "")
++    assert 'const BAND_ORDER=["<5ms"' in page
++    assert "本报告使用 capped anomaly samples" not in page
++    assert "未观测（SDK根操作）" in page
++    cfg.pop("input_layout")
++    with pytest.raises(ValueError, match="unmatched Trace IDs"):
++        suite.build_suite({"schema_version": 1, "runs": [cfg]})
++
++
++def test_raw_layout_propagates_and_rejects_unknown_modes(tmp_path):
++    cfg = raw_case(tmp_path)
++    cfg["input_layout"] = "guess_when_unmatched"
++    with pytest.raises(ValueError, match="input_layout"):
++        load_fresh("suite").build_suite({"schema_version": 1, "runs": [cfg]})
++
++
++def test_unknown_root_does_not_display_model_fallback_zero_latency(tmp_path):
++    cfg = raw_case(tmp_path)
++    __import__("pathlib").Path(cfg["triage_json"]).write_text(json.dumps({"traces": {"t": {"evidence": []}}}))
++    __import__("pathlib").Path(cfg["analysis_json"]).write_text(json.dumps({"traces": [{"trace_id": "t", "client_ms": 0}]}))
++    result = load_fresh("suite").build_suite({"schema_version": 1, "runs": [cfg]})["runs"][0]
++    assert result["bands"][RAW_BANDS[-1]]["client_p50_ms"] is None
++    assert result["bands"][RAW_BANDS[-1]]["client_p90_ms"] is None
++    assert result["overview_summary"]["read"]["p50_ms"] is None
++    assert result["overview_summary"]["read"]["p90_ms"] is None
++
++
++def test_independent_delivery_rejects_tampered_band_provenance(tmp_path):
++    cfg = raw_case(tmp_path)
++    suite = load_fresh("suite").build_suite({"schema_version": 1, "runs": [cfg]})
++    from trace_analysis import delivery_validation
++    # Other intentionally minimal fixture models may report missing artifacts;
++    # the raw provenance check must specifically reject each tampering variant.
++    for fault in ("counts", "root_status", "overview_bands", "overview_latency", "layout"):
++        run = copy.deepcopy(suite["runs"][0])
++        if fault == "counts":
++            run["bands"]["<5ms"]["sample_count"] = 2
++        elif fault == "root_status":
++            run["band_provenance"]["observations"]["fast"]["status"] = 1001
++        elif fault == "overview_bands":
++            run["overview_summary"]["read"]["bands"] = {"<5ms": 2}
++        elif fault == "overview_latency":
++            run["overview_summary"]["read"]["p90_ms"] = 0
++        else:
++            run.pop("input_layout")
++        errors = []
++        delivery_validation._model_checks(tmp_path, cfg, run, errors)
++        assert any(any(term in error for term in (".bands:", ".band_provenance:", ".overview.", ".input_layout:"))
++                   for error in errors)
++
++
++def test_full_raw_pipeline_publishes_and_validates_source_population(tmp_path):
++    from test_ds_trace_stage_resume import make_case
++    from trace_analysis import pipeline, delivery_validation
++    manifest, output = make_case(tmp_path)
++    config = json.loads(manifest.read_text())
++    archive = config["runs"][0]["input_archive"]
++    with tarfile.open(archive) as stream:
++        payload = stream.extractfile(stream.getmembers()[0]).read()
++    with tarfile.open(archive, "w:gz") as stream:
++        info = tarfile.TarInfo("client/ds_client.INFO.log"); info.size = len(payload)
++        stream.addfile(info, io.BytesIO(payload))
++    config["runs"][0]["input_layout"] = "raw_logs"
++    manifest.write_text(json.dumps(config))
++    result = pipeline.run_pipeline(manifest, output, False, jobs=1)
++    assert result["validation"]["valid"]
++    assert result["runs"][0]["input_layout"] == "raw_logs"
++    assert delivery_validation.validate_pipeline_bundle(output)["valid"]
++    validation = json.loads((output / "pipeline.validation.json").read_text())
++    suite = json.loads(__import__("pathlib").Path(validation["suite"]["analysis"]).read_text())
++    run = suite["runs"][0]
++    assert sum(band["sample_count"] for band in run["bands"].values()) == run["read_summary"]["trace_count"]
++    assert set(run["band_provenance"]["observations"]) == set(
++        row["trace_id"] for row in json.loads((output / result["runs"][0]["analysis_json"]).read_text())["traces"])

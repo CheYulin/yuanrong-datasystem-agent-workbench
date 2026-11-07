@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-06",
+  "openviking_main": {"repository": "https://github.com/volcengine/OpenViking.git", "sha": "b8e88959f3ab437b4d08514eceaa7221cca470dc"},
+  "openviking_reference": {"repository": "https://github.com/tuofang/OpenViking.git", "ref": "ragfs-add-cache", "sha": "ebd3e08d30dbfc41a3b4dc804ddcffa6df1ca292", "original_pr": "https://github.com/volcengine/OpenViking/pull/2520"},
+  "datasystem_main": {"repository": "https://gitcode.com/openeuler/yuanrong-datasystem.git", "sha": "5693607ffadabd4a450e3bceca93ee7373d8defd"},
+  "analysis": {"pr": "https://gitcode.com/openeuler/yuanrong-datasystem/pull/2485", "issues": ["https://gitcode.com/openeuler/yuanrong-datasystem/issues/1176", "https://gitcode.com/openeuler/yuanrong-datasystem/issues/1284"]},
+  "rust": "1.91.1",
+  "python": "3.12.12",
+  "resource_policy": {"build_cpu_quota_percent":1200,"build_memory_max_gib":40,"cargo_jobs":8,"cleanup":"only exact task-owned processes and files"},
+  "scope": "Historical built-in provider reproduction and separate latest-main dynamic-provider experiment; results must not be conflated. Private SDK/so not supplied."
+}

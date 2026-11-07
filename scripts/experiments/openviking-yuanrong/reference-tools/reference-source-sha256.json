@@ -1,0 +1,18 @@
+{
+  "crates/ragfs-cache-yuanrong-sys/Cargo.toml": "c2712c634801c5746445fb7257f8d10e9a1ab3fd56cd7781813788afa9633632",
+  "crates/ragfs-cache-yuanrong-sys/build.rs": "ce9de345f04043b4dc27c55d8d622ff4d5922b2594c5e4e17159a20af34a4401",
+  "crates/ragfs-cache-yuanrong-sys/native/yuanrong_bridge.cpp": "a416743f0015f883c3c4cfe463c9633947630b14be629a7b99294c996b09c8fa",
+  "crates/ragfs-cache-yuanrong-sys/native/yuanrong_bridge.h": "8368a0c7e088d71da3dc6fd6995f6736432b0226fdd4e7be6c7669cf99f7ed75",
+  "crates/ragfs-cache-yuanrong-sys/src/lib.rs": "502ba46c187d8505147d2351e93e18e86d83aa517e53e3162b98378a5fa6511e",
+  "crates/ragfs-cache-yuanrong/Cargo.toml": "e4c7e1965bf269fc9ee915b3e389e6ca95fdd00bd5533db83fe7d1638c7d502a",
+  "crates/ragfs-cache-yuanrong/src/client.rs": "588f2262bd5492e0ba15821854fef32be46682f54f4c6ef33614498ba5e5fed3",
+  "crates/ragfs-cache-yuanrong/src/config.rs": "a05233ae6a24c88183daf1509585f1328b3e71d594fe1e3a51487bf21001f990",
+  "crates/ragfs-cache-yuanrong/src/error.rs": "e65dcff89c6dbfdb361179317c9ac5b894988fc23de9476a010758b8a1e72668",
+  "crates/ragfs-cache-yuanrong/src/lib.rs": "73560c22d7707670aae5f3c81f1bc2c6f0490b0e97dd39e92ad60bb89f3414fb",
+  "crates/ragfs-cache-yuanrong/src/native.rs": "c87b0c7062b312ca8e06b51dc93fc275a89e7fe4642bb60dbe707caa05d593f0",
+  "crates/ragfs-cache-yuanrong/src/provider.rs": "d7565aa991eb42006f99df7e74d599d2764fbf701caefef8744838931ba56528",
+  "crates/ragfs-cache-yuanrong/src/store.rs": "869d03619a94aa8b82a83b89689e513a7cc7241a8ad78e524121c93d21263c50",
+  "crates/ragfs-cache-yuanrong/tests/cached_filesystem.rs": "666df4a09f45909b524ac3602410818a33ddec16aaaffbdeae8c12a7a24cb779",
+  "crates/ragfs-cache-yuanrong/tests/native_smoke.rs": "2728ec6036cdb525a4e851645d99ff1cd37de4f8391947db29f002b98b7de5b8",
+  "crates/ragfs-cache-yuanrong/tests/provider_contract.rs": "0f241936070b1cfb7af75caad0952fea9f60b1d92ca91f7d6c555318fe6ac714"
+}

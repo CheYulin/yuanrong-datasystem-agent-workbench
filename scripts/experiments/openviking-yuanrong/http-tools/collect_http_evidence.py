@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Export an explicit allowlist; reject generated credentials in any shareable bytes."""
+import argparse,collections,hashlib,importlib.metadata,json,shutil,subprocess,sys
+from pathlib import Path
+p=argparse.ArgumentParser();p.add_argument('--task-root',default='/home/worktrees/ov-yuanrong-20261106');p.add_argument('--run-id',default='http-main-001');a=p.parse_args();root=Path(a.task_root);run=root/'http-e2e'/a.run_id;out=root/'evidence/http'/a.run_id;out.mkdir(parents=True,exist_ok=False);private_config=json.loads((run/'ov.conf').read_text());user_key=(run/'credentials/user.key').read_text().strip();forbidden=[user_key.encode(),private_config['server']['root_api_key'].encode(),private_config['embedding']['dense']['api_key'].encode()]
+def redact(value):
+ if isinstance(value,dict):return {k:('<SET_LAB_KEY>'if'api_key'in k else redact(v))for k,v in value.items()}
+ if isinstance(value,list):return list(map(redact,value))
+ return value
+config=redact(private_config);(out/'ov.config.example.json').write_text(json.dumps(config,indent=2));callbacks=[json.loads(x)for x in(run/'provider-audit.jsonl').read_text().splitlines()];models=[json.loads(x)for x in(run/'model-fixture-audit.jsonl').read_text().splitlines()];fs=json.loads((run/'filesystem-routes-002/status.json').read_text());semantic=json.loads((run/'semantic-ingest-001/status.json').read_text());deployment=json.loads((run/'deployment.json').read_text())
+summary={'scope':'real installed latest OV HTTP service -> RAGFS -> real current dynamic Yuanrong plugin -> source-built DS0.10.1 Worker; deterministic models fixture only','source_sha':deployment['source_sha'],'namespace':deployment['namespace'],'model_mode':'deterministic_fixture','model_quality_claim':False,'performance_claim':False,'filesystem':{'status':fs['status'],'requests':fs['requests'],'failed_requests':fs['failed_requests']},'semantic':{'status':semantic['status'],'requests':semantic['requests'],'retrieved_resources':semantic.get('retrieved_resources'),'ingest_status':semantic['ingest']['status'],'errors':semantic['ingest']['errors'],'queue_status':semantic['ingest']['queue_status'],'context_count':semantic['ingest']['context_count']},'provider':{'callbacks':len(callbacks),'operations':dict(collections.Counter(x['operation']for x in callbacks)),'status_counts':dict(collections.Counter(str(x['status'])for x in callbacks)),'pid':sorted(set(x['pid']for x in callbacks)),'max_state_bytes_observed':max(x.get('state_read_bytes',0)for x in callbacks),'cache_limit':'Route correctness alone does not prove hit-rate or performance; use audit and separate cache binding workloads'},'models':{'requests':len(models),'endpoints':dict(collections.Counter(x['path']for x in models))},'shutdown':{'server':'SIGTERM handled by product bootstrap -> exit143; systemd reports failed for this original launcher; provider closed with lock marker cleared','fixture':'terminated owned unit','provider_marker_bytes':Path('/tmp/openviking_yuanrong_'+deployment['namespace']+'.lock').stat().st_size},'auth_observation':'Root API key has no tenant data access; real account/admin key provisioned via admin API; credentials excluded'}
+(out/'http-summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2))
+paths=['deployment.json','stop-receipt.json','provider-audit.jsonl','model-fixture-audit.jsonl','server-journal.txt','model-journal.txt','credentials/account-provisioning.json','filesystem-routes-001/status.json','filesystem-routes-002/status.json','filesystem-routes-002/http-operations.jsonl','semantic-ingest-001/status.json','semantic-ingest-001/operations.json']
+for name in paths:
+ target=out/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(run/name,target)
+for name in ['requirements.lock.txt','pip-check.txt']:shutil.copy2(root/'http-e2e'/name,out/name)
+(out/'runtime-install.json').write_text(json.dumps({'python':sys.version,'python_executable':sys.executable,'openviking_version':importlib.metadata.version('openviking'),'pip_check':(root/'http-e2e/pip-check.txt').read_text()},indent=2))
+for f in out.rglob('*'):
+ if f.is_file():
+  data=f.read_bytes()
+  for secret in forbidden:assert secret not in data,'Credential material in allowlisted export '+str(f)
+manifest=''.join(hashlib.sha256(f.read_bytes()).hexdigest()+'  '+str(f.relative_to(out))+'\n'for f in sorted(out.rglob('*'))if f.is_file());(out/'SHA256SUMS').write_text(manifest);print(json.dumps({'summary':summary,'allowlisted_export':str(out),'secret_scan':'passed'},ensure_ascii=False))

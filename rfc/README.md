@@ -29,6 +29,7 @@
 
 | 日期 | RFC | Status | 落地位置（datasystem） |
 |------|-----|--------|-----------------------|
+| 2026-11-06 | [2026-11-06-openviking-yuanrong-validation/](2026-11-06-openviking-yuanrong-validation/README.md) | **Executed (Findings)** | 两条真实构建与Provider接入、63060次调用、完整Trace及公网验收；保留严格一致性负结果 |
 | 2026-10-20 | [2026-10-20-kvc-tool-modularization/](2026-10-20-kvc-tool-modularization/README.md) | **In-Progress** | KVC 工具模块化：P1 回执/完整工具包已验收，后续构建、运行、观测、收集、报告及新实验结果待完成 |
 | 2026-10-20 | [2026-10-20-kvc-fair-comparison/](2026-10-20-kvc-fair-comparison/README.md) | **In-Progress** | DataSystem rc44 / Mooncake / LMCache 发布源码构建、双服务 CPU 实验、公共脚本与 ECharts 报告 |
 | 2026-09-13 | [2026-09-13-urma-wr-outstanding-token/](2026-09-13-urma-wr-outstanding-token/README.md) | **In-Progress** | PR !2422：进程级 capacity=100，准入预算 5000us、WR 退役阈值 5000ms；2026-10-09 当前设计与验证见 [detailed-design](2026-09-13-urma-wr-outstanding-token/detailed-design.md)、[validation-report](2026-09-13-urma-wr-outstanding-token/validation-report.md) |
