@@ -61,3 +61,8 @@
 主报告8图/6章、完整Trace25页/75宽度、首页与两旧页实际搜索/点击均通过公网检查；最终139份公开交付文件通过完整基线与变更增量的SHA验证。最终源包实际点击下载匹配820210字节及上述SHA。源码的61项Python语法文件、Shell/Node语法、所有包内及嵌套哈希清单在干净解压目录通过。
 
 本次公开补充仅修订首页验收定位和交付/说明工具；初始实验包及SDK/Provider/Workload/Trace数据保留。完整Trace与data.json/data.js字节未改。所有前置失败回执保留。实测命令与源代码、资源/模型/一致性边界见手动指南和公开验收摘要。
+
+## 小文件基准与接口耗时关联
+
+- [小文件基准源码与手动复现](../../scripts/experiments/openviking-yuanrong/smallfile/README.md)包含 Redis、Valkey、Dragonfly 和 DataSystem 两种亲和模式的构建、矩阵驱动及 Trace 分析脚本。
+- [接口与端到端耗时复算](../../scripts/experiments/openviking-yuanrong/relationship/README.md)使用授权取得的冻结 perf02 输入，按同一 Run 复算 SDK、Provider 和绑定层的耗时关系，并单独记录 HTTP 同窗证据。

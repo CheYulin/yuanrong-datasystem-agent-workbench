@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "runtime_head": "5693607ffadabd4a450e3bceca93ee7373d8defd",
+  "source_base": "e01cbd102eed17ea5488dca21f3234d2e29884b7",
+  "runs": [
+    {
+      "id": "yr-local-get-4k-c1-diag-r01",
+      "profile": "diagnostic",
+      "summary": "/path/to/run/summary.json",
+      "operations": "/path/to/run/operations.ndjson",
+      "writers_stopped": true,
+      "process_exit_code": 0,
+      "log_roots": {"client": "/path/to/run/client-logs", "worker-local": "/path/to/run/worker-logs", "coordinator": "/path/to/run/coordinator-logs"},
+      "metadata": {"implementation": "KVClient raw byte object", "local_cache": true, "size": "4096 bytes", "load": "GET only", "client_shape": "1 process x 1 thread x independent client; batch1 pipeline1"}
+    }
+  ]
+}

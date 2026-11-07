@@ -1,0 +1,32 @@
+[
+  {
+    "file": "tools/run_case.py",
+    "runtime_source_sha256": "190fa29d184556f9a6264c1db874a00eb0377724a1259cc7f434f231ed91ca49",
+    "bundle_variant": "portable path defaults or documentation"
+  },
+  {
+    "file": "tools/run_matrix.py",
+    "runtime_source_sha256": "97ccd2edaadff847f636b843c24ebd2212ba403263ce2d57768aa07c1387afab",
+    "bundle_variant": "portable path defaults or documentation"
+  },
+  {
+    "file": "deployment-tools/lifecycle.py",
+    "runtime_source_sha256": "118720ff87d3940f5f1100af30ae841316c046562fb44008fe73169a804fe05d",
+    "bundle_variant": "portable path defaults or documentation"
+  },
+  {
+    "file": "deployment-tools/build_membership_probe.py",
+    "runtime_source_sha256": "17c0ddcfaf235a867c8516fb7664f360eb7cc5b4fcb4a069ae2053f67a1ca24b",
+    "bundle_variant": "portable path defaults or documentation"
+  },
+  {
+    "file": "deployment-tools/README.md",
+    "runtime_source_sha256": "1d88209e9f121600f6964ab35b04feb544bdb0c3cf59f58b25a52d50adb70431",
+    "bundle_variant": "portable path defaults or documentation"
+  },
+  {
+    "file": "trace-tools/README.md",
+    "runtime_source_sha256": "22f9d1a50161dd0269061f8284e864f3261f36001519ed2dc74ff2ee9fd06d98",
+    "bundle_variant": "portable path defaults or documentation"
+  }
+]

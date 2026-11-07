@@ -1,2 +1,5 @@
 # Preserve upstream minified template-literal whitespace byte for byte.
 scripts/experiments/kvc-fair/kvcbench/report/assets/mermaid.min.js -whitespace
+
+# Preserve unified-diff context lines and the published patch checksum.
+scripts/experiments/openviking-yuanrong/smallfile/trace-tools/raw-logs-and-unobserved-owner.patch -text -whitespace

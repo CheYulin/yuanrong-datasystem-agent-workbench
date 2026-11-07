@@ -1,0 +1,736 @@
+{
+  "schema_version": 1,
+  "research_date": "2026-11-07",
+  "observed_at_utc": "2026-11-07T02:19:38.258337+00:00",
+  "scope": "Official primary-source research and lifecycle source only; no benchmark/service run by this agent",
+  "actual_run_recommendation": [
+    "redis/redis@8.10.3",
+    "dragonflydb/dragonfly@v2.1",
+    "valkey-io/valkey@9.1.3"
+  ],
+  "release_observations": [
+    {
+      "repository": "dragonflydb/dragonfly",
+      "tag": "v2.1",
+      "published_at": "2026-11-04T16:10:57Z",
+      "prerelease": false,
+      "target_commitish": "1bfc6b18e0e48a9a98c730c25c6c8e788eaf2d85",
+      "url": "https://github.com/dragonflydb/dragonfly/releases/tag/v2.1",
+      "assets": [
+        {
+          "name": "dfly_bench-x86_64.tar.gz",
+          "bytes": 1854923,
+          "digest": "sha256:d139478fc96eba7ff42a9a4f1f798394eae78213cc809304060acbd0aee28e5e",
+          "download_url": "https://github.com/dragonflydb/dragonfly/releases/download/v2.1/dfly_bench-x86_64.tar.gz"
+        },
+        {
+          "name": "dragonfly-x86_64-dbgsym.tar.gz",
+          "bytes": 138243647,
+          "digest": "sha256:5e4233682ecac23812bc8dbbec95c0e072bf5421c0c4ee83a5ccd2a5bc1fc028",
+          "download_url": "https://github.com/dragonflydb/dragonfly/releases/download/v2.1/dragonfly-x86_64-dbgsym.tar.gz"
+        },
+        {
+          "name": "dragonfly-x86_64.tar.gz",
+          "bytes": 18038213,
+          "digest": "sha256:99c4abdfb0f08de9b228e6bea943ba549e7432ac58386279d6ae08b845f31ae5",
+          "download_url": "https://github.com/dragonflydb/dragonfly/releases/download/v2.1/dragonfly-x86_64.tar.gz"
+        },
+        {
+          "name": "dragonfly.x86_64.rpm",
+          "bytes": 8989024,
+          "digest": "sha256:e45eea9c287f76e487cbce86646fe8e4b8340035dfac1ad15a228410314c4ea1",
+          "download_url": "https://github.com/dragonflydb/dragonfly/releases/download/v2.1/dragonfly.x86_64.rpm"
+        },
+        {
+          "name": "dragonfly_amd64.deb",
+          "bytes": 14968252,
+          "digest": "sha256:55e199473016a30285aa43f9879847693a527f7213d8f894a0778bd79a0fb5d3",
+          "download_url": "https://github.com/dragonflydb/dragonfly/releases/download/v2.1/dragonfly_amd64.deb"
+        }
+      ]
+    },
+    {
+      "repository": "redis/redis",
+      "tag": "8.10.3",
+      "published_at": "2026-10-26T11:56:24Z",
+      "prerelease": false,
+      "target_commitish": "8.10",
+      "url": "https://github.com/redis/redis/releases/tag/8.10.3",
+      "assets": []
+    },
+    {
+      "repository": "valkey-io/valkey",
+      "tag": "9.1.3",
+      "published_at": "2026-10-26T23:21:45Z",
+      "prerelease": false,
+      "target_commitish": "29173b67508b2de4c0f0ed551f3b47cf19fc3ca8",
+      "url": "https://github.com/valkey-io/valkey/releases/tag/9.1.3",
+      "assets": []
+    },
+    {
+      "repository": "kvcache-ai/Mooncake",
+      "tag": "v0.3.14",
+      "published_at": "2026-11-03T11:15:55Z",
+      "prerelease": false,
+      "target_commitish": "release/v0.3.14",
+      "url": "https://github.com/kvcache-ai/Mooncake/releases/tag/v0.3.14",
+      "assets": [
+        {
+          "name": "mooncake_transfer_engine-0.3.14-cp310-cp310-manylinux_2_28_aarch64.whl",
+          "bytes": 28530143,
+          "digest": "sha256:bfada491539f72fb4241121846311d34983d78a33e23a878c738b16770f23870",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine-0.3.14-cp310-cp310-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine-0.3.14-cp310-cp310-manylinux_2_28_x86_64.whl",
+          "bytes": 48525135,
+          "digest": "sha256:e9a2b3c5f823c8e4047268e9b13c85769de30571d66f30cd6728ad97e237dced",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine-0.3.14-cp310-cp310-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine-0.3.14-cp311-cp311-manylinux_2_28_aarch64.whl",
+          "bytes": 28533088,
+          "digest": "sha256:4dda8d15ff2d523d761f73cb3a8590d57e71a8ea855d295f258572fdaec15585",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine-0.3.14-cp311-cp311-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine-0.3.14-cp311-cp311-manylinux_2_28_x86_64.whl",
+          "bytes": 48528306,
+          "digest": "sha256:3e4fddea384d7f4c7e3ffc57c8cb2cc5baf093a3caa6a547aec52ab9c449aeff",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine-0.3.14-cp311-cp311-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine-0.3.14-cp312-cp312-manylinux_2_28_aarch64.whl",
+          "bytes": 28531164,
+          "digest": "sha256:00b6beba03a656ae5a97d74355e789d0bbf2f75f417fbd4a8eb3dfa8ac63004e",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine-0.3.14-cp312-cp312-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine-0.3.14-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "bytes": 48522027,
+          "digest": "sha256:f685cfab10e64d8e55e075b0c605c1c1eaacd63812d9da2630c196634580c335",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine-0.3.14-cp312-cp312-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine-0.3.14-cp313-cp313-manylinux_2_28_aarch64.whl",
+          "bytes": 28533623,
+          "digest": "sha256:3709e746db4a62ce3f17e73b6d28c0b49a38a22475832c4e68824209a54d9b5c",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine-0.3.14-cp313-cp313-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine-0.3.14-cp313-cp313-manylinux_2_28_x86_64.whl",
+          "bytes": 48525138,
+          "digest": "sha256:d5f8b549e9b5ddba9ccdc2c8c6a70187888288224568c46449d7c4da9bf1116f",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine-0.3.14-cp313-cp313-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine-0.3.14-cp314-cp314-manylinux_2_28_aarch64.whl",
+          "bytes": 28534292,
+          "digest": "sha256:ed80bdfaa24625606f13a2f8960cefed0b6b27b9dc2c19ec3c5f5e6ab7d83385",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine-0.3.14-cp314-cp314-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine-0.3.14-cp314-cp314-manylinux_2_28_x86_64.whl",
+          "bytes": 48525411,
+          "digest": "sha256:7cecc21164b71574f103c4181e566e4edc1227a0aa6986f51ecdc50f407ab597",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine-0.3.14-cp314-cp314-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_cuda13-0.3.14-cp310-cp310-manylinux_2_28_aarch64.whl",
+          "bytes": 29711703,
+          "digest": "sha256:c2866f1258d8b257776515dc5ef9024389f1ab0a8d13c5df3aa1b2e91e4b6471",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_cuda13-0.3.14-cp310-cp310-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_cuda13-0.3.14-cp310-cp310-manylinux_2_28_x86_64.whl",
+          "bytes": 49710166,
+          "digest": "sha256:6efbc7dab08f3dcfeab83bfbb9e277070b142ffc3a69782d278d94b0e4d80e16",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_cuda13-0.3.14-cp310-cp310-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_cuda13-0.3.14-cp311-cp311-manylinux_2_28_aarch64.whl",
+          "bytes": 29714787,
+          "digest": "sha256:f453fe42b314d8256214d06845286982e606fd7d9019c9c45b6bc8b463658df4",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_cuda13-0.3.14-cp311-cp311-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_cuda13-0.3.14-cp311-cp311-manylinux_2_28_x86_64.whl",
+          "bytes": 49713136,
+          "digest": "sha256:1fc1d8597e5501d6967a3d2835878500460d7dd40999f6f987131126dcba5c8f",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_cuda13-0.3.14-cp311-cp311-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_cuda13-0.3.14-cp312-cp312-manylinux_2_28_aarch64.whl",
+          "bytes": 29712840,
+          "digest": "sha256:15c54971584f1d16e939a6c4b05af0a8447a19f5a59ad70a58962786b0bdb0f3",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_cuda13-0.3.14-cp312-cp312-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_cuda13-0.3.14-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "bytes": 49706978,
+          "digest": "sha256:74fa5f0684b143167503e33f85cccb9ca687d3f9843d4b594dbd5342c7df3e17",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_cuda13-0.3.14-cp312-cp312-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_cuda13-0.3.14-cp313-cp313-manylinux_2_28_aarch64.whl",
+          "bytes": 29715631,
+          "digest": "sha256:1ab47d346d935b66d5a4df07ed6138aba4fd720b3ebae3b3e0059bfe58d75f63",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_cuda13-0.3.14-cp313-cp313-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_cuda13-0.3.14-cp313-cp313-manylinux_2_28_x86_64.whl",
+          "bytes": 49709624,
+          "digest": "sha256:504d4a9aa848dd417f61eb4acb349b4a23f2e033469657c41f63b4fe32b4c6c6",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_cuda13-0.3.14-cp313-cp313-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_cuda13-0.3.14-cp314-cp314-manylinux_2_28_aarch64.whl",
+          "bytes": 29716326,
+          "digest": "sha256:d05029875c4cbdbc7c5c023c5e7fa01a91552bce001190c9ddfa26d05119fa43",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_cuda13-0.3.14-cp314-cp314-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_cuda13-0.3.14-cp314-cp314-manylinux_2_28_x86_64.whl",
+          "bytes": 49710650,
+          "digest": "sha256:24311f9d3a0a7c84509a094df4a3fd20978db32c35c16f0e6a7474b63dbc5fda",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_cuda13-0.3.14-cp314-cp314-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_memfabric-0.3.14-cp310-cp310-manylinux_2_35_aarch64.whl",
+          "bytes": 28493012,
+          "digest": "sha256:799282ce2e97824178ab7c5772bb6cfdf4108c3c885f11847efeeb996ee30d43",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_memfabric-0.3.14-cp310-cp310-manylinux_2_35_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_memfabric-0.3.14-cp310-cp310-manylinux_2_35_x86_64.whl",
+          "bytes": 30359085,
+          "digest": "sha256:ec84f26472b0e9f6fc44ac734fc95d5ba675d4d1a39861cdb4e8adec5e229cd7",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_memfabric-0.3.14-cp310-cp310-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_memfabric-0.3.14-cp311-cp311-manylinux_2_35_aarch64.whl",
+          "bytes": 28497534,
+          "digest": "sha256:3d24684f62290031a4a05f84e5f2d599ab7357afd16982c3dc56e4d87ecc6823",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_memfabric-0.3.14-cp311-cp311-manylinux_2_35_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_memfabric-0.3.14-cp311-cp311-manylinux_2_35_x86_64.whl",
+          "bytes": 30361204,
+          "digest": "sha256:77ca8dbd8a983c57c549f71d14a9f77e8d1a70791f3480cbf93112610ba4faf8",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_memfabric-0.3.14-cp311-cp311-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_memfabric-0.3.14-cp312-cp312-manylinux_2_35_aarch64.whl",
+          "bytes": 28494649,
+          "digest": "sha256:615c823cffcaaa1fb24104d70f449d330098d83798aa9d8cdedf87023d965257",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_memfabric-0.3.14-cp312-cp312-manylinux_2_35_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_memfabric-0.3.14-cp312-cp312-manylinux_2_35_x86_64.whl",
+          "bytes": 30359026,
+          "digest": "sha256:a592b05cbba17cc86d93335cae28eea50906e648466ac6da0283b52c83b68a59",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_memfabric-0.3.14-cp312-cp312-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_memfabric-0.3.14-cp313-cp313-manylinux_2_35_aarch64.whl",
+          "bytes": 28495697,
+          "digest": "sha256:4dd86edb4e1f0e81c1fb0d69f4bdd0c3e7a86ca0f84e6d6dbd7adf5c04fd115b",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_memfabric-0.3.14-cp313-cp313-manylinux_2_35_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_memfabric-0.3.14-cp313-cp313-manylinux_2_35_x86_64.whl",
+          "bytes": 30361006,
+          "digest": "sha256:ace023be65d96641ba70614cde3cf8d9fe71d4e45ecb2347bf9e8cf0508550a1",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_memfabric-0.3.14-cp313-cp313-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_memfabric-0.3.14-cp39-cp39-manylinux_2_35_aarch64.whl",
+          "bytes": 28505306,
+          "digest": "sha256:59684027e6376bc69830fa18815eecdfc548ddea669a6ccd4875fd40416038e1",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_memfabric-0.3.14-cp39-cp39-manylinux_2_35_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_memfabric-0.3.14-cp39-cp39-manylinux_2_35_x86_64.whl",
+          "bytes": 30372920,
+          "digest": "sha256:1d1b3fb0c6bf2ca57ca1452fc58cb229a6944c486b99c2efcf931d9a102a2a5b",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_memfabric-0.3.14-cp39-cp39-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_musa-0.3.14-cp310-cp310-manylinux_2_35_x86_64.whl",
+          "bytes": 46145264,
+          "digest": "sha256:2269f382a26faf6c133935215d8ba05669a44b7ea7d5b893b53800238cfd264f",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_musa-0.3.14-cp310-cp310-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_non_cuda-0.3.14-cp310-cp310-manylinux_2_28_aarch64.whl",
+          "bytes": 36793092,
+          "digest": "sha256:2dfce0da7c3194b0fb9c63bd0be8657fd37960d91851cba5ad0eeebef6b95f46",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_non_cuda-0.3.14-cp310-cp310-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_non_cuda-0.3.14-cp310-cp310-manylinux_2_28_x86_64.whl",
+          "bytes": 40940582,
+          "digest": "sha256:07b022e115952ef4ea4cd6464420cf485f29ce720c3cd325199887c6f9beceaf",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_non_cuda-0.3.14-cp310-cp310-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_non_cuda-0.3.14-cp311-cp311-manylinux_2_28_aarch64.whl",
+          "bytes": 36796104,
+          "digest": "sha256:4c8f2a82d3e27c0f02f2ee33c43e1fd82a1350c2c1a8e3081b633413f4065f81",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_non_cuda-0.3.14-cp311-cp311-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_non_cuda-0.3.14-cp311-cp311-manylinux_2_28_x86_64.whl",
+          "bytes": 40942062,
+          "digest": "sha256:336926fe70ddc2e25df4462b41512f6507c44eaf70e4c7925767834447ed359b",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_non_cuda-0.3.14-cp311-cp311-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_non_cuda-0.3.14-cp312-cp312-manylinux_2_28_aarch64.whl",
+          "bytes": 36794832,
+          "digest": "sha256:e4ed4c3279265bd5ff66a67641ea312aef3276b3f51a323dec02df98ac378422",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_non_cuda-0.3.14-cp312-cp312-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_non_cuda-0.3.14-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "bytes": 40935360,
+          "digest": "sha256:50fb2f6c221df7af670c1bf68aa63157f00e0255cefd998843239afd7fbcbd76",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_non_cuda-0.3.14-cp312-cp312-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_non_cuda-0.3.14-cp313-cp313-manylinux_2_28_aarch64.whl",
+          "bytes": 36796434,
+          "digest": "sha256:0ac7dee3fb1fde07cd9a241eb21e35bbb96a4492780c6ceda5db994328a4d4ed",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_non_cuda-0.3.14-cp313-cp313-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_non_cuda-0.3.14-cp313-cp313-manylinux_2_28_x86_64.whl",
+          "bytes": 40940029,
+          "digest": "sha256:f660a1020553906e16fca0e6d3e5987ce02d31617bbf5c6c04f01377cb9aae99",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_non_cuda-0.3.14-cp313-cp313-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_non_cuda-0.3.14-cp314-cp314-manylinux_2_28_aarch64.whl",
+          "bytes": 36797296,
+          "digest": "sha256:6000eda0d89550a5de7950757b270539b1924feee804f0a552f28914c70fedab",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_non_cuda-0.3.14-cp314-cp314-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_non_cuda-0.3.14-cp314-cp314-manylinux_2_28_x86_64.whl",
+          "bytes": 40941152,
+          "digest": "sha256:1dc704ce0d60fd1d93f712beb5a2d5a0d9c6e3f606dc65059c66145553d95939",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_non_cuda-0.3.14-cp314-cp314-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_npu-0.3.14-cp310-cp310-manylinux_2_35_aarch64.whl",
+          "bytes": 20155719,
+          "digest": "sha256:f60e209434746585c3ab864cd5dc713cadcfe8ad83f0b82929ad81c105860f5e",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_npu-0.3.14-cp310-cp310-manylinux_2_35_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_npu-0.3.14-cp310-cp310-manylinux_2_35_x86_64.whl",
+          "bytes": 21552242,
+          "digest": "sha256:e7bd84ab9424e1fe6362b5bff1e39cde3c18e8f8632e2cd6a242599f3f8739ec",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_npu-0.3.14-cp310-cp310-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_npu-0.3.14-cp311-cp311-manylinux_2_35_aarch64.whl",
+          "bytes": 20157450,
+          "digest": "sha256:6d15e83335563e7c2873b3080ebd9023e977c9626c79efab7d78fd311581b075",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_npu-0.3.14-cp311-cp311-manylinux_2_35_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_npu-0.3.14-cp311-cp311-manylinux_2_35_x86_64.whl",
+          "bytes": 21553382,
+          "digest": "sha256:6488d8bcaeb5f33c019f7d0f12370667df6bfdc074996c4ffcc42715ed4addcd",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_npu-0.3.14-cp311-cp311-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_npu-0.3.14-cp312-cp312-manylinux_2_35_aarch64.whl",
+          "bytes": 20154207,
+          "digest": "sha256:2c92e3c3d6fd93b2f3c430964e1258318187b523d43cdc4547a51f1651a90e6b",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_npu-0.3.14-cp312-cp312-manylinux_2_35_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_npu-0.3.14-cp312-cp312-manylinux_2_35_x86_64.whl",
+          "bytes": 21552694,
+          "digest": "sha256:17f93abecf0878932f18130c77fb29f793226d3641399b54e422e835f4a21fcf",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_npu-0.3.14-cp312-cp312-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_npu-0.3.14-cp313-cp313-manylinux_2_35_aarch64.whl",
+          "bytes": 20155691,
+          "digest": "sha256:a6864b738badcb1dda4cf5856c9260422a28d6fd0245575d6b1f4b35173af3cd",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_npu-0.3.14-cp313-cp313-manylinux_2_35_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_npu-0.3.14-cp313-cp313-manylinux_2_35_x86_64.whl",
+          "bytes": 21554947,
+          "digest": "sha256:d67968de21e990118e6f7d871f5fe8439dd50a6ad198548b81f057d55c3bb920",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_npu-0.3.14-cp313-cp313-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_npu-0.3.14-cp39-cp39-manylinux_2_35_aarch64.whl",
+          "bytes": 20155637,
+          "digest": "sha256:79ea02a3df8c44137993951492b745eaab007995c5cf820ba36a33b0daac4144",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_npu-0.3.14-cp39-cp39-manylinux_2_35_aarch64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_npu-0.3.14-cp39-cp39-manylinux_2_35_x86_64.whl",
+          "bytes": 21552043,
+          "digest": "sha256:5783067450d23977eb46f9448a9b109d86a2c3a18bcbe99b2bbe78879e37fa23",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_npu-0.3.14-cp39-cp39-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_rocm-0.3.14-cp310-cp310-manylinux_2_35_x86_64.whl",
+          "bytes": 38800515,
+          "digest": "sha256:f5a3725bae80917ea50a78fe45931605587e2c94946844d6ee2f2c3094d56d22",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_rocm-0.3.14-cp310-cp310-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_rocm-0.3.14-cp311-cp311-manylinux_2_35_x86_64.whl",
+          "bytes": 38802439,
+          "digest": "sha256:f62943f7e3b9256eacdafbe627064cf04cc22fc62750d87a3eb44c0ea11ec4ec",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_rocm-0.3.14-cp311-cp311-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_rocm-0.3.14-cp312-cp312-manylinux_2_35_x86_64.whl",
+          "bytes": 38800482,
+          "digest": "sha256:83f27c66d25cffe4db9e87cf2eb0bf1b3b228e4476db357c6ab1a2f45e968a19",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_rocm-0.3.14-cp312-cp312-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_rocm-0.3.14-cp313-cp313-manylinux_2_35_x86_64.whl",
+          "bytes": 38800973,
+          "digest": "sha256:23e71d3504bd15fb0aa4edbf8ecd3d6119d7c4cc0a9bd2d316f8ff3a3ad4fdfc",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_rocm-0.3.14-cp313-cp313-manylinux_2_35_x86_64.whl"
+        },
+        {
+          "name": "mooncake_transfer_engine_rocm-0.3.14-cp314-cp314-manylinux_2_35_x86_64.whl",
+          "bytes": 38801058,
+          "digest": "sha256:090eca35ae244000f45dcd064c1790c24cc67b95bbc21c25024be6199c6fd0fc",
+          "download_url": "https://github.com/kvcache-ai/Mooncake/releases/download/v0.3.14/mooncake_transfer_engine_rocm-0.3.14-cp314-cp314-manylinux_2_35_x86_64.whl"
+        }
+      ]
+    },
+    {
+      "repository": "juicedata/juicefs",
+      "tag": "v1.4.2",
+      "published_at": "2026-10-22T08:55:49Z",
+      "prerelease": false,
+      "target_commitish": "release-1.4",
+      "url": "https://github.com/juicedata/juicefs/releases/tag/v1.4.2",
+      "assets": [
+        {
+          "name": "juicefs-1.4.2-darwin-amd64.tar.gz",
+          "bytes": 40218490,
+          "digest": "sha256:ebbd140dc1870653317129ccd08c401fa4c898f15dc962a66e94a77ea0a7d8c5",
+          "download_url": "https://github.com/juicedata/juicefs/releases/download/v1.4.2/juicefs-1.4.2-darwin-amd64.tar.gz"
+        },
+        {
+          "name": "juicefs-1.4.2-linux-amd64.tar.gz",
+          "bytes": 40271683,
+          "digest": "sha256:79648a0a67145bf42ca4e8336578c13a5bbc9a0bd34df340b3b93dac1e975247",
+          "download_url": "https://github.com/juicedata/juicefs/releases/download/v1.4.2/juicefs-1.4.2-linux-amd64.tar.gz"
+        },
+        {
+          "name": "juicefs-1.4.2-linux-arm64.tar.gz",
+          "bytes": 36263623,
+          "digest": "sha256:19f72a30d3642a2f7971c8c4a31d2647de62f19520716e85c3a777de5f4c9036",
+          "download_url": "https://github.com/juicedata/juicefs/releases/download/v1.4.2/juicefs-1.4.2-linux-arm64.tar.gz"
+        },
+        {
+          "name": "juicefs-1.4.2-windows-amd64.tar.gz",
+          "bytes": 40903090,
+          "digest": "sha256:94be30bb51b93685b0129e7209d1432532339718e6abd035f16ec77a18a0f64e",
+          "download_url": "https://github.com/juicedata/juicefs/releases/download/v1.4.2/juicefs-1.4.2-windows-amd64.tar.gz"
+        },
+        {
+          "name": "juicefs-1.4.2-windows-amd64.zip",
+          "bytes": 40909542,
+          "digest": "sha256:a45991661c0775f3961740f1d3ad6524e885e2492043cc09f96b9fab71db78b7",
+          "download_url": "https://github.com/juicedata/juicefs/releases/download/v1.4.2/juicefs-1.4.2-windows-amd64.zip"
+        }
+      ]
+    }
+  ],
+  "additional_version_pins": [
+    {
+      "repository": "kvcache-ai/Mooncake",
+      "tag": "v0.3.14",
+      "commit": "e1ea5d31bb5e46ff2df9f90e7c2fbaf52fcdee8c",
+      "verified_via": "official GitHub tag reference (annotated tag peeled if present)"
+    },
+    {
+      "repository": "juicedata/juicefs",
+      "tag": "v1.4.2",
+      "commit": "46af7afa9f819b8c9ddafd475fb828d22fe9dd17",
+      "verified_via": "official GitHub tag reference (annotated tag peeled if present)"
+    },
+    {
+      "repository": "volcengine/OpenViking",
+      "ref": "main",
+      "commit": "b8e88959f3ab437b4d08514eceaa7221cca470dc",
+      "committed_at": "2026-11-06T10:27:09Z",
+      "message": "feat(langchain): preserve owned-client authentication and Store cleanup (#7039)"
+    }
+  ],
+  "downloaded_source_archives": [
+    {
+      "name": "redis",
+      "commit": "1a2574ce1551d3de6e0b4a56756c0fdbc6659e4f",
+      "url": "https://codeload.github.com/redis/redis/tar.gz/1a2574ce1551d3de6e0b4a56756c0fdbc6659e4f",
+      "archive_sha256": "cf308dd2f387daa8e0a5dae3c53421dbc8b975d75c3a3a58bfa835643e5f3b6f",
+      "bytes": 4784078
+    },
+    {
+      "name": "valkey",
+      "commit": "29173b67508b2de4c0f0ed551f3b47cf19fc3ca8",
+      "url": "https://codeload.github.com/valkey-io/valkey/tar.gz/29173b67508b2de4c0f0ed551f3b47cf19fc3ca8",
+      "archive_sha256": "5843fed6935cdba01776a99b3925a3b1a202cd1f17dbcef9ab5c6a5852dbc9cc",
+      "bytes": 4444126
+    },
+    {
+      "name": "dragonfly-source",
+      "commit": "1bfc6b18e0e48a9a98c730c25c6c8e788eaf2d85",
+      "url": "https://codeload.github.com/dragonflydb/dragonfly/tar.gz/1bfc6b18e0e48a9a98c730c25c6c8e788eaf2d85",
+      "archive_sha256": "ef3e84445d973d4ed2f3541d28716377bc771bc13a81531da1d059fecc01efc4",
+      "bytes": 3937405
+    }
+  ],
+  "sources": [
+    {
+      "id": "dragonfly-release",
+      "url": "https://github.com/dragonflydb/dragonfly/releases/tag/v2.1",
+      "kind": "official release",
+      "supports": "Version, date, DSAL change; vendor claims are not measured outcomes",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "dragonfly-api",
+      "url": "https://api.github.com/repos/dragonflydb/dragonfly/releases/latest",
+      "kind": "official API",
+      "supports": "Observed pinned asset digest and size; do not use latest at runtime",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "dragonfly-architecture",
+      "url": "https://www.dragonflydb.io/docs",
+      "kind": "official docs",
+      "supports": "Multithreaded shared-nothing architecture; no performance winner inferred",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "dragonfly-flags",
+      "url": "https://www.dragonflydb.io/docs/managing-dragonfly/flags",
+      "kind": "official docs",
+      "supports": "Threads, epoll, memory, cache mode, persistence configuration",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "dragonfly-entry",
+      "url": "https://github.com/dragonflydb/dragonfly/blob/1bfc6b18e0e48a9a98c730c25c6c8e788eaf2d85/src/server/dfly_main.cc",
+      "kind": "pinned source",
+      "supports": "force_epoll and bind",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "dragonfly-server",
+      "url": "https://github.com/dragonflydb/dragonfly/blob/1bfc6b18e0e48a9a98c730c25c6c8e788eaf2d85/src/server/server_family.cc",
+      "kind": "pinned source",
+      "supports": "aof=false; snapshot_cron; dbfilename; shutdown condition",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "dragonfly-shards",
+      "url": "https://github.com/dragonflydb/dragonfly/blob/1bfc6b18e0e48a9a98c730c25c6c8e788eaf2d85/src/server/main_service.cc",
+      "kind": "pinned source",
+      "supports": "num_shards auto equals proactor pool size",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "dragonfly-license",
+      "url": "https://github.com/dragonflydb/dragonfly/blob/1bfc6b18e0e48a9a98c730c25c6c8e788eaf2d85/LICENSE.md",
+      "kind": "pinned license",
+      "supports": "License identity and usage categories only; no legal conclusion",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "redis-release",
+      "url": "https://github.com/redis/redis/releases/tag/8.10.3",
+      "kind": "official release",
+      "supports": "Stable version and security patch release",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "redis-io",
+      "url": "https://redis.io/blog/redis-8-ga/",
+      "kind": "official blog",
+      "supports": "Redis8 new I/O model; quoted benchmark claims excluded",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "redis-config",
+      "url": "https://github.com/redis/redis/blob/1a2574ce1551d3de6e0b4a56756c0fdbc6659e4f/redis.conf",
+      "kind": "pinned source",
+      "supports": "io-threads current read/write model",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "redis-config-deprecated",
+      "url": "https://github.com/redis/redis/blob/1a2574ce1551d3de6e0b4a56756c0fdbc6659e4f/src/config.c",
+      "kind": "pinned source",
+      "supports": "io-threads-do-reads deprecated config list",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "redis8-license",
+      "url": "https://redis.io/docs/latest/operate/oss_and_stack/stack-with-enterprise/release-notes/redisce/redisos-8.0-release-notes/",
+      "kind": "official release docs",
+      "supports": "License options and I/O model",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "valkey-release",
+      "url": "https://github.com/valkey-io/valkey/releases/tag/9.1.3",
+      "kind": "official release",
+      "supports": "Stable fixed version",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "valkey-91",
+      "url": "https://valkey.io/blog/valkey-9-1-delivers-improvements-in-security-performance-and-more/",
+      "kind": "official blog",
+      "supports": "I/O and data layout motivation only",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "valkey-memory",
+      "url": "https://valkey.io/blog/9.1-memory-efficiency/",
+      "kind": "official blog",
+      "supports": "Small-string layout depends on key+value+metadata and allocator size classes",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "valkey-config",
+      "url": "https://github.com/valkey-io/valkey/blob/29173b67508b2de4c0f0ed551f3b47cf19fc3ca8/valkey.conf",
+      "kind": "pinned source",
+      "supports": "io-threads; deprecated do-reads has no effect",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "valkey-license",
+      "url": "https://github.com/valkey-io/valkey/blob/29173b67508b2de4c0f0ed551f3b47cf19fc3ca8/COPYING",
+      "kind": "pinned source",
+      "supports": "BSD-3-Clause identity",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "mooncake-release",
+      "url": "https://github.com/kvcache-ai/Mooncake/releases/tag/v0.3.14",
+      "kind": "official release",
+      "supports": "Version pin only; not run",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "mooncake-store",
+      "url": "https://kvcache-ai.github.io/Mooncake/design/store/mooncake-store.html",
+      "kind": "official docs",
+      "supports": "Store-level LLM/object-cache role, distinct from raw Transfer Engine",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "juicefs-release",
+      "url": "https://github.com/juicedata/juicefs/releases/tag/v1.4.2",
+      "kind": "official release",
+      "supports": "Version pin only; not run",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "juicefs-cache",
+      "url": "https://juicefs.com/docs/community/guide/cache/",
+      "kind": "official docs",
+      "supports": "Page/client/local caches and authoritative object-store path",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "ov-current-read",
+      "url": "https://github.com/volcengine/OpenViking/blob/b8e88959f3ab437b4d08514eceaa7221cca470dc/crates/ragfs/src/cache/wrapper.rs#L653",
+      "kind": "pinned source",
+      "supports": "read delegates directly to backend; query operations are cached",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "ov-current-query",
+      "url": "https://github.com/volcengine/OpenViking/blob/b8e88959f3ab437b4d08514eceaa7221cca470dc/crates/ragfs/src/cache/wrapper.rs#L384",
+      "kind": "pinned source",
+      "supports": "Query envelope serialization, fill and invalidation",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "ov-historical-bytes",
+      "url": "https://github.com/tuofang/OpenViking/blob/ebd3e08d30dbfc41a3b4dc804ddcffa6df1ca292/crates/ragfs/src/cache/wrapper.rs#L1397",
+      "kind": "pinned source",
+      "supports": "Historical full-file byte cache and range bypass",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "ov-historical-policy",
+      "url": "https://github.com/tuofang/OpenViking/blob/ebd3e08d30dbfc41a3b4dc804ddcffa6df1ca292/crates/ragfs/src/cache/policy.rs#L168",
+      "kind": "pinned source",
+      "supports": "Historical 1MiB default policy",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00"
+    },
+    {
+      "id": "ds-kv-interface",
+      "url": "https://gitcode.com/openeuler/yuanrong-datasystem/blob/5693607ffadabd4a450e3bceca93ee7373d8defd/include/datasystem/kv_client.h",
+      "kind": "pinned source",
+      "supports": "String and ReadOnlyBuffer Get; SetParam default NONE_L2_CACHE, TTL0",
+      "accessed_utc": "2026-11-07T02:19:38.258337+00:00",
+      "retrieval_note": "Exact pinned local clone read; public GitCode browser URL not accessible to web tool during this pass. GitHub openeuler/yuanrong-datasystem is not a valid source URL."
+    }
+  ],
+  "local_source_sha256": [
+    {
+      "label": "ov-current-wrapper",
+      "sha256": "f66b91dabfdefa6391fbb325e255e0541f6c277390370695e6824ad8c85c563c",
+      "source_role": "Exact local source read, linked above by immutable public commit"
+    },
+    {
+      "label": "ov-historical-wrapper",
+      "sha256": "cb568b60891e4ca7086dc4b75d4d4525a978bc31d0e126a3c78013cb3a377c8e",
+      "source_role": "Exact local source read, linked above by immutable public commit"
+    },
+    {
+      "label": "ov-historical-policy",
+      "sha256": "6646ab5e3ed4ac6b4d2c72b5c05fa4d219d5c555de7aa257e725229d1c82179e",
+      "source_role": "Exact local source read, linked above by immutable public commit"
+    },
+    {
+      "label": "ds-interface",
+      "sha256": "ed625713bdd0f497ca522eccf3bfc4c07e234f6d6a58f95b947f31684888d266",
+      "source_role": "Exact local source read, linked above by immutable public commit"
+    }
+  ],
+  "experimental_provider_limit": "The prior single-owner full-state JSON/hex prototype is not a DataSystem engine upper bound.",
+  "unobserved": [
+    "raw benchmark results",
+    "actual server startup in this task",
+    "production HA/recovery",
+    "cross-host equal-TCP performance",
+    "OV main byte-cache integration"
+  ],
+  "memory_context_used_for_navigation_only": {
+    "file": "MEMORY.md",
+    "lines": "195-250",
+    "rollout_id": "01a15869-9720-7e93-bf46-252a04ab124d",
+    "note": "Historical context prompted exact-source verification; memory claims were not treated as current implementation."
+  },
+  "lifecycle_source_sha256": "391fac7b0956ce0af7fe143925bc087d9c14557e8d9442b7c733dc8b54858ffb",
+  "runtime_io_backend_policy": {
+    "dragonfly_default_requested": "uring",
+    "explicit_alternative": "epoll",
+    "verification": "INFO server.multiplexing_api exact iouring/epoll; mismatch is failed, preserved and own-unit stopped",
+    "source": "src/server/dfly_main.cc:ShouldUseEpollAPI and src/server/server_family.cc:add_server_info"
+  }
+}

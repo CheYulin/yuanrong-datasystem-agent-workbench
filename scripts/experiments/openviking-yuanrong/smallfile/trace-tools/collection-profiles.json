@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "runtime_head": "5693607ffadabd4a450e3bceca93ee7373d8defd",
+  "source_base": "e01cbd102eed17ea5488dca21f3234d2e29884b7",
+  "pr2485_squash": "74fe5fbdc732d454c6ff5dcaa883a8dbc8a066d0",
+  "pr_url": "https://gitcode.com/openeuler/yuanrong-datasystem/merge_requests/2485",
+  "issue_urls": [
+    "https://gitcode.com/openeuler/yuanrong-datasystem/issues/1176",
+    "https://gitcode.com/openeuler/yuanrong-datasystem/issues/1284"
+  ],
+  "analyzer": {
+    "base_head": "5693607ffadabd4a450e3bceca93ee7373d8defd",
+    "isolated_raw_logs_patch_sha256": "4bbb81194fba10b36a00007e710f8fe6e1efbb88e2b8873478a195e97595a75c",
+    "scope": "analysis-only raw_logs suite classification, rendering and validation; SDK/runtime unchanged",
+    "reason": "Unmodified suite expects classified archive member names; full raw log filenames do not encode Trace latency bands."
+  },
+  "performance": {
+    "separate_process": true,
+    "environment_before_exec": {"DATASYSTEM_PERF_TRACE_LOG": "false"},
+    "client_builder": {"LogMonitorEnable": false, "VLogLevel": 0, "MinLogLevel": 2, "MaxLogFileNum": 0, "MonitorConfigPath": ""},
+    "client_UpdateConfig": {"client_slow_log_process_slower_than": "0", "client_slow_log_rpc_slower_than": "0", "request_sample_rate": "0", "access_sample_rate": "0", "diagnostic_sample_rate": "1"},
+    "worker_recommendation": {"log_monitor": false, "v": 0, "minloglevel": 2, "enable_perf_trace_log": false, "slow_log_process_slower_than": 0, "slow_log_rpc_slower_than": 0, "request_sample_rate": 0, "access_sample_rate": 0, "diagnostic_sample_rate": 1},
+    "notes": ["Actual launcher flags are authoritative; record any choice to disable diagnostic sampling as well.", "Do not set or clear application Trace prefix per performance call.", "A no-Trace Run has no SDK phase coverage, not a measured zero-duration phase."]
+  },
+  "diagnostic": {
+    "separate_process": true,
+    "environment_before_exec": {"DATASYSTEM_PERF_TRACE_LOG": "true"},
+    "client_builder": {"LogMonitorEnable": true, "VLogLevel": 1, "MinLogLevel": 0, "MaxLogFileNum": 0, "MonitorConfigPath": ""},
+    "client_UpdateConfig": {"client_slow_log_process_slower_than": "1", "client_slow_log_rpc_slower_than": "1", "request_sample_rate": "1", "access_sample_rate": "1", "diagnostic_sample_rate": "1"},
+    "worker_recommendation": {"log_monitor": true, "v": 1, "minloglevel": 0, "enable_perf_trace_log": true, "slow_log_process_slower_than": 1, "slow_log_rpc_slower_than": 1, "request_sample_rate": 1, "access_sample_rate": 1, "diagnostic_sample_rate": 1, "max_log_file_num": 0},
+    "notes": ["A 1us threshold is broad diagnostic coverage, not proof every phase emitted; retain observed counts and dropped counters.", "max_log_file_num=0 permits unlimited retained rotations, not zero files; monitor disk.", "Use a fresh Worker log root per logical Run or retain exact explicit membership; never mix executions.", "All thread clients in one process must use the same process-level builder snapshot/log directory."]
+  },
+  "source_anchors": [
+    {"path": "include/datasystem/context/context.h", "line": 26, "fact": "Public SetTraceId sets current-thread prefix; no public final-ID getter."},
+    {"path": "src/datasystem/client/context/context.cpp", "line": 31, "fact": "Prefix format and <=36 character validation."},
+    {"path": "src/datasystem/common/log/trace.cpp", "line": 139, "fact": "SDK UUID adds semicolon and 12-character suffix."},
+    {"path": "include/datasystem/utils/kv_client_config.h", "line": 27, "fact": "First Init freezes a process-level snapshot; later explicit settings must agree."},
+    {"path": "src/datasystem/client/kv_cache/kv_client.cpp", "line": 302, "fact": "Get(string&) access log ends before returned value move; NotFound normalized only for access logging."},
+    {"path": "src/datasystem/client/kv_cache/kv_client.cpp", "line": 462, "fact": "UpdateConfig requires initialized client."},
+    {"path": "src/datasystem/common/log/logging.cpp", "line": 129, "fact": "Non-dynamic enable_perf_trace_log reads environment at DSO load."},
+    {"path": "src/datasystem/common/flags/common_flag_define.cpp", "line": 295, "fact": "Client thresholds default 2000/5000us; zero disables latency collection."},
+    {"path": "scripts/trace_analysis/analysis/read_initial.py", "line": 157, "fact": "Exclusive read budget clips nested windows to root; arithmetic closure does not prove causal attribution."},
+    {"path": "scripts/trace_analysis/analysis/write_base.py", "line": 43, "fact": "Write Create/Copy/Publish observed parents separate from exclusive stage budget."}
+  ]
+}
