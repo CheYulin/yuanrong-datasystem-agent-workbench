@@ -277,3 +277,15 @@ A 的两个窗口目录节流周期分别为 12、13，B 均为 0。Warm Put 吞
 WAL 同步次数由 1,373 降至 1,021。复用 Put 中位数 B−A 的 95% 区间为 [−7.00, −2.45] ms，p95 区间为 [−13.38, 159.37] ms。B 的 7 个 ≥150 ms 样本集中在一轮。B 的 Put 吞吐为 1,359.27 MiB/s，仍低于同期 Mooncake 的 2,100.75 MiB/s。
 
 `/home/worktrees/kyrmeta29/admit22/admission.json` SHA-256 为 `487f759afd56c2e7ba12654c0e7ff721f593d4ec7ff8b887c6a66e994e46a645`。在该目录执行 `python3 summarize-admission.py` 可复算，结果 SHA-256 为 `ea156bec077d41cde8671adbc3c2827d077090382b2d68fdc2e2374c53d0ce82`。[读写对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-object-admission-abba)
+
+### worker 启动时预填充共享区
+
+`worker-populate30` 固定 KAS `e7ccee6`、同 SDK 和四实例。按 A–B–B–A 每轮重新部署。唯一的 A/B 配置差值是元戎 `--shared_memory_populate`。都显式传入 `--arena_per_tenant=1` 和 `--enable_fallocate=false`。2,592/2,592 完成正确性校验。下面每格 96 个并发 8、复用样本，单位 ms。
+
+| 场景 | 元戎默认 p50 / p95 | 元戎预填充 p50 / p95 | 同期 Mooncake p50 / p95 |
+| --- | ---: | ---: | ---: |
+| 4 MiB Put | 22.137 / 31.584 | 20.539 / 24.444 | 18.992 / 24.781 |
+| 4 MiB 范围读 | 4.251 / 6.524 | 6.406 / 14.620 | 24.765 / 32.636 |
+| 16 MiB 文件 Store | 46.031 / 52.813 | 44.816 / 52.565 | 84.168 / 1,440.216 |
+
+Put 吞吐为元戎默认 1,269.44、预填充 1,424.09、同期 Mooncake 1,516.68 MiB/s。复用 Put 的 p95 B−A 的 95% 区间为 [−10.08, −1.58] ms，首波区间 [−3.43, 1.67] ms。就绪时元戎 cgroup 内存由 0.56 GiB 升至约 12.62 GiB，部署时间从约 29 秒升至 37 秒。范围读尾延迟上升，保留默认配置。收据 `worker-populate.json` SHA-256 为 `779830344aceb46f9e000f40d1558bb8c78251b014f9da3200b5259422087335`，用同目录 `summarize.py` 复算的 `aggregate.json` SHA-256 为 `87a0b989cf07c1f108e27274a224d0ce607e164d623f328befe1cdf1c1426961`。
