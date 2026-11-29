@@ -573,3 +573,18 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 在原目录运行 `python3 -B reduce.py | cmp - paired-summary.json` 复算。 `run-receipt.json` SHA-256 为 `2908271e12298dfb0eb473d7d25e506153af8a7d5b138786438cc20b55d7a5a3`，`paired-summary.json` 为 `d83b17664cce4ca3c7d7c6f9742abaeee5190a0197edda611806eb679de2330c`。[可交互六入口矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-pgx-mode)
 
 候选 `259e180` 另在天梯 `/home/worktrees/kyrmeta29/admission71` 通过 `cache_statement` 与 `exec` 两组各 62 项 race 测试，每组含 18 项真实 PostgreSQL，用例覆盖命名空间互斥、取消、未知提交和并发新对象。带原生 SDK 标签的 race 通过。仅修改两个既有 catalog 文件，相对社区基线仍为 29 个文件。正确性收据 `validation.json` SHA-256 为 `64e798f07e0476b8aec338a115e395ecff197c9be4073f4ee76a14b397919def`。[候选分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex%2Fyuanrong-pr300-admission-lock)
+
+### 公开 Provider 初始化的分段取证
+
+天梯 `/home/worktrees/kyrmeta29/startup72` 固定同一 `26af8de` 和 pgx 默认模式。使用外置 Go overlay，只在实际公开 factory 的已有调用边界记录计时。两侧各四个数据实例，测 4 MiB Put 和范围读的首波、复用、并发 1/8，各 12 对。864 个样本全部按内容校验，临时后端已退出。每个场景、后端和并发组合记录 48 个客户端初始化和 12 个整组就绪。
+
+| 4 MiB Put，毫秒 p50 / p95 | 并发 1 | 并发 8 |
+| --- | ---: | ---: |
+| 元戎 Provider 初始化 | 235.31 / 514.43 | 236.74 / 297.34 |
+| 元戎 SDK 建连 | 220.60 / 468.89 | 219.54 / 258.61 |
+| 元戎 PostgreSQL 目录初始化 | 15.42 / 37.26 | 16.12 / 41.25 |
+| 首次 PG 连接与持久性检查 | 12.37 / 26.96 | 12.78 / 23.78 |
+| Mooncake Provider 初始化 | 84.54 / 298.29 | 190.77 / 413.56 |
+| 整组就绪，元戎 / Mooncake p50 | 417.24 / 358.62 | 417.43 / 515.31 |
+
+元戎自身初始化的最大阶段为 SDK 建连。目录内最大的阶段是首次连接和持久性检查，schema 验证、命名空间登记和解析的中位数各约 0.4–1.3 ms。若目录操作与 SDK 建连完全重叠，本轮逐客户端的可重叠时间中位数仅约 15–16 ms。整组就绪还包含进程和公共验证输入准备，端到端 Guest 需单独测量。收据 SHA-256 为 `207e4907a18cb891facd8b4cf0611b2414051e00d8c25ca894aea85f8d217a84`，可执行 `python3 -B reduce.py | cmp - startup-phases.json` 复算。
