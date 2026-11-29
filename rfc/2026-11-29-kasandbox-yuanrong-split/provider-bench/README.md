@@ -464,3 +464,13 @@ B 只改两个文件。目录已持久确认时才启动两路 SDK 写入，两�
 PostgreSQL 的定时 checkpoint 从 05:58:31.944 到 06:00:53.935，记录的写阶段 141.959 s、同步阶段 15 ms。慢波后约 21 ms 有一份 SDK 周期汇总，其中 Create 和 Publish RPC 最大值 2.236 与 1.391 ms。周期汇总未记录请求和进程 ID。这里确认了慢波跨端点以及与 checkpoint 的时间重叠，等待归属需要逐请求追踪。
 
 证据收据位于天梯 `/home/worktrees/kyrmeta29/manifest62/tail-trial-3-5.json`，SHA-256 为 `eb7b3e71e74cff6b9c9455bda67d656cff5df83dd805f12a2bfc6da69f5f8ab7`，内部记录 API 样本、PG 日志和 SDK 周期日志的校验值。
+
+### 逐请求核对并行、首次建连和 WAL 等待
+
+天梯 `/home/worktrees/kyrmeta29/manifest64-trace` 对 `c82f920` 与 `26af8de` 做四窗分段。两侧各 4 个数据实例、12 GiB 载荷容量、8 CPU / 24 GiB，元戎目录占 2 CPU。PostgreSQL 保持 5 分钟 checkpoint、同步提交、fsync 和 fdatasync。临时 Go 诊断层核对源路径和提交，BPF 以 pgx 的后端 PID 匹配同请求的 `XLogFlush`、`LWLockAcquireOrWait` 和 `fdatasync`。全部 3,456 个样本读回正确，临时后端和 PostgreSQL 已退出。
+
+元戎 1,728 个样本都走共享缓冲区准备路径。并行版载荷发布与 manifest 写区间有 818/864 次相交，串行版为 0/864。并发 1 复用时，确认后至两路写完的 p50 / p95 从 2.688 / 4.212 降至 1.310 / 1.533 ms。并发 8 首波的并行版目录登记为 19.168 / 26.552 ms，其中实际建连为 3.442 / 15.070 ms。在复用波没有观察到重新建连。该轮测量用于阶段归因，API 验收见无探针对照。
+
+并行版第 3 窗第 22 个试次的首波有 8 个慢请求，耗时 210.105–217.763 ms。最慢样本登记 207.185 ms，其中 WAL 写锁等待 182.992 ms，记录到的其他会话 fdatasync 与该段重叠 4.510 ms，确认后至两路写完为 0.879 ms。此波与一个在观测窗口末仍运行的 checkpoint 相交，现有探针只定位到了锁等待。另有一笔 171.309 ms 的单并发首波，本会话登记和发布的 fdatasync 分别为 56.688 和 99.509 ms。
+
+`phases.json` SHA-256 为 `4ede14a28400c1d9973b764aa60bb29cb9cc6d784be46b454ac2e924d626d8d1`，`manifest-timing.json` 为 `ab73516d4673af38c13f79f10688d9df2f0cbe866d75f649a2fa616bbd46fdfb`。在原目录运行 `python3 -B reduce.py | cmp - phases.json` 可重算。[短写阶段图表和读写结果](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-manifest-phases)
