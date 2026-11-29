@@ -550,3 +550,26 @@ W46、W47、W62 和 W64 的四个并发慢波都各有 8 个正确请求。四�
 factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并校验输入以及创建读写句柄。最后一行按单请求报 API 时间，第三行按整波报两个实际计时区间之和，校验单独进行。并发 1 也启动四个客户端，只有一个接收 API 操作。Provider 初始化按客户端统计，组就绪按整组统计，两者中位数之差没有对应的阶段。
 
 `first-window-startup.json` SHA-256 为 `c225386e32a2041563694658bf25599935925b30bb47f5ef082736e13d0a6835`。外置启动分段在 `/home/worktrees/kyrmeta29/startup72`，使用同一公开 factory 和源码，分别记录 SDK 建连与目录配置、建池、首次数据库连接及持久性检查、校验 schema、登记及解析命名空间。
+
+### pgx 查询模式与六入口四窗结果
+
+天梯 `/home/worktrees/kyrmeta29/pgx70-formal` 使用 `26af8de`、相同二进制、两侧 4 个数据实例和同资源预算。四窗只切换 `default_query_exec_mode=cache_statement/exec/exec/cache_statement`。六入口、并发 1/8、首波和复用共 12,096 个样本全部校验通过。读写核对内容，Size 核对长度。四个后端组的临时进程均退出，四窗均未到达下一个 16 MiB WAL 段。保持同步提交、`fsync`、全页写和 `fdatasync`，关闭压缩和可选载荷校验。
+
+| 默认窗口 p50 / p95，ms | 元戎 | 同期 Mooncake |
+| --- | ---: | ---: |
+| 4 MiB Put · 并发 1 复用 | 11.02 / 13.86 | 8.65 / 9.72 |
+| 4 MiB Put · 并发 8 首波 | 25.71 / 33.52 | 23.13 / 29.93 |
+| 4 MiB Put · 并发 8 复用 | 14.96 / 18.90 | 16.47 / 25.06 |
+| 4 MiB Blob.WriteTo · 并发 8 复用 | 10.00 / 11.40 | 12.17 / 18.21 |
+| 4 KiB 范围读 · 并发 8 复用 | 1.60 / 2.36 | 9.62 / 14.24 |
+| 4 MiB 范围读 · 并发 8 复用 | 4.37 / 6.65 | 22.80 / 30.29 |
+| Size · 并发 8 复用 | 0.643 / 0.871 | 0.003 / 0.005 |
+| 16 MiB 文件写 · 并发 8 复用 | 46.34 / 52.03 | 75.46 / 84.16 |
+
+默认窗口并发 8 复用 Put 吞吐为 2,011 / 1,551 MiB/s。切换 `exec` 后，并发 8 首波 Put p95 从 33.52 变为 33.35 ms，差值 95% 区间 [−1.10, +1.95] ms。单并发复用 Put p50 从 11.02 升到 12.00 ms，差值区间 [+0.07, +1.52] ms。该格 p95 为 13.86 → 169.87 ms。保留默认查询模式。
+
+默认窗口客户端组就绪与首波派发到完成的两个区间按试次相加。并发 8 元戎 / Mooncake 中位数为 445.67 / 510.51 ms，单并发为 435.30 / 381.64 ms。校验另计。这个对照使用缓存 API 验证器，真实 Guest 由独立实验记录。
+
+在原目录运行 `python3 -B reduce.py | cmp - paired-summary.json` 复算。 `run-receipt.json` SHA-256 为 `2908271e12298dfb0eb473d7d25e506153af8a7d5b138786438cc20b55d7a5a3`，`paired-summary.json` 为 `d83b17664cce4ca3c7d7c6f9742abaeee5190a0197edda611806eb679de2330c`。[可交互六入口矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-pgx-mode)
+
+候选 `259e180` 另在天梯 `/home/worktrees/kyrmeta29/admission71` 通过 `cache_statement` 与 `exec` 两组各 62 项 race 测试，每组含 18 项真实 PostgreSQL，用例覆盖命名空间互斥、取消、未知提交和并发新对象。带原生 SDK 标签的 race 通过。仅修改两个既有 catalog 文件，相对社区基线仍为 29 个文件。正确性收据 `validation.json` SHA-256 为 `64e798f07e0476b8aec338a115e395ecff197c9be4073f4ee76a14b397919def`。[候选分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex%2Fyuanrong-pr300-admission-lock)
