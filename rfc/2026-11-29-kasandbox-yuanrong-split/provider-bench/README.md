@@ -165,3 +165,20 @@ python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
 元戎单实例 B 的两个运行窗口各有一个 4 MiB Put 慢波，8 和 7 次请求 ≥150 ms。四实例 B 仅第一个窗口出现两个慢波，7 和 8 次请求 ≥150 ms，单次最大为 503.32 ms。所有 A 窗口均无此类样本。实验候选保留，其写入变更暂不推入 PR。元数据缓存单独取 `1565c6d`，与 PR 相比仅改动 7 个已有文件，整体 29 个文件。该版本通过 54 个 race 用例，其中 14 个使用真实 PostgreSQL。它与前述 B 的性能须分别衡量。
 
 天梯原始证据位于 `/home/worktrees/kyrmeta29/release10`，`screen.json` SHA-256 为 `ded4b7f6ce1d3a27551c2da70a51be8e698fa0c595c74f2de5dcf32716aebb18`。独立缓存候选的测试收据为 `/home/worktrees/kyrmeta29/meta13/postgres-summary.json`，SHA-256 `754666b61b6601032f831585f586d6f277136b488e53f0118fcfffe8a2a0708c`。[配对图表和口径](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-consolidated-screen)
+
+### 独立元数据缓存的 A–B–B–A
+
+以当前 PR `08c0494` 为 A，以 `1565c6d` 为 B。该 B 只变更元数据和读路径，上传、发布及 native 文件与 A 相同。使用同一复跑入口、实例部署和每个试次的输入，再分别测 1、4 实例的 Size、4 MiB 范围读和 4 MiB Put。4 个轮次 × 2 个部署 × 3 个入口 × 6 个试次 × 2 个后端 × 2 波 × (1+8) 并发，总计 5,184/5,184 正确。两个规模的临时后端都通过退出检查。
+
+| 场景 · 并发 8 复用，p50 / p95 ms | 元戎 A | 元戎 B | B 窗口 Mooncake |
+| --- | ---: | ---: | ---: |
+| 1 实例 Size | 2.071 / 3.058 | 0.563 / 0.803 | 0.002 / 0.005 |
+| 1 实例 4 MiB 范围读 | 6.272 / 7.820 | 5.657 / 7.300 | 30.041 / 48.746 |
+| 1 实例 4 MiB Put | 32.435 / 168.660 | 32.580 / 228.197 | 17.763 / 46.030 |
+| 4 实例 Size | 1.731 / 2.446 | 0.678 / 0.860 | 0.004 / 0.006 |
+| 4 实例 4 MiB 范围读 | 5.057 / 6.924 | 4.388 / 6.826 | 20.947 / 29.867 |
+| 4 实例 4 MiB Put | 35.823 / 63.390 | 34.956 / 68.149 | 14.647 / 19.013 |
+
+`metadata-wave-pairs.py` 按相邻 AB 和 BA 轮次匹配相同试次，在每个顺序中重采样整个并发波。两个规模的 B 在 Size 波次中位数均 12/12 快于 A。Put 的 B–A p95 差值区间分别为 [−102.30, 191.19] ms 与 [−27.12, 28.76] ms，样本不足以支持写尾无劣化。出于写入和 Guest 证据的总体边界，B 作为独立分支推送至 `yche/codex/yuanrong-pr300-metadata-only`。主 PR 仍为 A。
+
+天梯 `/home/worktrees/kyrmeta29/meta13` 中的 `screen.json` SHA-256 为 `b6c058db2835c0ebe7652da571ad864a449bdea9679cba8853540f5598f307e4`，分层重采样输出 `pairs.json` 为 `73694ac89e11a0ce6c6dc5ad93f6ee7d1ec981c73b8952f9a627bac6b3264f64`。[独立缓存对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-metadata-only-screen)
