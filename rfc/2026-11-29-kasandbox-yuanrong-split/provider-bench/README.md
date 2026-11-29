@@ -389,3 +389,26 @@ aggregate.json SHA-256 为 b6e2aca88166e638efa5d01066fba54d9a380a59208aec5a5426d
 探针在 XLogFlush 内记录 PostgreSQL 16.15 的 LWLockAcquireOrWait。目标二进制的反汇编中，该函数在 XLogFlush 仅调用一次，参数为 WALWriteLock。Go pgx 查询日志包含实际 PG 后端 PID，用两端时钟锚点关联。单并发低频最慢复用 Put 为 194.399 ms，本会话两段 fdatasync 81.675 与 104.747 ms。高频最慢单并发首波为 287.225 ms，本会话刷盘 81.340 与 190.278 ms。并发 8 高频最大首波 43.464 ms，登记等待 WAL 写锁 13.197 ms，13.102 ms 与其他会话 fdatasync 重叠，直接观测的 checkpoint pwrite64 仅重叠 0.021 ms。后者是 syscall 重叠，不代表块层内部排队。
 
 低频 / 高频并发 8 元戎复用 p95 为 19.427 / 20.532 ms，Mooncake 为 23.701 / 20.230 ms。切换频率没有消除长尾。checkpoint 持续区间用 PG 日志与探针对账，begin 打印和 entry 保存是两次时钟读数，去重后 PID 与相邻进入时钟误差小于 10 µs。checkpoint-comparison.json SHA-256 为 e01049e4cfeed680e025425f4d2483b51a058b0f85e4a6036f960894038c3186，checkpoint-phases.json 为 e2100f9fab1d28cd41d7176a402dac7bc19fc8bb801e18f05d030af40f9a397e。在原目录执行 python3 reduce.py 可复算，临时 PostgreSQL 已退出。[阶段与对照图表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-checkpoint-wal)
+
+## 目录表 HOT 更新与 WAL 写量
+
+天梯 `/home/worktrees/kyrmeta29/catalog54` 固定 `a31a8c5`，在同一四实例部署中依次用四个独立空数据库测试 `objects` 与 `uploads` 的 `fillfactor` 100、75、75、100。全程保持同步提交、`fdatasync`、`fsync`、`full_page_writes`，两个后端的资源及输入一致，四轮无 checkpoint。4,320 个样本全部读回正确，数据进程和临时 PostgreSQL 已退出。
+
+100 到 75 时，两个窗口 WAL 总字节为 4,535,908 → 3,908,950，减少 13.8%。`objects` 的 HOT 更新为 1,242/1,472 → 1,472/1,472。单并发复用 4 MiB Put p50 / p95 为 12.28 / 14.68 → 10.97 / 13.13 ms，同期 Mooncake 8.41 / 9.19 ms。并发 8 为 16.37 / 20.43 → 15.73 / 19.69 ms，同期 Mooncake 13.06 / 16.71 ms。候选相对基线仅单并发复用 p50 的 95% 区间落在零以下。产品表布局沿用默认值。
+
+`admission.json` SHA-256 为 `f5dab54ddaec72d170b791ff0d718ada8533a010bcf30423ab765881d2358991`，`aggregate.json` 为 `968b5ab7985dbf69be1c2b554c0a6601a3292ca2c3f4a3bd911ea39e0dd21fa1`。在原目录用 `python3 summarize.py` 复算。[配对数据与 ECharts](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-fillfactor)
+
+## WAL 扇区与块设备时间
+
+天梯 `/home/worktrees/kyrmeta29/catalog55` 固定同一构建，与四实例 Mooncake 共 1,296 次正确 4 MiB Put。窗口内无 checkpoint。Linux 块层探针的兼容写法为直接使用字符串字段 `args.rwbs`。以设备、扇区、长度、请求类型匹配 issue 和 complete，排除无法唯一匹配的 65 个零扇区记录。4,162 个有效块请求中的 767 个同步写完全落入实验结束后核对的 WAL 文件物理扇区。对照用设备映射与分区偏移由 `wal-extent-receipt.txt` 保留。
+
+710 个 `XLogFlush` 内可关联到同会话的 `fdatasync`，p50 / p95 为 2.406 / 5.184 ms。最慢一笔刷盘 8.300 ms，其中 8.174 ms 与同 WAL 文件物理区间内写请求的 issue → complete 重叠，可见的写入队时间合计 0.033 ms。该轮没有复现上一轮单并发 194–287 ms Put 长尾，设备上最长的 168.896 ms 请求落在 WAL 外且和目录的 fdatasync 无重叠。
+
+在原目录可复算并检查收据。
+
+```sh
+python3 reduce-device.py | cmp - device-phases.json
+python3 reduce-extents.py | cmp - wal-device-extents.json
+```
+
+`device-phases.json` SHA-256 为 `bf7e36ab9f754503be0a9d2758160a6bc7c28cd2dfe3e950c2e1bffd1eeb0ba5`，`wal-device-extents.json` 为 `8eef0d96a5b50278b48f693f0b30ac8a3884b45a3006fd621828c73d3749b061`。临时后端和 PostgreSQL 均退出。[设备取证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-block-device)
