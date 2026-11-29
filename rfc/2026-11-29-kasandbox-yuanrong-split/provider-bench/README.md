@@ -428,3 +428,13 @@ PostgreSQL 关闭后重用了 WAL 段名。用 inode、大小、创建时间以�
 A–B–B–A 四窗各 1,080 个样本，共 4,320 / 4,320 全部正确。目录及 10 个数据角色、2 个后端控制进程均退出。并发 8 复用 4 MiB Put 的 p50 / p95 为基线 14.42 / 17.99、候选 14.31 / 16.92、B 窗口 Mooncake 14.57 / 19.89 ms。候选吞吐 2,066 MiB/s，同期 Mooncake 1,997 MiB/s。候选相对基线的复用 p95 配对区间为 [−2.60, +1.52] ms。并发 1 复用 Put 仍为 10.48 / 12.85 对 8.12 / 9.59 ms。候选第 3 窗口第 6 个并发 8 首波有 7 笔超过 150 ms，该格 p99 为 174.55 / 76.64 ms。第 2 窗口第 7 个并发 8 文件写复用波有两笔超过 150 ms，合并格 p99 为 168.58 / 92.84 ms。
 
 `python3 summarize.py | cmp - aggregate.json` 可重算。汇总 SHA-256 为 `7b429815ecd74589d87ac4d90a6214465153aaaec3a5e9ab5051c76e19b11ba4`，`admission.json` 为 `51ca15822bbe1671aa6a2616dcd246114a7e26e6910e208db3f7e250a8e4d30c`，`postgres-summary.json` 为 `b39c2924a7d415a429750b11ebae17e973ed321f044a74e7b2465580e402d8ff`。各窗主机 I/O 和 swap 计数收录在 `admission.json`。本轮完成缓存 API 验证，Guest 按报告中的对应构建独立核对。[配对结果及历史端到端](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-copy-and-admission)
+
+## Worker 预填充与客户端 cgroup 计费
+
+天梯 `/home/worktrees/kyrmeta29/populate58` 固定 `c82f920`，按默认、预填充、预填充、默认依次各新部署 4 个 worker 和 4 个 pool。每侧 8 CPU、24 GiB 服务内存、12 GiB 载荷容量，目录占 2 CPU。客户端 cgroup 限 8 GiB。两组元戎都设 `--arena_per_tenant=1`、`--enable_fallocate=false`，只切换 `--shared_memory_populate`。4,320/4,320 样本读回正确，四窗无客户端 OOM，四组临时后端和目录均退出。
+
+每个窗口从 `memory.stat` 以 0.5 秒间隔采样客户端 shmem，另外核对内核 `memory.peak` 和 `memory.events`。默认、预填充的客户端 shmem 采样峰值分别为 3.59、0 GiB，总占用峰值为 5.07–5.14 对 1.47–1.60 GiB。服务组就绪占用从约 0.53 升至 12.58 GiB，就绪耗时从 28.10–28.27 升到 35.24–35.82 秒。
+
+并发 8 复用 4 MiB Put p50 / p95 为元戎默认 15.19 / 19.32 ms、预填充 14.57 / 17.60 ms、同期 Mooncake 15.46 / 28.90 ms。元戎预填充减默认的 p95 在分层配对的 95% 区间为 [−4.16, +0.62] ms。单并发复用的 p95 为默认 24.42、预填充 118.61、同期 Mooncake 9.79 ms。预填充给共享页计费换了归属，实验没有观察到稳定的延迟改善。部署保持原默认。
+
+`worker-populate.json` SHA-256 为 `687d050f15f686508e232dc44bb9d2dfef76c0d07104cfee08939b6922d9473a`，`aggregate.json` 为 `b9b289abf7003a65015160dc7ae62b81b5caf9fb35c184bf7aef04e33a9655de`。在原目录运行 `python3 summarize.py | cmp - aggregate.json` 可复算。[内存归属和延迟](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-populate-charge)
