@@ -347,3 +347,13 @@ python3 checkpoint-tail.py .   /home/worktrees/kas-owned-yr-guest-20261129/run-0
 A 两窗口共 1,022 次单独的 WAL 同步。B 将同步计入写调用，额外同步数为 0，写调用用时分别为 1,357.472 和 1,405.835 ms。现有遥测不能按请求分配 W46 的 WAL 写等待。这 8 个慢请求均在北京时间 03:38:56.008 发起，在 03:38:56.384–03:38:56.388 返回。PostgreSQL 日志的定时 checkpoint 覆盖 03:38:24.105–03:40:49.017，累计同步阶段 14 ms，记录证实时间重叠，缺少请求对应的刷盘归因。该对照尚不足以支持采用 open_datasync 提升并发 8 写入。
 
 在验证目录执行 python3 summarize.py 可重算。wal-methods.json SHA-256 为 191ac934fb81b2ea2b2d40ff57b03a3736ac7e636bd864c875e01a059e46c5fb，aggregate.json 为 8a94be6e342dc068e018b7b61a9662efb62963e22738346d9334be241138960f，backend-exit.json 为 0001589848adca57ca2d637270da5555b9471ef29002bdd37f6608d7c5603d82。[四轮对照与关键配置](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-wal-sync-method)
+
+## 写会话合并解锁的四轮对照
+
+候选 ef9eeb1 基于 e2d4e98，只修改 catalog/session.go 和 catalog/catalog_test.go。在普通写会话关闭时，CASE 表达式确认对象锁由同一连接释放以后才解命名空间共享锁。异常连接从池中丢弃。两次持久目录写、fdatasync、SDK 版本和共享内存数据路径保持原语义。61 项 race 测试通过，其中 17 项使用真实 PostgreSQL，另通过原生 SDK race 测试。功能收据 postgres-summary.json SHA-256 为 5d52361ef03638b2294abca1422fabad03b83e865687ab07b3317273c2280c3f。
+
+在天梯 /home/worktrees/kyrmeta29/unlock47 运行，四实例、每侧 12 GiB、8 CPU、24 GiB，元戎 2 CPU 给 PostgreSQL。A–B–B–A 共 4,320 个样本正确。复用 4 MiB Put 并发 1 的元戎 p50 / p95 13.85 / 16.65 → 12.56 / 15.30 ms，Mooncake 为 7.92 / 9.33 ms。并发 8 为 16.30 / 21.83 → 16.59 / 20.55 ms，Mooncake 为 13.59 / 20.42 ms。首波并发 8 的候选 p99 达 343.83 ms，Mooncake 为 76.33 ms。
+
+第 3 轮的 8 个慢请求发生在 03:55:19.991–03:55:20.338。该目录的 timed checkpoint 日志为 03:54:40.688–03:57:02.050，记录独立同步阶段为 37 ms。慢波与 checkpoint 时间重叠，现有数据不能确定请求被哪个阶段阻塞。
+
+在该目录运行 python3 summarize.py 重算。aggregate.json SHA-256 为 6bf51101e317a475cd614d739b36627cc845a25712abc75ddf04d12ee84ae5f1，admission.json 为 390b3ddaf552632f2074660c5615d875a78dfd48dd67ef53d41d70333cdd1422，后端及 PG 的退出收据为 0001589848adca57ca2d637270da5555b9471ef29002bdd37f6608d7c5603d82。[部署与性能对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-unlock)
