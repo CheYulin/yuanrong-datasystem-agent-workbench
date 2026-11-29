@@ -44,6 +44,17 @@ python3 log_phases.py . /home/worktrees/kas-owned-yr-guest-20261129/run-01/runti
 
 样本收据 SHA-256 为 `dfa1d4ce6b9d93e7f7f28baac14ee3bc2b310caf409a23bdbe1627982b14d7a7`，分布为 `246b12cc0854197fdc5bbcd41d22031c8929a17b0f0ad557ea75e37180cffc87`，日志分段为 `8cad4472f9e80484a52a19b1abea0461ae35ffcc5e7ad09911c73f612d4b5e20`。[二十对图表与逐阶段统计](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-guest-formal)
 
+## 独立同步上传诊断
+
+另起一组单实例部署，用添加阶段观测的 Orchestrator 跑 2 对。共 4 次新快照成功发布且独立恢复读回。按原 VM 和 Checkpoint 时间窗匹配每个同步上传及六个制品跨度。
+
+| 阶段 | 第 1 对 · 元戎 / Mooncake ms | 第 2 对 · 元戎 / Mooncake ms |
+| --- | ---: | ---: |
+| envd 就绪至开始同步上传 | 2,242.48 / 17.12 | 14.37 / 13.49 |
+| 同步上传 | 398.65 / 67.47 | 74.17 / 75.51 |
+
+第一对元戎 Checkpoint handler 为 3,691.01 ms。上传前开销占该对差距的大部分。第二对两侧上传耗时接近。独立插桩在 `/home/worktrees/kyrmeta29/gpair7`，分段输出 SHA-256 为 `46046a81c181d6a0cb7fdf9c92c5c9de074351e5321a45e50a9588e50703c142`。正式对照中的两次 10 秒级长尾未在本诊断出现。
+
 ## Kubernetes 配置门
 
 #300 整合提交 `08c0494` 的 16 项 Helm 断言已通过。从有效元戎配置的渲染输出选取 Orchestrator 和 template-manager 两份 DaemonSet，将 namespace 设为现有部署验证命名空间，使用天梯的 Kubernetes v1.35.10 调用 `kubectl create --dry-run=server --validate=strict`。API Server 接受两份 DaemonSet，验证命名空间中的 DaemonSet 列表仍为空。该结果覆盖 API 校验，实际 Pod 启动与节点 IPC 权限需要另测。
