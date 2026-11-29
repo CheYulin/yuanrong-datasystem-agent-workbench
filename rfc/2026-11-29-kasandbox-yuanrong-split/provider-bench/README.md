@@ -381,3 +381,11 @@ sdkcopy49 的 sdk-copy-comparison.json SHA-256 为 ef9e635ba6599a6699877ef87bd0a
 aggregate.json SHA-256 为 b6e2aca88166e638efa5d01066fba54d9a380a59208aec5a5426d122d325a122，admission.json 为 dd65e79be425d24ccbcbfd77ae77e8f208ff260fe741139d4dddc035c6f6c87e。重算使用 python3 summarize.py。所有临时后端和 PostgreSQL 均退出。[完整缓存读写对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-joined-shm-copy)
 
 天梯 copytrace52 给实际 KAS 构建加诊断覆盖层与 SDK uprobes。两个版本共 864 个正确样本，各 216 个元戎 Put。第一版按单个 Go 请求时间窗口找 worker Create，遇到同进程 goroutine 的重叠，随后改为在每个进程的请求波次内按原生线程配对。该映射匹配全部 432 次元戎准备写，候选 216 次均为分段复制。复用单并发串行复制 p50 8.922 ms，候选含写锁阶段 4.897 ms，SDK 准备 p50 为 9.704 → 5.659 ms。复用并发 8 的准备 p50 / p95 为 5.654 / 9.433 → 6.131 / 8.360 ms。actual-copy-phases.json SHA-256 为 b5df336946118609ac51e0788dc519322f2f35bc604a4cc4d4b844f791eb92a7，reduction-terminal 为 trace_reduction=0。两侧临时后端均退出，独立 API 性能仍以无插桩实验为准。[实际写路径分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-joined-shm-copy-phases)
+
+## 同一 KAS 的 checkpoint 与 WAL 等待对照
+
+天梯 catalog53 固定 a31a8c5，用四实例、等容量和 CPU 预算，按 30min、30s、30s、30min 切换仅作用于临时 PostgreSQL 的 checkpoint_timeout。持久化采用同步提交、fsync、full_page_writes 和 fdatasync。四轮 5,184 个样本全部正确，1,728 个 Put。两个低频窗口无 checkpoint，两个高频窗口各开始 4 次、5 次，186 个元戎 Put 与 checkpoint 重叠。高频 WAL 数据量合计 17.00 MB，低频合计 5.78 MB。
+
+探针在 XLogFlush 内记录 PostgreSQL 16.15 的 LWLockAcquireOrWait。目标二进制的反汇编中，该函数在 XLogFlush 仅调用一次，参数为 WALWriteLock。Go pgx 查询日志包含实际 PG 后端 PID，用两端时钟锚点关联。单并发低频最慢复用 Put 为 194.399 ms，本会话两段 fdatasync 81.675 与 104.747 ms。高频最慢单并发首波为 287.225 ms，本会话刷盘 81.340 与 190.278 ms。并发 8 高频最大首波 43.464 ms，登记等待 WAL 写锁 13.197 ms，13.102 ms 与其他会话 fdatasync 重叠，直接观测的 checkpoint pwrite64 仅重叠 0.021 ms。后者是 syscall 重叠，不代表块层内部排队。
+
+低频 / 高频并发 8 元戎复用 p95 为 19.427 / 20.532 ms，Mooncake 为 23.701 / 20.230 ms。切换频率没有消除长尾。checkpoint 持续区间用 PG 日志与探针对账，begin 打印和 entry 保存是两次时钟读数，去重后 PID 与相邻进入时钟误差小于 10 µs。checkpoint-comparison.json SHA-256 为 e01049e4cfeed680e025425f4d2483b51a058b0f85e4a6036f960894038c3186，checkpoint-phases.json 为 e2100f9fab1d28cd41d7176a402dac7bc19fc8bb801e18f05d030af40f9a397e。在原目录执行 python3 reduce.py 可复算，临时 PostgreSQL 已退出。[阶段与对照图表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-checkpoint-wal)
