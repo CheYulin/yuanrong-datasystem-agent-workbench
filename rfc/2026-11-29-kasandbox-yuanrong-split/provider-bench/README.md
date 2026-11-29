@@ -105,3 +105,20 @@ python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
 - 外部 frame table、stderr/stdout 原始 SDK 日志、binary/mod/sum/build log；不提交这些产物。
 
 配对 MC/YR 的 trial 交替执行次序，减少单调漂移；summary 只给描述统计，不自动判定显著胜出。是否可比/不劣化还需配对区间、资源/错误率、真实 SHM 证明及 API/Firecracker/Guest E2E，均不由本微基准替代。
+
+
+## 当前 PR 的 1/2/4 实例结果
+
+天梯使用 KASandbox 验证器 `15d709d` 的 `e2b-scripts/storage-provider-bench/run.py`，核心固定为 `a7e152f`，thin runtime 基线 `e9ae55e8`。每规模实际重启服务，核对元戎 1 Coordinator、N workers、1 PostgreSQL 与 Mooncake 1 Master、N pools。保持每侧总预算 8 CPU、24 GiB 和 12 GiB 载荷容量，客户端固定另外八个核。两侧关闭压缩与可选校验，元戎启用本地共享内存、关闭跨节点，Mooncake 关闭分片缓存。
+
+每组设置 `--instances N --concurrency 1 8 --trials 20 --cases blob_put blob_write_to range_4k range_4m --data-mib 16 --blob-kib 4096 --seed 258 --compression none`。每次先用新客户端测首波，再复用进程。元戎和 Mooncake 按试次轮换先后。整个矩阵 8,640 个样本均按期望输入校验，启动和校验独立计时。三套后端进程和 PostgreSQL 均确认退出。
+
+| 实例数 | 4 MiB 范围读 p50 · 元戎 / Mooncake ms | 4 MiB Put p50 · 元戎 / Mooncake ms | 4 MiB Put p95 · 元戎 / Mooncake ms | Put 吞吐 · 元戎 / Mooncake MiB/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 5.43 / 29.89 | 34.35 / 16.41 | 44.93 / 33.62 | 843.2 / 1,590.6 |
+| 2 | 6.09 / 26.64 | 36.95 / 17.47 | 63.71 / 23.76 | 795.4 / 1,609.0 |
+| 4 | 4.89 / 22.72 | 42.47 / 17.81 | 187.89 / 23.80 | 703.6 / 1,458.7 |
+
+上表为全局并发 8 和复用客户端，每侧每项 160 次。吞吐以每个并发波的实际交付字节与请求跨度计算，再对 20 波取中位数。两波写均使用各自的新 key。四实例元戎复用写的 23 个 ≥150 ms 样本集中于三个波次，每个慢波均涉及四个端点。该矩阵固定了总资源并共用一个目录，尚无同请求 SQL、SDK 与调度跟踪可分解慢波。
+
+结果存于天梯 `/home/worktrees/kyrmeta29/gscale6/matrix`，`summary.json` SHA-256 为 `802828743f9beac8b95044eb33fa5e90cad8cac4831bb5d337c951c8577929e6`，`statistics.json` 为 `09ac61d4ebceecaebed08c57233da03c3f1a34d0f9aa15ef4b57bbd5ba55490c`。双实例和四实例各有一次启动前端口冲突，留下错误收据，正式样本来自重新选端口后的完整执行。[ECharts 和阶段数据](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-cache-n124)
