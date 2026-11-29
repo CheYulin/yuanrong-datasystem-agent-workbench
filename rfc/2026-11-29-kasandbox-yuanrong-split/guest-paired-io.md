@@ -120,3 +120,9 @@ KASandbox 验证分支 `d7d5138` 接受两种二进制容器并保留内容逐�
 在完整 4,194,304 字节的借用回调内，分别从 Kubernetes 容器身份定位宿主 PID，验证客户端指针与 worker 映射的设备号、inode 和文件偏移一致，并核对 worker FD 覆盖该区间。放行回调后逐字节校验通过。Pod、临时 Secret、宿主后端和 PostgreSQL 均已清理。宿主 worker 的既有 UDS 权限问题仍留档。
 
 镜像 tag 为 `localhost/kasandbox/shm-probe:20261130-k40`，CRI image ID 为 `sha256:7ad57ecab0f8701479cf1cd2ce58de4edccfcda102cded13af046d6e1bb64357`。镜像启动前在其根文件系统执行 loader `--list`，确认补充的 `libbsd.so.0` 与 `libmd.so.0` 可解析。`pod-proof.json` SHA-256 为 `63eb853868efc3878dc1f6f6bd37a0f2b63a30d281d23061228f7c5e6555d293`，`backend-exit.json` 为 `fa82b614f106d08794168ecec0c0225c97ffa9a9106676221049b16d0618908a`。[部署视图和取证范围](https://yche.me/ops/kasandbox-pr258-split-20261129.html#kube-pod-shm-proof)
+
+## 候选 Guest 的本地元数据落盘
+
+天梯 `guest38` 固定 `e2d4e98`，复用早期三处已验证的追踪覆盖层。6 对交替完成，24 次恢复与 12 次新快照读回全通过，原前端已恢复。第 1 对元戎 Snapshot 耗时 8,920.119 ms。Orchestrator 从 envd 就绪至同步上传前耗时 7,755.714 ms，实际本地元数据文件 fsync 为 7,735.584 ms，目录 fsync 为 16.750 ms。该次同步上传为 54.186 ms。6 对的同步上传中位数为元戎 54.697 ms、Mooncake 60.807 ms。第 3 对 Mooncake 的 4,390.945 ms 慢样本主要出现在进入恢复前，快照准备为 3,257.863 ms。这轮单独提供了上传前本地落盘造成长尾的证据。正式 20 对的第 5 和第 15 对仍需在相同时序中复现细分阶段。
+
+`upload-phases.json` SHA-256 为 `7797672c4c4aa9afb301d7de8d611607ce56261d0404424921064b67b4eebf81`，`control-phases.json` 为 `ea0ef2b4e3d11c9e33d126dfabc5959abf41fba7d796d781a09c12f56d22ae8c`，`summary.json` 为 `f23296cd44f831562ba1835e5e237ec8f4208e4f1dc6e8f92b522581484b2d4a`。[快照长尾取证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-local-fsync)
