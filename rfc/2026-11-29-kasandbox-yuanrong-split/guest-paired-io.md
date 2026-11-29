@@ -144,3 +144,11 @@ KASandbox 验证分支 `d7d5138` 接受两种二进制容器并保留内容逐�
 元戎在 XFS 上第 1 对的最慢快照包含 1530.553 ms 文件 fsync 和 375.236 ms 目录 fsync。tmpfs 上第 11 对的最慢快照包含 2410.570 ms Firecracker 暂停和 525.655 ms 同步上传，其中 rootfs 数据体跨度 525.481 ms。后端与适配层的同步上传阶段可以并发传各制品，且与本地模板 metadata 的同步是不同操作。第 5 对 Mooncake 的最慢快照在 XFS 上，Firecracker 暂停 6553.127 ms。两种介质均只有 6 对，整体尾延迟仍未达到可比性验收。
 
 在验证目录执行 python3 compare-medium.py 可重算分组。medium-results.json SHA-256 为 be12ee17adcdbac93d4b742d33f7c3493312920902fb6186260aaa08f3b36e7b，control-phases.json 为 b115ecc5e5b7ab5bc7eb792926d22f66497a822648ad4ec2662a6ef1e40db27c，summary.json 为 f583003ab75568c0a09c2060d007e774a42bbedaf1558528f1d426c985937d8d。[分组图表和关键配置](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-template-medium)
+
+## 组合候选与同制品验证的磁盘回收
+
+天梯 `/home/worktrees/kyrmeta29/guest61-combined` 链接 `c82f920`，两侧各 1 个存储实例，使用相同 XFS 本地模板缓存方式、同一 Orchestrator ELF 和同一套 24 个制品。两侧镜像逐对象读回均通过。前 3 对共 12 次恢复与 6 次新快照完整读回正确。第 4 对前因为 `/home` 可用空间低于 35 GiB 保护线而结束，退出状态为 `bench=1 cleanup=0`。原配置保留且前端恢复空闲。整轮未进入正式性能推断。
+
+6 个实验前端停止后分别保留约 0.67 GiB 的可重建前端缓存。根据相同 run scope 的 launch、last-ready 与退出收据核对 cache 路径及 inode，并确认进程退出和没有 cache 子挂载后，只回收这 6 个实验 cache。配置、快照校验和分段日志保留，恢复出 4.05 GiB。收据位于该验证目录的 `cache-reclaim.json`。
+
+`/home/worktrees/kyrmeta29/guest63-combined` 用同一二进制重新从第 1 对开始，计划 20 对。下一前端开始前回收上一个已退出的实验 cache，原前端和持久制品继续使用各自路径。完整结果要求 80 次恢复、40 次新快照写入及读回、40 份前端 cache 回收收据和原前端恢复。缓存删除发生在计时窗口外。
