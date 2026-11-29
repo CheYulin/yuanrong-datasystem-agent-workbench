@@ -23,6 +23,27 @@
 
 [公开对照与分段图](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-guest-paired-io)
 
+## 20 对 Guest 实测
+
+两侧都用清单内的同一批 24 个对象。共完成 80 次同制品恢复、40 次新快照同步写入及独立读回，全部核对 4 MiB 文件长度及 SHA-256。两侧临时后端退出，原配置恢复，VM 和 NBD 空闲。
+
+| 场景 | 元戎 p50 / p95 · ms | Mooncake p50 / p95 · ms | 元戎较快次数 |
+| --- | ---: | ---: | ---: |
+| 新前端恢复并完整读回 | 1,437.97 / 1,526.78 | 1,514.24 / 2,721.85 | 13/20 |
+| 复用前端、另起 VM 并完整读回 | 1,048.96 / 1,099.12 | 1,039.67 / 1,120.59 | 9/20 |
+| 同步 Snapshot 返回 | 1,412.33 / 10,382.43 | 1,191.64 / 1,884.73 | 8/20 |
+
+三个场景的配对中位数比值 95% 区间均跨 1。同步快照的元戎 p95 为 Mooncake 的 5.5 倍，长尾集中在第 10 和第 12 对。元戎 Checkpoint RPC 分别耗时 11,845.52 和 10,027.66 ms。相对同期 Mooncake，进入恢复阶段前多耗时 6,426 和 8,389 ms。第 10 对还在 envd 就绪后多等 4,136 ms。该窗口覆盖同步上传和返回前控制面。两次窗口的相邻前端就绪记录均无新增 CPU 配额节流或 OOM。VMM 制品处理、适配层和宿主调度还要靠专项取证拆分。
+
+天梯运行目录为 `/home/worktrees/kyrmeta29/gpair6`。通过现场固定输入身份和后端退出校验后，可在该目录复算。
+
+```sh
+python3 summarize.py summary.json canonical-inventory.json backend-exit.json
+python3 log_phases.py . /home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime/data
+```
+
+样本收据 SHA-256 为 `dfa1d4ce6b9d93e7f7f28baac14ee3bc2b310caf409a23bdbe1627982b14d7a7`，分布为 `246b12cc0854197fdc5bbcd41d22031c8929a17b0f0ad557ea75e37180cffc87`，日志分段为 `8cad4472f9e80484a52a19b1abea0461ae35ffcc5e7ad09911c73f612d4b5e20`。[二十对图表与逐阶段统计](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-guest-formal)
+
 ## Kubernetes 配置门
 
 #300 整合提交 `08c0494` 的 16 项 Helm 断言已通过。从有效元戎配置的渲染输出选取 Orchestrator 和 template-manager 两份 DaemonSet，将 namespace 设为现有部署验证命名空间，使用天梯的 Kubernetes v1.35.10 调用 `kubectl create --dry-run=server --validate=strict`。API Server 接受两份 DaemonSet，验证命名空间中的 DaemonSet 列表仍为空。该结果覆盖 API 校验，实际 Pod 启动与节点 IPC 权限需要另测。

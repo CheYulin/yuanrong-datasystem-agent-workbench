@@ -16,7 +16,7 @@ Status: In-Progress
 - **当前 a7 单次 SHM 已通过：** 新进程 C1/raw/off0/4MiB 的唯一源区间，在 SDK / worker 同一 shared memfd 文件区间前后匹配，worker FD/stat 覆盖，完整字节校验通过；1 entry / 1 getter / 1 exit、无 lost/unmatched/depth 残留，tracer 已正常清退。[脱敏收据](evidence/kas-owned-shm-pointer-a7e152f.sanitized.json)。已确认 worker 与 SDK 共享映射。ReadAt 随后复制到 Go 目标缓冲区。
 - **短 Blob.Put A/B 只作诊断：** 两 variant 各 432/432、总计 864/864 字节正确；C1 first_wave 每请求 median（n12）YR 37.166→34.328ms，候选 MC 15.135ms；中位数略降但尾部劣化，尚未达到不劣化目标。[脱敏收据](evidence/kas-owned-ab-blob-put.sanitized.json)保留全部长尾及未证明归因。
 - **部署准备补记：** 已使用 exact569 SDK 的 dscli 对现有 N1 做只读查询并通过；6 个 topology plan 已在节点校验通过。新服务仍未启动，这不算新拓扑运行或扩容通过。
-- 固定核心 `a7e152f` 的真实 Guest 功能全量复跑为 116/116。相同制品的双后端读写已完成单次烟测，参见[计时口径与快照日志](guest-paired-io.md)。拆分版完整配对分布和存储小对象写入仍在验证。
+- 固定核心 `a7e152f` 的真实 Guest 功能全量复跑为 116/116。双后端完成 20 对同制品恢复与快照写入，80 次同制品恢复和 40 次新快照读回全部校验通过。同步快照的元戎 p95 为 10,382.43 ms，Mooncake 为 1,884.73 ms。参见[计时口径与快照日志](guest-paired-io.md)。
 - 旧性能、14 源指针 SHM 证明与 15 Put 分段诊断均来自**迁移前的等价核心**；它们保留为机制/历史证据，不挪作 KAS #300 新产物的正式性能或端到端通过结论。新版仍未证明优于 Mooncake 或严格不劣化。
 
 
