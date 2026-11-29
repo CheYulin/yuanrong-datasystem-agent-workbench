@@ -182,3 +182,17 @@ python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
 `metadata-wave-pairs.py` 按相邻 AB 和 BA 轮次匹配相同试次，在每个顺序中重采样整个并发波。两个规模的 B 在 Size 波次中位数均 12/12 快于 A。Put 的 B–A p95 差值区间分别为 [−102.30, 191.19] ms 与 [−27.12, 28.76] ms，样本不足以支持写尾无劣化。出于写入和 Guest 证据的总体边界，B 作为独立分支推送至 `yche/codex/yuanrong-pr300-metadata-only`。主 PR 仍为 A。
 
 天梯 `/home/worktrees/kyrmeta29/meta13` 中的 `screen.json` SHA-256 为 `b6c058db2835c0ebe7652da571ad864a449bdea9679cba8853540f5598f307e4`，分层重采样输出 `pairs.json` 为 `73694ac89e11a0ce6c6dc5ad93f6ee7d1ec981c73b8952f9a627bac6b3264f64`。[独立缓存对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-metadata-only-screen)
+
+### 写入阶段与目录 CPU 复测
+
+在 `puttrace9` 执行 `python3 replay-request-phases.py`，将同一会话 WAL flush 的重叠窗口分派到各自的 Go 阶段。四实例并发 8 复用客户端时，上传意图登记 p50/p95 为 4.716/10.677 ms，分片意图登记为 5.314/9.266 ms，发布为 6.169/11.536 ms。最慢复用请求依次花费 108.71、91.93、56.82 ms，阶段内部与 WAL flush 的重叠分别为 107.61、90.91、54.95 ms。该请求的适配层载荷准备为 2.90 ms，SDK 写载荷 9.28 ms，写 manifest 0.48 ms。分析输出 `trace/request-phases.json` SHA-256 为 `3b4c65ebad367d27603862202b80f291b5767ce9b768d64d74bd8aae392e6afd`。
+
+天梯 `budget15` 对相同的 `08c0494` 及相同四实例作 A–B–B–A，每侧总预算保持 8 CPU、24 GiB，A 给目录 1 CPU、服务 7 CPU，B 切为 2+6，Mooncake 始终 8 CPU。并发 8 下首波与复用波分别测 4 MiB Put 和 4 MiB 范围读，每轮 20 个配对试次。共 5,120/5,120 通过校验，后端均已退出。按每侧每配置每波 320 个样本汇总。
+
+| 场景 · p50 / p95 / p99 ms | 元戎 A | Mooncake A | 元戎 B | Mooncake B |
+| --- | ---: | ---: | ---: | ---: |
+| 4 MiB Put 首波 | 48.11 / 444.54 / 1,194.06 | 21.98 / 33.96 / 39.03 | 44.24 / 351.08 / 388.67 | 21.70 / 32.75 / 37.44 |
+| 4 MiB Put 复用 | 34.56 / 61.57 / 336.04 | 15.85 / 24.66 / 385.67 | 33.30 / 45.88 / 413.44 | 13.82 / 20.50 / 44.46 |
+| 4 MiB 范围读复用 | 5.10 / 7.56 / 19.13 | 22.76 / 31.11 / 36.03 | 4.51 / 6.71 / 7.00 | 22.31 / 31.87 / 36.12 |
+
+A 的两个窗口目录节流周期分别为 12、13，B 均为 0。Warm Put 吞吐约 842→885 MiB/s，≥150 ms 的元戎样本从 8 增到 16。对整波分层重采样，复用 Put p95 B−A 的 95% 区间为 [−293.82, 359.58] ms，p99 为 [−293.96, 359.61] ms。B 消除本轮节流，仍出现数百毫秒慢波。核对 `/home/worktrees/kyrmeta29/budget15/quota-summary.json` SHA-256 `983ad1ad033456586cbf8b5b6eebd512f08a8082eccbea5d8a790a1e7b133e8e` 后，可用 `python3 summarize-quota.py` 复算，`aggregate.json` 为 `adb7d38792d3aa36c04bcb56ee05907512c226783a4ac2e0cfe8707ca896fb95`。[CPU 配额对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-catalog-cpu-ab)
