@@ -361,3 +361,13 @@ A 两窗口共 1,022 次单独的 WAL 同步。B 将同步计入写调用，额�
 四实例单并发另取 /home/worktrees/kyrmeta29/close-trace48 的独立插桩。A、B 每边各 80 个正确样本，两侧均为首波 20 和复用 20。A、B 复用时 Close 的 p50/p95 分别为 0.447/0.509 和 0.277/0.315 ms。B 复用 SDK 准备为 9.410/9.756 ms，意图确认后剩余等待为 5.569/6.677 ms，目录发布为 4.664/5.756 ms。目录发布内的 WAL flush 为 2.729/3.656 ms。B 窗口端到端 p50/p95 为元戎 16.481/18.011 ms、Mooncake 8.443/9.339 ms。准备与意图登记并行，分位数不能直接相加。
 
   close-phases.json SHA-256 为 09f8d9e0aea7b71aaa661e4e0f7f347c798aa05bd76e3221cffbac0df0fdb87c。在原目录执行 python3 reduce.py 可校验两个确切链接版本、退出收据和阶段计数。两个诊断窗口中的临时后端与 PostgreSQL 均已退出。[单并发分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-unlock-phases)
+
+## 4 MiB 共享缓冲的原生复制方式
+
+天梯 sdkcopy49 和 sdksplit50 都链接归档 SDK SHA-256 8f9900b31244e22d7a9fde27c2a51abddd8a2894337eeabe0b6ba43d3785a98c。用相同 C++ Create → MemoryCopy → Set 序列，先后顺序 A–B–B–A，交替执行单并发与并发 8。每组 1,116 次 4 MiB 写入完整读回，全部逐字节正确。采集同一请求的 worker Create、SHM 映射查找以及复制耗时。两组均在结束后停止临时后端和 PostgreSQL。
+
+sdkcopy49 的两个配置均固定 2 个 SDK 复制线程，仅把 CLIENT_MEMCOPY_PARALLEL_THRESHOLD 由 33554432 调到 1048576。复用并发 1 的 copy p50 / p95 从 2.417 / 8.622 降到 1.301 / 3.281 ms，并发 8 从 1.964 / 8.146 降到 1.623 / 5.349 ms。KAS 的借用源指针开关与此 SDK 阈值关联。检查所测 SDK 的任务提交源码后保留这项保护，因为异常提交不保证全部已入队任务都被当前调用等待。
+
+sdksplit50 固定 33554432，调用方最多启动两个辅助线程，每次预备写把共享缓冲区分为两段并在返回前等待。沿用 WLatch / UnWLatch 的缓冲版本与所有权检查。单并发复用样本中 60/60 走分段路径，参与对比的原生写 p50 / p95 从 3.973 / 10.355 降到 3.342 / 5.020 ms。并发 8 为 3.683 / 10.015 → 3.731 / 8.373 ms，129/480 个复用样本实际分段。该微测未加载 KAS Go 适配层或目录持久路径。
+
+sdkcopy49 的 sdk-copy-comparison.json SHA-256 为 ef9e635ba6599a6699877ef87bd0a3dffd53663f61978e7b40e12fef5b309ca0，sdksplit50 的 sdk-split-comparison.json 为 991ee4781b98c4c9184554108678a1aaa6c7581dd374aacb08e5cba6cc87a00b。[共享缓冲复制阶段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#sdk-local-copy-modes)
