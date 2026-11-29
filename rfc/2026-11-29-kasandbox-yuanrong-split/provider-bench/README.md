@@ -535,3 +535,18 @@ W46、W47、W62 和 W64 的四个并发慢波都各有 8 个正确请求。四�
 并发 8 复用 Put 吞吐为元戎 1,947 MiB/s、Mooncake 1,615 MiB/s。同期 p50 配对差的 95% 区间为 [−2.43, −0.63] ms，p95 / p99 差值区间跨零。首波 Put p95 差为 +6.45 ms，区间 [+5.67, +7.40] ms。填零组第 1 窗第 12 试次的 8 个元戎复用文件写为 168.36–206.40 ms。稀疏组第 2 窗第 0 试次有 114.91 ms 的单并发复用 Put。第 3 窗第 11 试次单并发范围读首波和复用为 29.87 / 21.77 ms。单并发每格仅 28 个样本，p99 对应最大值。无探针窗口仅可定位到 API 与试次，不能归因这些尾延迟。保留目录默认设置。
 
 在原目录运行 `python3 -B compare-windows.py | cmp - paired-summary.json` 复算。 `rollup.json` SHA-256 为 `7f24bdeaf3867b8c69e98f53f7f5ba92883549ddb4f116182cbcdfc9e19247e0`， `paired-summary.json` 为 `4a03bdef9deeca3d0755e3d1228440053af8e757dc48350e176341ce4c1b6229`。[结果和交互图表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-wal-ordinary)
+
+### 首波 API 与客户端就绪的计时边界
+
+天梯 `/home/worktrees/kyrmeta29/pgx70-formal` 首窗使用 `26af8de` 和 pgx 默认 `cache_statement`。四实例、两侧同预算，六个缓存入口的 3,024 个样本全部读回正确，首窗临时后端与 PostgreSQL 已退出。先用同一个窗口的 Put 样本对照各计时边界，在该目录执行 `python3 -B summarize-first-window.py | cmp - first-window-startup.json` 复算。两种查询模式的配对效果待四窗齐全。
+
+| 4 MiB Put，元戎 / Mooncake p50，ms | 并发 1 | 并发 8 |
+| --- | ---: | ---: |
+| 每客户端 Provider factory | 232.39 / 85.26 | 236.43 / 193.25 |
+| 从发起四个客户端到全部就绪 | 412.02 / 362.94 | 415.45 / 483.19 |
+| 从发起客户端到就绪 + 首波派发到操作完成 | 432.78 / 376.83 | 446.48 / 514.92 |
+| 首波 API 调用 | 17.69 / 14.62 | 26.27 / 22.47 |
+
+factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并校验输入以及创建读写句柄。最后一行按单请求报 API 时间，第三行按整波报两个实际计时区间之和，校验单独进行。并发 1 也启动四个客户端，只有一个接收 API 操作。Provider 初始化按客户端统计，组就绪按整组统计，两者中位数之差没有对应的阶段。
+
+`first-window-startup.json` SHA-256 为 `c225386e32a2041563694658bf25599935925b30bb47f5ef082736e13d0a6835`。外置启动分段在 `/home/worktrees/kyrmeta29/startup72`，使用同一公开 factory 和源码，分别记录 SDK 建连与目录配置、建池、首次数据库连接及持久性检查、校验 schema、登记及解析命名空间。
