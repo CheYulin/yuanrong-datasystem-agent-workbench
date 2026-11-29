@@ -205,3 +205,19 @@ A 的两个窗口目录节流周期分别为 12、13，B 均为 0。Warm Put 吞
 - 最慢元戎复用 Put 为 534.670 ms。WAL flush 511.737 ms，锁等待 501.640 ms，与其他会话 fdatasync 重叠 411.886 ms，就绪等待 CPU 为 0.039 ms，SDK 写入 10.690 ms。另一复用请求无同 PID fdatasync，仍等待写锁 513.302 ms。
 
 这些时段有嵌套。该证据说明请求的直接等待是 WAL 写锁，其持有人为何刷盘较慢仍要结合其他进程和宿主。天梯 `/home/worktrees/kyrmeta29/wal12` 可执行 `python3 analyze.py trace` 和 `python3 replay-peer-fsync.py`。分析 SHA-256 分别为 `721ebe27b807f97034c08607d53202f444ec249629ab482c8ef91fb4a1596ef0`、`10d2afd67d871effe08c5fa19fb3bd33bf75801d0f5e372f6abf4bb2a747d983`。[WAL 写锁与 CPU 分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-cache-wal-lock)
+
+### 写入代码与同步组提交的分离对照
+
+天梯 `write17` 固定四实例、每侧 8 CPU 和 24 GiB。元戎目录与服务 CPU 分配为 2+6。按 A–B–C–C–B–A 依次运行。A 是当前 PR `08c0494`，B 为只合并首批写入意图并去掉 Go 载荷复制的 `b91b051`，C 使用同一代码将 PostgreSQL `commit_delay` 从 0 改为 1,400 微秒。三组均设 `commit_siblings=1`，保留 fdatasync、同步提交、fsync 和 full-page writes。每段的每个公开接口跑 10 个交替后端试次，测 C1/C8 的首波和复用波。原始样本 4,320/4,320 正确，临时后端退出。B 的 55 项 race 测试通过，含 14 个真实 PostgreSQL 用例。
+
+| 四实例、并发 8、复用 | A 当前 PR | B 仅代码 | C 代码 + 组提交 |
+| --- | ---: | ---: | ---: |
+| 元戎 4 MiB Put p50 / p95 · ms | 34.731 / 78.430 | 25.565 / 34.229 | 24.580 / 30.347 |
+| Mooncake 4 MiB Put p50 / p95 · ms | 14.549 / 19.855 | 13.471 / 18.002 | 13.652 / 17.052 |
+| Put 吞吐 · 元戎 / Mooncake MiB/s | 856.6 / 1,847.3 | 1,155.4 / 1,916.3 | 1,168.3 / 2,006.7 |
+| 范围读 p95 · 元戎 / Mooncake ms | 6.927 / 29.590 | 13.960 / 30.159 | 6.691 / 32.277 |
+| 目录 WAL 同步次数 · 两个完整观测窗口 | 842 | 683 | 532 |
+
+对 20 组并发波按顺序分层重采样，元戎复用 Put p95 B−A 的 95% 区间为 [−50.08, −7.19] ms，C−B 为 [−16.85, 2.44] ms。写入代码的收益在本次可复现，附加组提交对延迟的影响仍有不确定性。C1 复用 Put 的元戎 p50 为 28.17→21.72→21.34 ms，仍高于同期 Mooncake 的 8.19 / 8.27 / 8.68 ms。节点在测量窗口有 Kubernetes 磁盘压力和后台写入，未获得与个别请求的关联。
+
+`/home/worktrees/kyrmeta29/write17/group-commit.json` SHA-256 为 `9995df5c28072fb329e3fba7f752c65526796575628a76933dc89789aa4cd072`。在原目录执行 `python3 summarize-write17.py`，汇总 SHA-256 为 `97f06ab98e474860d38c8ab3826ae63a01d2f007783a943c91ef7d0a0e21d07d`。候选已推到 `yche/codex/yuanrong-pr300-write-screen`。[调参对照及部署记录](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-write-commit-screen)
