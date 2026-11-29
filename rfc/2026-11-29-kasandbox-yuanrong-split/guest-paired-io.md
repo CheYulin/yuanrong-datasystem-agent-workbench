@@ -152,3 +152,18 @@ KASandbox 验证分支 `d7d5138` 接受两种二进制容器并保留内容逐�
 6 个实验前端停止后分别保留约 0.67 GiB 的可重建前端缓存。根据相同 run scope 的 launch、last-ready 与退出收据核对 cache 路径及 inode，并确认进程退出和没有 cache 子挂载后，只回收这 6 个实验 cache。配置、快照校验和分段日志保留，恢复出 4.05 GiB。收据位于该验证目录的 `cache-reclaim.json`。
 
 `/home/worktrees/kyrmeta29/guest63-combined` 用同一二进制重新从第 1 对开始，计划 20 对。下一前端开始前回收上一个已退出的实验 cache，原前端和持久制品继续使用各自路径。完整结果要求 80 次恢复、40 次新快照写入及读回、40 份前端 cache 回收收据和原前端恢复。缓存删除发生在计时窗口外。
+
+## 组合候选 c82f920 的 20 对 Guest 验证
+
+天梯 `/home/worktrees/kyrmeta29/guest63-combined` 使用同一 Orchestrator ELF `ff06cce38bc58c8365d666d660ca70c3fdff541c37144273366af99e7108abf6`、KAS `c82f920`、验证器 `d7d5138` 和固定的 XFS 本地模板缓存。元戎 1 worker、1 Coordinator 和 1 PostgreSQL，Mooncake 1 pool 和 1 Master。两边各 12 GiB，24 个制品共 1,817,165,233 字节。20 对中 80 次恢复、40 次新快照完整读回均通过 4 MiB 字节校验。40 个已退出实验前端的 cache 在计时窗口外逐个回收，无错误。原配置保留且原前端恢复空闲，临时后端及 PostgreSQL 均退出。退出收据为 `bench=0 cleanup=0`、`reduce=0`。
+
+| 场景 · p50 / p95 ms | 元戎 | Mooncake | 元戎耗时 / Mooncake 配对比值中位数及 95% 区间 |
+| --- | ---: | ---: | ---: |
+| 新前端恢复至完整读回 | 1,421.51 / 1,705.60 | 1,444.69 / 1,557.20 | 0.997 [0.967, 1.010] |
+| 复用前端，新 VM 恢复至完整读回 | 1,070.97 / 1,148.74 | 1,088.96 / 1,132.32 | 0.992 [0.971, 1.016] |
+| 同步快照发布 | 1,042.07 / 1,338.22 | 1,033.78 / 1,306.36 | 0.980 [0.968, 1.025] |
+| 快照同步上传段 | 51.12 / 55.20 | 62.91 / 71.19 | — |
+
+元戎快照总差值最大的第 1 对为 1,369.326 / 1,025.650 ms。Firecracker 暂停 701.199 / 357.409 ms，其内 rootfs 导出 351.392 / 110.353 ms。同步上传为 48.925 / 62.913 ms。元戎快照 p95 对应第 18 对，该次元戎 / Mooncake 的快照为 1,338.216 / 1,106.241 ms。上传前本地模板 metadata 文件 fsync 为 104.203 / 8.316 ms，同步上传为 162.363 / 57.184 ms。该次上传中 rootfs 数据体为 161.583 / 30.099 ms，内存数据体为 144.663 / 57.011 ms。制品上传并行，跨度不能相加。同步上传覆盖适配层与后端调用，以及这一窗口内的等待。
+
+`aggregate.json` SHA-256 为 `f086c10189b275fd5d5a76eda63918ce0ead48a529f7ce80e429d96ac8a59bf4`，`report-phases.json` 为 `448a4347d682092845e09b2bd953c825b3cd2741e41892af8820bfb2687f95da`，`backend-exit.json` 为 `6c5b700fb40c4a35c5962c46fed66595618eaba781b83be64ea072f8d9e5d19c`。在原目录运行 `python3 -B publish-data.py` 可核对正式收据、同提交四实例缓存矩阵、逐阶段样本覆盖及配对图表输入。[端到端与分段图表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-c82-formal)
