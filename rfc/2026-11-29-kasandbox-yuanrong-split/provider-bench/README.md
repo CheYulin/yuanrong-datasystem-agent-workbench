@@ -289,3 +289,17 @@ WAL 同步次数由 1,373 降至 1,021。复用 Put 中位数 B−A 的 95% 区�
 | 16 MiB 文件 Store | 46.031 / 52.813 | 44.816 / 52.565 | 84.168 / 1,440.216 |
 
 Put 吞吐为元戎默认 1,269.44、预填充 1,424.09、同期 Mooncake 1,516.68 MiB/s。复用 Put 的 p95 B−A 的 95% 区间为 [−10.08, −1.58] ms，首波区间 [−3.43, 1.67] ms。就绪时元戎 cgroup 内存由 0.56 GiB 升至约 12.62 GiB，部署时间从约 29 秒升至 37 秒。范围读尾延迟上升，保留默认配置。收据 `worker-populate.json` SHA-256 为 `779830344aceb46f9e000f40d1558bb8c78251b014f9da3200b5259422087335`，用同目录 `summarize.py` 复算的 `aggregate.json` SHA-256 为 `87a0b989cf07c1f108e27274a224d0ce607e164d623f328befe1cdf1c1426961`。
+
+### 共享缓冲区准备与目录提交并行
+
+天梯 `overlap33` 以 `e7ccee6` 为 A，`e2d4e98` 为 B，固定四实例、8 CPU、24 GiB 和每侧 12 GiB 载荷。元戎目录/服务限 2/6 CPU，PostgreSQL 同步提交和 fdatasync，关闭两侧压缩及可选载荷校验。4,320/4,320 正确。候选允许 4 MiB 单分片在目录事务期间准备 SDK 缓冲，提交确认后才发布，单客户端未发布载荷上限 64 MiB。60 项 race 通过，含 16 项真实 PostgreSQL，带元戎标签的 native race 通过。
+
+| 并发 8 复用 · p50/p95 ms | 元戎 A | 元戎 B | B 窗口 Mooncake |
+| --- | ---: | ---: | ---: |
+| 4 MiB Put | 21.569 / 26.071 | 16.521 / 21.000 | 13.141 / 17.223 |
+| 4 MiB 范围读 | 4.427 / 6.640 | 4.582 / 6.788 | 22.531 / 31.942 |
+| 16 MiB 文件 Store | 44.509 / 51.636 | 43.683 / 48.846 | 62.425 / 90.726 |
+
+Put 吞吐从 1,321.36 提升到 1,663.20 MiB/s，同期 Mooncake 为 2,001.25 MiB/s。复用 Put p50/p95 的 B−A 差值 95% 区间分别为 [−6.44, −2.53] 和 [−6.50, −3.53] ms。首波的 p95 仍有长尾，差值区间跨零。临时目录及数据端进程已退出。
+
+`admission.json` SHA-256 为 `7007cf6218fdc26b939b926187dda8720b72a637d6e299fc08e9129ec3e6be1e`。在 `/home/worktrees/kyrmeta29/overlap33` 运行 `python3 summarize.py` 可复算，汇总 SHA-256 为 `24be410c933ffe603091c6994183e5b93b54aba3b7404863ebfa12f90125af4d`。[配对结果](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-write-preparation-overlap)
