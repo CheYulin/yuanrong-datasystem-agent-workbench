@@ -446,3 +446,13 @@ A–B–B–A 四窗各 1,080 个样本，共 4,320 / 4,320 全部正确。目�
 并发 8 首波 4 MiB Put 的原卷 / 根卷 p95 为 40.87 / 35.90 ms，根卷窗口同期 Mooncake 28.37 ms。并发 8 复用 p95 为 19.47 / 20.35 ms，根卷同期 Mooncake 22.23 ms。两格根卷减原卷的配对差值区间分别为 [−59.03, +4.51] ms、[−24.87, +3.66] ms。根卷单并发复用 p50 / p95 为 12.44 / 95.80 ms，同期 Mooncake 8.78 / 9.02 ms。原卷的并发 8 复用吞吐 1,977 MiB/s，根卷 1,786 MiB/s，根卷窗口 Mooncake 1,692 MiB/s。正式部署沿用原卷。
 
 `wal-volume.json` SHA-256 为 `91aa219d3b0fc0a36e3ea05c8a28d300ffa6a8e640c69efad3427d0302acbeb8`，`aggregate.json` 为 `570b3342601dca0c2e88baae5f80d557d17120a3271c722768f20edf1f20dc0d`。在原目录运行 `python3 summarize.py | cmp - aggregate.json` 可复算。[挂载与性能对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-wal-volume-placement)
+
+## 单分片载荷和 manifest 并行
+
+天梯 `/home/worktrees/kyrmeta29/manifest62` 以 `c82f920` 为 A、`26af8de` 为 B。两侧各 4 个数据实例、8 CPU、24 GiB 服务内存和 12 GiB 载荷容量，目录占元戎 2 CPU。四窗 A–B–B–A 保持同步提交和 `fdatasync`，关闭压缩与可选载荷校验。4,320 个样本全部读回正确，数据进程及 PostgreSQL 已退出。
+
+B 只改两个文件。目录已持久确认时才启动两路 SDK 写入，两路均成功到达后才能切换 generation。回归覆盖串行、并行、确认丢失和两路各自的未知结果。61 项 race 通过，其中 17 项真实 PostgreSQL，原生 SDK 标签测试通过。
+
+单并发复用 4 MiB Put p50/p95 为 A 12.11 / 92.97 ms、B 10.08 / 11.28 ms、同期 Mooncake 7.89 / 9.60 ms。B 相对 A 的 p50 差值区间 [−3.39, −0.81] ms，B 相对同期 Mooncake 为 [+1.66, +2.83] ms。并发 8 复用 p50/p95 为 B 13.95 / 21.03 ms、Mooncake 13.92 / 20.13 ms。同一第 3 窗的复用波次有 8 个 YR 请求超过 150 ms，B 的 p99 为 394.34 ms，Mooncake 为 44.16 ms。保留独立候选。
+
+`aggregate.json` SHA-256 为 `646c3caefef8dbf961f013df2666451f3a4cf3e5b47917f26179cc163a6f3a8b`，`admission.json` 为 `4df24f01db0be9c4e7a1819a5de69b84a4fce9a8fe2095c1358d2735b1c01602`，`paired-mooncake.json` 为 `95d5ddabaf7466a1df29d3befc24bd7c64f1d3fba962f8afa88688c37412e122`。两份汇总分别用 `python3 summarize.py` 和 `python3 paired-mooncake.py .` 重算。同期配对区间在每个窗口内按执行先后分层重采样。[缓存性能与功能验证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-parallel-manifest)
