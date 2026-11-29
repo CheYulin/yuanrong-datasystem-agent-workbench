@@ -323,3 +323,17 @@ python3 checkpoint-tail.py .   /home/worktrees/kas-owned-yr-guest-20261129/run-0
 同请求最慢复用 Put 为 282.436 ms。按 SDK PID、请求序号和 PostgreSQL 会话 PID 关联，267.498 ms 在其 WAL flush 中，267.081 ms 与另外会话的 4 次 fdatasync 重叠。首波最慢 Put 为 365.879 ms，WAL 345.751 ms、其他会话 fdatasync 重叠 345.240 ms。两个后端、客户端和目录无新增 CPU 额度节流。该轮为分段诊断，配对性能采用无插桩 `overlap33`。
 
 `analysis.json` SHA-256 为 `ab4511e1eb253ff11d18d7264fd57a06376293d4a717eaea6f009123942e8c98`，`trace/wal.jsonl` 为 `7be73d6e2d31a056d8707992418c76f4fd143f80f938ce0d801b6aa728e4c2df`，`trace/results/samples.jsonl` 为 `7ec4c63cedae88d8b0d2757975bf5e16d7355e02b8c3b2b9f7fc4fe2c8813a70`。两个控制器、10 个数据角色和 PostgreSQL 均退出。[写入分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-write-wal)
+
+### 同句目录登记的四轮对照
+
+天梯 `admission41` 按 A–B–B–A 对照 `e2d4e98` 与 `2538b30`。每侧 4 个实例、8 CPU、24 GiB、12 GiB 载荷容量，目录与原生服务分配 2/6 CPU。两边关闭压缩及可选载荷校验，目录同步提交和 fdatasync 保持开启。4,320/4,320 正确。Go 1.25.4 的 60 项 race 测试全部通过，其中 16 项使用真实 PostgreSQL，带元戎标签的 native race 也通过。两个新增候选提交只修改原 PR 的 3 个目录文件。
+
+| 并发 8 复用 · p50 / p95 ms | 元戎 A | 元戎 B | B 窗口 Mooncake |
+| --- | ---: | ---: | ---: |
+| 4 MiB Put | 15.848 / 22.727 | 16.215 / 20.398 | 13.858 / 18.055 |
+| 4 MiB 范围读 | 4.471 / 6.717 | 4.937 / 6.868 | 21.863 / 30.536 |
+| 16 MiB 文件写 | 44.225 / 51.937 | 45.472 / 57.736 | 69.860 / 78.239 |
+
+复用 Put 的候选−基线配对 95% 区间为 p50 [−2.13, 2.17] ms、p95 [−3.51, 2.25] ms。候选 C8 首波 Put 的 p99 为 397.891 ms，8 次慢请求来自同一波。候选复用文件写有另一个 8 请求慢波，p99 为 400.592 ms，同期 Mooncake 为 79.466 ms。两个完整窗口 WAL 同步次数 A 1,019、B 966，总耗时 A 2.920 s、B 4.351 s。候选保留在独立分支。
+
+`aggregate.json` SHA-256 为 `a6db66747a585e6e2b855b024cd4e2696762e1cf80e2cdd1614fb3157eda2fec`，`admission.json` 为 `54826cd1271808ba6da94af7eba917c003719dd3a16167440834ec1c5c85ba6f`。[四轮结果](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-joint-admission)
