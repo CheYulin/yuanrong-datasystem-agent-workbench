@@ -1,0 +1,105 @@
+# 当前 runtime StorageProvider 公平微基准
+
+状态：`--kas-root` 已通过本地 AST / 8 个纯 fixture 检查，以及指定验证节点的当前 KAS a7 + 薄 consumer 实际组合。smoke-03 为 16 计划 / 16 记录 / 16 成功、17.065 秒，双后端 setup 和逐样本完整字节正确，使用当前 KAS buffer + catalog；它只覆盖 adapter smoke。当前版 per-read SHM 指针、Guest 和正式性能矩阵仍待验证。历史内置核心入口保留，但不沿用旧产物作为新组合证明。
+
+[当前 smoke-03 脱敏收据](../evidence/kas-owned-smoke-a7e152f.sanitized.json)绑定输入协议、源码与实际 ELF 指纹，保留每个样本 / setup 的分段计时及完整字节校验；实际 toolchain 为 Go 1.26.5。收据 SHA-256 为 724a37b993961aee3b9b6d4059aef4a06920c0349f6c7d557561e088f7c41758。
+
+只有三个文件：`main.go` 使用产品公开 factory/API；`run.py` 负责外部构建、独立 endpoint 客户端进程和 wave 调度；本文说明边界。它不部署服务、不改产品、不新增产品 Go module/replace、不执行 tidy/升级依赖。
+
+## 构建与运行
+
+在现有 runtime shared 模块目录作为 cwd，控制器复制当前 `go.mod/go.sum` 到外部输出目录，以 `GOWORK=off`、`-mod=readonly`、`-modfile` 和 `mooncake,yuanrong` tags 构建。主模块仍是选中的 shared module，self import 直接指向该 runtime；仅将**已有**相对本地 replace 重定位到实际绝对路径，保留版本与其他 replace。不会另建模块后依赖 replace 的传递性。已有 replace 若指向 runtime 以外则停止，需先人工核对，不自动补依赖。
+
+按既有 native 构建步骤准备 `CGO_CFLAGS/CGO_CXXFLAGS/CGO_LDFLAGS`、动态库搜索路径及兼容 SDK；这些变量继承当前环境。输出目录须在两个仓库之外且尚不存在。先只构建：
+
+```bash
+python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
+  --runtime-root "$RUNTIME_ROOT" --output "$RESULT_ROOT/build-gate" --build-only
+```
+
+控制器失败立即退出，不自动 tidy，不覆盖产品 mod/sum；构建前后核对它们的 SHA。保留 `build.json/build.log`，构建失败由该门定位，不能沿用旧 binary 继续测试。
+
+当前 KAS 核心位于顶层 `storage-yr/`、runtime 仅薄接入时，显式绑定两个独立 checkout；测试入口始终在 workbench，不复制到 runtime：
+
+```bash
+python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
+  --runtime-root "$RUNTIME_ROOT" --kas-root "$KAS_ROOT" \
+  --output "$RESULT_ROOT/kas-consumer-build" --build-only
+```
+
+`--kas-root` 只接受声明 `gitcode.com/openeuler/KASandbox/storage-yr` 的 `<root>/storage-yr`；外部 modfile 显式 require（保留已有版本，否则仅该临时文件用 v0.0.0）并 absolute replace，先移除该模块已有的版本限定 replace，其他依赖替换规则不放宽。以同一外部 modfile 的 `go list -m -json` 核对实际 `Replace.Dir`，失败不 tidy/升级。`build.json` 记录 KAS 目录/HEAD/模块 diff 与源码指纹、真实选择；源码与两仓 mod/sum 在构建前后核对。输出拒绝落进任一产品仓。省略 `--kas-root` 保留历史内置核心入口；新正式运行也须携带此参数，不能把未绑定 KAS 的产物称为当前组合。
+
+
+当前 GitCode 的 canonical 子模块 go-get 元数据指向不存在的嵌套仓库，实际访问为 403；保留 canonical import，RPM 预置可使用固定 KAS 提交的源码归档，不依赖自动发现。归档命令为：
+
+```bash
+git archive --format=tar a7e152ff1e2dd4aa2ff6a356ce3e53d19164f208 LICENSE storage-yr | gzip -n > "$EXTERNAL_ARCHIVE"
+```
+
+重复生成的 SHA-256 为 a2f7a923a16f9715e46b0dae9f3de30dd01e5e4fa9dc3918673b62d487e951c8，23 个文件；它已生成，但尚未作为 RPM 发布，也不把归档产物提交到本仓。
+
+将私有 endpoint JSON 放在仓库外；以下为结构示意，尖括号需替换为实际配置。完整 1/2/4 矩阵需各 4 项：
+
+```json
+[
+  {"backend":"mc","id":"mc1","url":"mooncake://bench","env":{
+    "MOONCAKE_MASTER_ADDR":"<master-1>:<port>",
+    "MOONCAKE_METADATA_SERVER":"<metadata-url>",
+    "MOONCAKE_LOCAL_HOSTNAME":"<client-address>",
+    "MOONCAKE_PROTOCOL":"tcp","MOONCAKE_CHUNK_CACHE_MB":"0"
+  }},
+  {"backend":"yr","id":"yr1","url":"yr://bench","env":{
+    "YR_WORKER_ADDRESS":"<worker-1>:<port>",
+    "YR_CATALOG_DSN_FILE":"<private-dsn-file>",
+    "YR_WRITE_MODE":"<explicit-retention-profile>","YR_PART_CHECKSUM":"none"
+  }}
+]
+```
+
+每项显式提供该后端所需的全部环境，包括认证文件、容量、连接/并发配置；控制器清除继承的 `YR_*`/`MOONCAKE_*`，再应用每项 env，避免 endpoint 配置串用。不能在仓库提交私有地址/凭据。结果目录是私有原始证据，日志可能包含 SDK 自身输出，发布报告时筛选。
+
+```bash
+python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
+  --runtime-root "$RUNTIME_ROOT" --kas-root "$KAS_ROOT" --output "$RESULT_ROOT/raw-none" \
+  --endpoints "$PRIVATE_ENDPOINTS" --instances "$N" --concurrency 1 8 \
+  --trials 5 --compression none
+
+# 单独复跑共同压缩；同一组所有非 IO 参数一致。
+python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
+  --runtime-root "$RUNTIME_ROOT" --kas-root "$KAS_ROOT" --output "$RESULT_ROOT/mixed-zstd" \
+  --endpoints "$PRIVATE_ENDPOINTS" --instances "$N" --concurrency 1 8 \
+  --trials 5 --compression zstd --level 2 --frame-kib 2048 --encode-workers 1 \
+  --cases blob_put blob_write_to range_4k range_4m seekable_store_file
+```
+
+**正式部署扩容对照每次只运行一个 N（1/2/4）：先由外部控制器将后端 worker/pool 重部署为 N，保存真实进程/资源 manifest，再设置 `N=1`（或 2/4）运行上述命令。**不能保持 4 个 server 常驻、只切换客户端选中数就宣称测到了 server 扩容。`--instances` 本身只控制 client endpoint fanout；多值矩阵仅是固定部署下的客户端 fanout 实验，必须单列标签。
+
+首轮可用 `--instances 1 --concurrency 1 --trials 1` 做入口 smoke；该样本数只能发现入口/正确性问题。`--build-only` 不需要 endpoint 文件。
+
+## 测量协议与标签
+
+- 固定 SplitMix64 字节序列，默认 64 MiB seekable、4 MiB Blob、seed=258；mixed 为交替零页/伪随机页，另有 `--corpus random`。两侧同一输入 SHA，生成、整文件 SHA、临时文件写入单列 setup；文件随后是 host page cache 暖态，不称冷 mmap。
+- `storage.ParseStorageURL` → `storage.NewProvider` → `Blob.Put/WriteTo`、`Seekable.StoreFile/OpenRangeReader`。不调用 child native API，不绕适配层。Blob 保持原始存储，两侧 Blob Put 均不消费压缩配置；共同压缩只用于 Seekable StoreFile。Zstd 使用产品 `EncoderLevel` 1–4（默认/示例 2），不是低级库默认 0；LZ4 实际固定 Fast、内部并发 1，runtime 忽略 cfg.Level，`effective_codec` 单列真实参数。
+- 不请求 `WithChecksumSHA256`；YR 强制 `YR_PART_CHECKSUM=none`，MC 原始流程无该可选整载荷 SHA。**共同压缩框架自身始终计算 SHA-256**，保留在两侧 StoreFile 计时内；none 也保留 YR 格式需要的 descriptor/catalog digest，不能宣称完全无 hash。
+- 准备阶段为每 endpoint 写入同一输入并完整读回、校验逻辑 Size/字节，同时保存公共 FrameTable。准备进程随后退出。准备时 SDK/client/metadata cache 的预热不跨客户端进程，但后端数据已驻留；不称全冷。
+- 每个 `(实例数, 全局并发, case, trial, backend)` 新开一组客户端进程，每独立 endpoint 一个进程。第一波标 `first_wave`；同组第二波复用 provider/Blob/Seekable 句柄，标 `reused_context`。`first_request_in_process` 只标真正的每进程第一条请求；并发第一波中的其他请求可能与它共用 SDK 初始化/缓存。每次范围读都创建、关闭新的公共 RangeReader，不复用不可 rewind 的 stream。
+- 范围在 4 KiB 对齐页随机选择，长度为 4 KiB/4 MiB；同 trial/并发槽在 MC/YR、实例数和两波之间完全相同。压缩 API 要求 frame 起点且每 reader 返回单帧，入口用公共 `LocateUncompressed` 对齐，逐帧完整解码、截取并拼接请求范围。额外获取、解码及复制在操作计时内，两侧同配方。
+- 全局并发固定 1/8，由外部控制器轮询分发到 endpoint 进程；实例数不乘以并发。第一波和第二波使用相同分配，trial 轮换起始 endpoint。并发 1 时一个 wave 只有一个活跃 endpoint，不能期待 4 实例自动增加单请求吞吐；`active_endpoints` 给出实际参与数量。
+- endpoint 数只表示客户端进程 fanout，不证明 worker/server 数。YR 显式选择不同的本机 `YR_WORKER_ADDRESS` 以检查同节点通路；MC 每项显式提供 Master，**允许多个客户端共享同一 Master**，client ID/TE 地址按实际 profile 区分。同 cluster 的 N 个 YR workers / N 个 MC pools 扩容由外部控制器部署，图中的 server 实例数只取真实 manifest；实验者另存 Coordinator/Master、CPU/内存与共置证据。若测多个独立 cluster，必须另标拓扑，不与同 cluster 扩容混比。
+
+## 计时、正确性与结果
+
+每波先收齐所有 `operation_done`，再统一发 validate 请求；校验读回不会与同波计时操作重叠。每条最终 `sample` 有操作成功且逐字节一致后才 `ok=true`。Blob 写和 StoreFile 的读回单列 `validation_io_ns`；比较单列 `validation_check_ns`。不在热路径额外全量 SHA。校验仍会预热后端/进程缓存，属于第二波上下文的一部分。
+
+`operation_ns` 包含公开 API、适配层、真实 backend I/O；Blob 写/StoreFile 包含该对象句柄创建。预分配接收 buffer 单列 `buffer_alloc_ns`；压缩范围每帧分配/拼接在操作内。公开 RangeReader 分段额外记录 open/read/close；source/decompress 来自可用 ReadStats，缺失时是 0，不能当作“证明无耗时”，不能把这些重叠计数全部相加。
+
+`factory_ns`、输入准备、句柄创建、group_startup、group_lifetime 都保留。`sample_ns` 包括分配、控制器校验 barrier 等待和校验；`operation_span_throughput_Bps` 只用于同一 host 时钟下该 wave 的操作跨度，成功不足整波时为 null，不是部署启动或端到端工作流吞吐。正式性能图须同时展示单独启动/校验成本，不能从排除它们的 IO 指标推出全流程更快。
+
+输出均在外部目录：
+
+- `config.json/build.json`：输入、共同压缩、非敏感 native 关键配置、实例标签、源码/模块/产物 SHA、真实构建命令。
+- `samples.jsonl`：所有 ready/setup、operation_done、最终逐样本 sample、wave、cleanup 与失败事件；保留错误字符串、尝试总数与实例分配。
+- `summary.json`：计划/记录/成功/失败分母和各组成功样本 median/p95。成功样本分位数不能掩盖失败率；缺记录或失败导致非零退出。setup 全失败时记录不足分母，不能出通过结论。
+- 外部 frame table、stderr/stdout 原始 SDK 日志、binary/mod/sum/build log；不提交这些产物。
+
+配对 MC/YR 的 trial 交替执行次序，减少单调漂移；summary 只给描述统计，不自动判定显著胜出。是否可比/不劣化还需配对区间、资源/错误率、真实 SHM 证明及 API/Firecracker/Guest E2E，均不由本微基准替代。

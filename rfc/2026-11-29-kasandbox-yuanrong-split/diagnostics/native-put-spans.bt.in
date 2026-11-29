@@ -1,0 +1,47 @@
+/* Only confirmed native C ABI scalar size, never keys, payload or Go stacks. */
+BEGIN
+{
+  printf("{\"event\":\"probe_ready\",\"pid\":%d,\"backend\":\"@@BACKEND@@\"}\n", @@PID@@);
+}
+
+uprobe:@@NATIVE_ELF@@:@@SYMBOL@@
+/pid == @@PID@@/
+{
+  $now = nsecs;
+  @entries = @entries + 1;
+  $d = @depth[tid] + 1;
+  @depth[tid] = $d;
+  @entered[tid, $d] = $now;
+  @size[tid, $d] = (uint64)@@SIZE_EXPR@@;
+  printf("{\"event\":\"native_enter\",\"backend\":\"@@BACKEND@@\",\"pid\":%d,\"tid\":%d,\"depth\":%d,\"mono_ns\":%llu,\"size_bytes\":%llu}\n", pid, tid, $d, $now, @size[tid, $d]);
+}
+
+uretprobe:@@NATIVE_ELF@@:@@SYMBOL@@
+/pid == @@PID@@/
+{
+  $now = nsecs;
+  $d = @depth[tid];
+  if ($d > 0 && @entered[tid, $d]) {
+    @exits = @exits + 1;
+    printf("{\"event\":\"native_exit\",\"backend\":\"@@BACKEND@@\",\"pid\":%d,\"tid\":%d,\"depth\":%d,\"mono_ns\":%llu,\"wall_ns\":%llu,\"size_bytes\":%llu}\n", pid, tid, $d, $now, $now - @entered[tid, $d], @size[tid, $d]);
+    delete(@entered[tid, $d]);
+    delete(@size[tid, $d]);
+    if ($d == 1) { delete(@depth[tid]); }
+    else { @depth[tid] = $d - 1; }
+  } else {
+    @unmatched = @unmatched + 1;
+    printf("{\"event\":\"unmatched_return\",\"pid\":%d,\"tid\":%d}\n", pid, tid);
+  }
+}
+
+END
+{
+  printf("{\"event\":\"probe_summary\",\"entries\":%d,\"exits\":%d,\"unmatched\":%d}\n", @entries, @exits, @unmatched);
+  print(@depth);
+  clear(@depth);
+  clear(@entered);
+  clear(@size);
+  clear(@entries);
+  clear(@exits);
+  clear(@unmatched);
+}

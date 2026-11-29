@@ -1,0 +1,55 @@
+/* Render only on the validation node; no keys, strings, payload or Go probes. */
+BEGIN
+{
+  printf("{\"event\":\"probe_ready\",\"pid\":%d}\n", @@PID@@);
+}
+
+uprobe:@@BENCH_ELF@@:kas_yr_read_buffer_at
+/pid == @@PID@@/
+{
+  @entries = @entries + 1;
+  $d = @depth[tid] + 1;
+  @depth[tid] = $d;
+  @entered[tid, $d] = nsecs;
+  @getters[tid, $d] = 0;
+  printf("{\"event\":\"read_enter\",\"pid\":%d,\"tid\":%d,\"depth\":%d,\"mono_ns\":%llu}\n", pid, tid, $d, nsecs);
+}
+
+uretprobe:@@DS_SO@@:_ZN10datasystem6Buffer13ImmutableDataEv
+/pid == @@PID@@ && @depth[tid] > 0/
+{
+  $d = @depth[tid];
+  @getter_returns = @getter_returns + 1;
+  @getters[tid, $d] = @getters[tid, $d] + 1;
+  printf("{\"event\":\"source_pointer\",\"pid\":%d,\"tid\":%d,\"depth\":%d,\"mono_ns\":%llu,\"src\":\"0x%llx\"}\n", pid, tid, $d, nsecs, (uint64)retval);
+}
+
+uretprobe:@@BENCH_ELF@@:kas_yr_read_buffer_at
+/pid == @@PID@@/
+{
+  $d = @depth[tid];
+  if ($d > 0 && @entered[tid, $d]) {
+    @exits = @exits + 1;
+    printf("{\"event\":\"read_exit\",\"pid\":%d,\"tid\":%d,\"depth\":%d,\"mono_ns\":%llu,\"wall_ns\":%llu,\"getters\":%d}\n", pid, tid, $d, nsecs, nsecs - @entered[tid, $d], @getters[tid, $d]);
+    delete(@entered[tid, $d]);
+    delete(@getters[tid, $d]);
+    if ($d == 1) { delete(@depth[tid]); }
+    else { @depth[tid] = $d - 1; }
+  } else {
+    @unmatched = @unmatched + 1;
+    printf("{\"event\":\"unmatched_return\",\"pid\":%d,\"tid\":%d}\n", pid, tid);
+  }
+}
+
+END
+{
+  printf("{\"event\":\"probe_summary\",\"entries\":%d,\"exits\":%d,\"getters\":%d,\"unmatched\":%d}\n", @entries, @exits, @getter_returns, @unmatched);
+  print(@depth);
+  clear(@depth);
+  clear(@entered);
+  clear(@getters);
+  clear(@entries);
+  clear(@exits);
+  clear(@getter_returns);
+  clear(@unmatched);
+}

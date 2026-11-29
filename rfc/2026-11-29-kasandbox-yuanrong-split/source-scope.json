@@ -1,0 +1,284 @@
+{
+  "scope_status": "historical_e2b_embedded_core_not_current_kas300",
+  "current_architecture_note": "KAS PR300: top-level storage-yr independent module, 24 files / 5 commits at a7e152f; runtime thin consumer18 paths. The file list below preserves the earlier embedded-core scope.",
+  "kas_old_merge_base": "7e8d1b88cbf6cba5d7cfa0d248c3b8bda866ddfe",
+  "kas_old_head": "31bc202",
+  "kas_new_base": "ae9f39b0aa26312d77f04beafa76e83a0f35e7a9",
+  "runtime_distribution_base": "e9ae55e8da6c01dcd60e6d863821ac0598e339d4",
+  "runtime_current_content_note": "Historical snapshot through 09 whole-build and 11 benchmark build-only; later smoke/source-pointer diagnostics and current KAS validation are recorded separately in README, not part of this source-scope snapshot.",
+  "old_pr_files": 96,
+  "old_pr_added": 11212,
+  "old_pr_deleted": 269,
+  "new_runtime_files": 38,
+  "new_runtime_added": 7921,
+  "new_runtime_deleted": 17,
+  "files": [
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "layer": "adapter and integration",
+      "kind": "documentation",
+      "added": 17,
+      "deleted": 0
+    },
+    {
+      "path": "packages/orchestrator/go.mod",
+      "layer": "adapter and integration",
+      "kind": "dependency",
+      "added": 5,
+      "deleted": 0
+    },
+    {
+      "path": "packages/orchestrator/go.sum",
+      "layer": "adapter and integration",
+      "kind": "dependency",
+      "added": 4,
+      "deleted": 0
+    },
+    {
+      "path": "packages/orchestrator/pkg/cfg/storage.go",
+      "layer": "adapter and integration",
+      "kind": "production",
+      "added": 3,
+      "deleted": 1
+    },
+    {
+      "path": "packages/orchestrator/pkg/cfg/storage_test.go",
+      "layer": "adapter and integration",
+      "kind": "test",
+      "added": 6,
+      "deleted": 0
+    },
+    {
+      "path": "packages/orchestrator/pkg/factories/run.go",
+      "layer": "adapter and integration",
+      "kind": "production",
+      "added": 20,
+      "deleted": 12
+    },
+    {
+      "path": "packages/orchestrator/pkg/localupload/handler.go",
+      "layer": "adapter and integration",
+      "kind": "production",
+      "added": 7,
+      "deleted": 1
+    },
+    {
+      "path": "packages/orchestrator/pkg/localupload/handler_test.go",
+      "layer": "adapter and integration",
+      "kind": "test",
+      "added": 59,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/go.mod",
+      "layer": "adapter and integration",
+      "kind": "dependency",
+      "added": 5,
+      "deleted": 1
+    },
+    {
+      "path": "packages/shared/go.sum",
+      "layer": "adapter and integration",
+      "kind": "dependency",
+      "added": 4,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/metrics.go",
+      "layer": "adapter and integration",
+      "kind": "production",
+      "added": 2,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/storage_factory.go",
+      "layer": "adapter and integration",
+      "kind": "production",
+      "added": 3,
+      "deleted": 1
+    },
+    {
+      "path": "packages/shared/pkg/storage/storage_url.go",
+      "layer": "adapter and integration",
+      "kind": "production",
+      "added": 5,
+      "deleted": 1
+    },
+    {
+      "path": "packages/shared/pkg/storage/storage_url_test.go",
+      "layer": "adapter and integration",
+      "kind": "test",
+      "added": 15,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/storage_yuanrong.go",
+      "layer": "adapter and integration",
+      "kind": "production",
+      "added": 210,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/storage_yuanrong_test.go",
+      "layer": "adapter and integration",
+      "kind": "test",
+      "added": 160,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/storage_yuanrong_upload.go",
+      "layer": "adapter and integration",
+      "kind": "production",
+      "added": 280,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/storage_yuanrong_upload_test.go",
+      "layer": "adapter and integration",
+      "kind": "test",
+      "added": 469,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/README.md",
+      "layer": "file",
+      "kind": "documentation",
+      "added": 99,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/catalog/catalog_test.go",
+      "layer": "catalog",
+      "kind": "test",
+      "added": 688,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/catalog/postgres.go",
+      "layer": "catalog",
+      "kind": "production",
+      "added": 461,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/catalog/schema.sql",
+      "layer": "catalog",
+      "kind": "production",
+      "added": 51,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/catalog/session.go",
+      "layer": "catalog",
+      "kind": "production",
+      "added": 441,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/config.go",
+      "layer": "file",
+      "kind": "production",
+      "added": 167,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/format.go",
+      "layer": "file",
+      "kind": "production",
+      "added": 300,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/integration_test.go",
+      "layer": "file",
+      "kind": "test",
+      "added": 224,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/native/backend.go",
+      "layer": "native",
+      "kind": "production",
+      "added": 402,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/native/backend_test.go",
+      "layer": "native",
+      "kind": "test",
+      "added": 237,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/native/bridge.cc",
+      "layer": "native",
+      "kind": "production",
+      "added": 285,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/native/bridge.h",
+      "layer": "native",
+      "kind": "production",
+      "added": 65,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/native/native.go",
+      "layer": "native",
+      "kind": "production",
+      "added": 267,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/native/unsupported.go",
+      "layer": "native",
+      "kind": "production",
+      "added": 7,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/read.go",
+      "layer": "file",
+      "kind": "production",
+      "added": 415,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/store.go",
+      "layer": "file",
+      "kind": "production",
+      "added": 165,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/store_test.go",
+      "layer": "file",
+      "kind": "test",
+      "added": 813,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/upload.go",
+      "layer": "file",
+      "kind": "production",
+      "added": 438,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/upload_stream.go",
+      "layer": "file",
+      "kind": "production",
+      "added": 465,
+      "deleted": 0
+    },
+    {
+      "path": "packages/shared/pkg/storage/yuanrong/upload_test.go",
+      "layer": "file",
+      "kind": "test",
+      "added": 657,
+      "deleted": 0
+    }
+  ],
+  "native_pr": "https://gitcode.com/src-openeuler/e2b-infra/pull/109"
+}
