@@ -1,0 +1,130 @@
+{
+  "scope": "Sequential N1 Blob Put diagnosis; no community parity or nondegradation conclusion",
+  "case": "blob_put",
+  "logical_bytes": 4194304,
+  "trials_per_variant": 12,
+  "first_and_reused_separate": true,
+  "order": [
+    "baseline-a7",
+    "candidate-a0a1"
+  ],
+  "correctness": {
+    "planned": 864,
+    "recorded": 864,
+    "full_byte_correct": 864,
+    "failed": 0,
+    "client_exit_failures": 0,
+    "cleanup_failures": 0
+  },
+  "baseline": {
+    "kas_commit": "a7e152ff1e2dd4aa2ff6a356ce3e53d19164f208",
+    "binary_sha256": "35cd9a7cb2f0b7370e64cffaf4b23dd7caaf75edbfce61fbb1fbc732a7e4bb7a",
+    "core_source_sha256": "331d57a81eb17e5b557d738a1e8b7812cb768f029801a73e907d96a541657fcb"
+  },
+  "candidate": {
+    "source_repro_commit": "09902f716f11860ee6f31c8297652da6dc1c443c",
+    "remote_git_head": "a7e152ff1e2dd4aa2ff6a356ce3e53d19164f208",
+    "remote_overlay_manifest_sha256": "a42a2a7204a1ed2b22b1f731db6a51197617a1ff134d516861ee54daf26ba331",
+    "binary_sha256": "b5dea9adb4ef32f5f3cb9ef6ca65560829303ff6cfe1e16a26d0c3898186b5bd",
+    "core_source_sha256": "d09c2cc1f40875b902e62f663005db393ebe1237e03692d4910edf8d1371efa9"
+  },
+  "source_binding": "Explicit --kas-root, same canonical KAS-owned storage-yr module; different source fingerprints and ELF hashes verified",
+  "payload_sha256": "3cf3b81064097e69d890da6875c7ef64ad8b78692f6089d3c305962e337c9211",
+  "rows": [
+    {
+      "backend": "mc",
+      "global_concurrency": 1,
+      "reader_phase": "first_wave",
+      "n": 12,
+      "baseline_median_ms": 16.057,
+      "candidate_median_ms": 15.135,
+      "median_change_pct": -5.74,
+      "baseline_p95_ms": 17.541,
+      "candidate_p95_ms": 16.639
+    },
+    {
+      "backend": "mc",
+      "global_concurrency": 1,
+      "reader_phase": "reused_context",
+      "n": 12,
+      "baseline_median_ms": 9.35,
+      "candidate_median_ms": 7.963,
+      "median_change_pct": -14.83,
+      "baseline_p95_ms": 11.266,
+      "candidate_p95_ms": 10.402
+    },
+    {
+      "backend": "yr",
+      "global_concurrency": 1,
+      "reader_phase": "first_wave",
+      "n": 12,
+      "baseline_median_ms": 37.166,
+      "candidate_median_ms": 34.328,
+      "median_change_pct": -7.64,
+      "baseline_p95_ms": 42.669,
+      "candidate_p95_ms": 326.878
+    },
+    {
+      "backend": "yr",
+      "global_concurrency": 1,
+      "reader_phase": "reused_context",
+      "n": 12,
+      "baseline_median_ms": 28.456,
+      "candidate_median_ms": 23.941,
+      "median_change_pct": -15.87,
+      "baseline_p95_ms": 32.795,
+      "candidate_p95_ms": 243.965
+    },
+    {
+      "backend": "mc",
+      "global_concurrency": 8,
+      "reader_phase": "first_wave",
+      "n": 96,
+      "baseline_median_ms": 28.788,
+      "candidate_median_ms": 27.745,
+      "median_change_pct": -3.62,
+      "baseline_p95_ms": 35.171,
+      "candidate_p95_ms": 35.073
+    },
+    {
+      "backend": "mc",
+      "global_concurrency": 8,
+      "reader_phase": "reused_context",
+      "n": 96,
+      "baseline_median_ms": 18.583,
+      "candidate_median_ms": 17.473,
+      "median_change_pct": -5.98,
+      "baseline_p95_ms": 23.636,
+      "candidate_p95_ms": 27.036
+    },
+    {
+      "backend": "yr",
+      "global_concurrency": 8,
+      "reader_phase": "first_wave",
+      "n": 96,
+      "baseline_median_ms": 81.549,
+      "candidate_median_ms": 78.687,
+      "median_change_pct": -3.51,
+      "baseline_p95_ms": 124.422,
+      "candidate_p95_ms": 691.786
+    },
+    {
+      "backend": "yr",
+      "global_concurrency": 8,
+      "reader_phase": "reused_context",
+      "n": 96,
+      "baseline_median_ms": 35.26,
+      "candidate_median_ms": 31.182,
+      "median_change_pct": -11.57,
+      "baseline_p95_ms": 42.096,
+      "candidate_p95_ms": 868.108
+    }
+  ],
+  "outlier_note": "18 candidate YR samples >=150ms are concentrated in C1 trial1 and C8 trial11 across both waves (zero-based trial IDs), independently inspected by root; cause unproven. Do not drop them or attribute them to A1/WAL.",
+  "limitations": [
+    "Existing N1 backend is not exclusive; final client CPU/NUMA isolation and first-touch reset were not applied.",
+    "A then B order and allocator/page-cache warmth remain confounders; MC also drifted.",
+    "C1 first_wave rows are per-operation Blob Put medians, n=12; C8 rows are per-request n=96 with only 12 grouped trials.",
+    "Candidate medians improved modestly, while p95 worsened and the YR-to-MC gap remains; target is not met."
+  ]
+}

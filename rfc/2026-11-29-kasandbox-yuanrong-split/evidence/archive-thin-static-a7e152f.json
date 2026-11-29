@@ -1,0 +1,36 @@
+{
+  "status": "STATIC_COMPOSITION_PASS_NOT_REBUILT",
+  "runtime_base": "e9ae55e8da6c01dcd60e6d863821ac0598e339d4",
+  "thin_patch_sha256": "07e93159c6aca3f094a54d0c340ae6ac2fd315fd5c8972bd31ecb68fb8f682a3",
+  "thin_paths": 18,
+  "embedded_runtime_core_absent": true,
+  "kas_archive_sha256": "a2f7a923a16f9715e46b0dae9f3de30dd01e5e4fa9dc3918673b62d487e951c8",
+  "kas_archive_regular_files": 23,
+  "kas_commit": "a7e152ff1e2dd4aa2ff6a356ce3e53d19164f208",
+  "kas_module_source_sha256": "331d57a81eb17e5b557d738a1e8b7812cb768f029801a73e907d96a541657fcb",
+  "thin_storage_tree_sha256": "4abdf004bb7d7c735f5fef4a3b569c6a83f1893a4085aa5fa0bac807ba5e1ce5",
+  "matches_successful_consumer02_and_smoke03_sources": true,
+  "external_modfile_changes": {
+    "canonical_require": "v0.0.0",
+    "canonical_replace": "absolute archive/storage-yr",
+    "existing_local_replace_reanchor": [
+      "packages/shared",
+      "packages/clickhouse"
+    ],
+    "other_require_pins_unchanged": true,
+    "orchestrator_sum_unchanged": true,
+    "orchestrator_sum_sha256": "35798410526d9c53297f8ed174ee20ecba8b4ab5d777c5c926813008e78bb62e"
+  },
+  "required_external_inputs": [
+    "prepared runtime e9 baseline (upstream2026.30 plus standard Patch0-42)",
+    "18path thin patch",
+    "fixed KAS archive with LICENSE",
+    "Go1.26.5 for runtime consumer",
+    "compatible C/C++ compiler and matching MC+DS SDK headers/libraries/transitive loader dependencies",
+    "existing pinned Go module payloads or normal dependency download access"
+  ],
+  "archive_has_git_metadata": false,
+  "archive_harness_expected_git_head": null,
+  "new_go_build_or_service_execution": false,
+  "scope": "Local static archive composition and module metadata comparison only; no new Go build, SDK load, service or business execution."
+}

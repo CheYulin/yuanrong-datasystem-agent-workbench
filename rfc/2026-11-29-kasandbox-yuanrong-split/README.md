@@ -9,16 +9,20 @@ Status: In-Progress
 - **核心留在 KASandbox 顶层 `storage-yr/`**，独立 module 为 `gitcode.com/openeuler/KASandbox/storage-yr`；当前候选 `a7e152f` 已推 yche，已创建 [KAS Draft PR #300](https://gitcode.com/openeuler/KASandbox/pull/300)（24 文件 / 5 commits，CLA 通过）。以受测 `b037a54` 核心为底稿，只改归属/import，保留原提交。
 - **runtime 只保留薄接入。** 当前 18 路径、无内置 core 的消费候选仅在本地/实验验证，尚未发布；e2b 的 [#109](https://gitcode.com/src-openeuler/e2b-infra/pull/109)、[#111](https://gitcode.com/src-openeuler/e2b-infra/pull/111)、[#112](https://gitcode.com/src-openeuler/e2b-infra/pull/112)、[#113](https://gitcode.com/src-openeuler/e2b-infra/pull/113) 留作历史草案，非当前主实现。部署 [KAS #299](https://gitcode.com/openeuler/KASandbox/pull/299) 仍为独立 5 文件修改。
 - **95b 三个验证门已通过，分开记数：** 官方 run-ut race/readonly 为 38 通过、14 PG 默认跳过（18.527 秒）；独立库真实 PG 为 14/14 通过、0 跳过（11.154 秒）；DS-only yuanrong native 为 8 通过、1 unsupported 专用测试预期跳过（5.190 秒），retained ELF 的 ldd-r / 匹配 SDK 检查通过。Linux/arm64、CGO=0 的 readonly go-list 得到 221 依赖，只证明静态解析，不是 arm64 运行验证。
-- **Go 1.25.4 补验已通过：** `a7e152f` 只将 go directive 与 KAS 的 1.25.4 对齐，核心 20 文件与 `95b8d42` 完全一致；外置同 directive、实际 Go 1.25.4 的三个包编译与 7 组关键回归（含子 case 31 通过）完成，SDK tag 链接通过（0 个运行 case）。这不替代完整 SDK 运行验证。
+- **实际 Go 1.25.4 三门补验已通过：** `a7e152f` 只将 go directive 与 KAS 的 1.25.4 对齐，核心 20 文件与 `95b8d42` 完全一致；官方 race 38 通过（14 PG 默认跳过），独立真实 PG14/14，以及 native ABI / 生命周期均通过。下面线上 smoke 的实际 toolchain 仍为 Go1.26.5，分开记录，不相互替代。
 - **薄 consumer 组合验证通过：** shared 19 项、cfg / localupload 26 项通过；consumer-02 以独立 orchestrator 外置 modfile、GOWORK=off / readonly 实际选择 KAS a7，module / package owner 核对和双 tag make 构建均通过，orchestrator / clean-nfs-cache / fc-netns-exec 三个产物齐全。consumer-01 的 workspace 整图遇到既有 ugorji 歧义，02 独立构建解决，未借此升级依赖。
 - **当前 adapter smoke-03 通过：** 16 计划 / 16 记录 / 16 成功，17.065 秒；实际使用 KAS a7 的 buffer + catalog 核心，YR / MC 两侧 setup 完整读回及逐样本完整字节校验通过。这是 adapter smoke，不是 Guest 端到端或正式性能矩阵。
 - [smoke-03 脱敏收据](evidence/kas-owned-smoke-a7e152f.sanitized.json)记录完整源码 / 产物指纹、实际 1/1 后端部署、逐样本校验和分开计时；实际 smoke toolchain 为 Go 1.26.5，不替代上面 Go 1.25.4 的分项验证。原始 SDK/endpoint 日志仍在仓库外。
-- **仍待完成：** 当前 KAS 产物的 per-read SHM 源指针证明、Guest 验证及正式公平性能矩阵。不把依赖解析、链接或少量 smoke 样本等同这些验收门。
+- **当前 a7 单次 SHM 已通过：** 新进程 C1/raw/off0/4MiB 的唯一源区间，在 SDK / worker 同一 shared memfd 文件区间前后匹配，worker FD/stat 覆盖，完整字节校验通过；1 entry / 1 getter / 1 exit、无 lost/unmatched/depth 残留，tracer 已正常清退。[脱敏收据](evidence/kas-owned-shm-pointer-a7e152f.sanitized.json)。这只确认 worker↔SDK；ReadAt 仍复制到 Go 目标，Guest 待验。
+- **短 Blob.Put A/B 只作诊断：** 两 variant 各 432/432、总计 864/864 字节正确；C1 first_wave 每请求 median（n12）YR 37.166→34.328ms，候选 MC 15.135ms；中位数略降但尾部劣化，尚未达到不劣化目标。[脱敏收据](evidence/kas-owned-ab-blob-put.sanitized.json)保留全部长尾及未证明归因。
+- **部署准备补记：** 已使用 exact569 SDK 的 dscli 对现有 N1 做只读查询并通过；6 个 topology plan 已在节点校验通过。新服务仍未启动，这不算新拓扑运行或扩容通过。
+- **仍待完成：** Guest 验证与正式公平性能矩阵。不把单次 SHM 或少量 smoke / 短诊断等同这些验收门。
 - 旧性能、14 源指针 SHM 证明与 15 Put 分段诊断均来自**迁移前的等价核心**；它们保留为机制/历史证据，不挪作 KAS #300 新产物的正式性能或端到端通过结论。新版仍未证明优于 Mooncake 或严格不劣化。
 
 
 ## 可复跑入口与证据边界
 
+- [当前固定归档 + 薄接入最小复建](reproduce-current-core.md)：已静态组合并对账真实 consumer-02；列清外置 modfile、SDK 和尚未公开的交付输入，不声称本轮重新编译。
 - [provider-bench/README.md](provider-bench/README.md)：公开 factory/API、公平非 IO 配置、外置构建与逐样本正确性协议。当前组合必须携带 --kas-root；旧默认入口只用于复跑历史内置核心。
 - [diagnostics/README.md](diagnostics/README.md) 与 [Put 协议](diagnostics/put-protocol.md)：迁移前的定点 C/C++ 探针与安全清退条件，代码只含占位符；不自动 attach，不采 keys/payload 或 Go uretprobe。重新使用前核对实际 ELF/SDK/ABI。
 - 原始结果、endpoint、DSN、日志、maps/FD/裸指针及生成 modfile 均放在仓库外。本目录仅保留代码、脱敏事实与摘要，不提交运行产物。

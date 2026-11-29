@@ -1,8 +1,10 @@
 # 当前 runtime StorageProvider 公平微基准
 
-状态：`--kas-root` 已通过本地 AST / 8 个纯 fixture 检查，以及指定验证节点的当前 KAS a7 + 薄 consumer 实际组合。smoke-03 为 16 计划 / 16 记录 / 16 成功、17.065 秒，双后端 setup 和逐样本完整字节正确，使用当前 KAS buffer + catalog；它只覆盖 adapter smoke。当前版 per-read SHM 指针、Guest 和正式性能矩阵仍待验证。历史内置核心入口保留，但不沿用旧产物作为新组合证明。
+状态：`--kas-root` 已通过本地 AST / 8 个纯 fixture 检查，以及指定验证节点的当前 KAS a7 + 薄 consumer 实际组合。smoke-03 为 16 计划 / 16 记录 / 16 成功、17.065 秒，双后端 setup 和逐样本完整字节正确，使用当前 KAS buffer + catalog；它只覆盖 adapter smoke。当前 a7 单次 per-read SHM 源区间已另行确认；Guest 和正式性能矩阵仍待验证。历史内置核心入口保留，但不沿用旧产物作为新组合证明。
 
 [当前 smoke-03 脱敏收据](../evidence/kas-owned-smoke-a7e152f.sanitized.json)绑定输入协议、源码与实际 ELF 指纹，保留每个样本 / setup 的分段计时及完整字节校验；实际 toolchain 为 Go 1.26.5。收据 SHA-256 为 724a37b993961aee3b9b6d4059aef4a06920c0349f6c7d557561e088f7c41758。
+
+固定归档与薄接入的源码/SDK/外置 modfile 准备见 [最小复建](../reproduce-current-core.md)；归档无 Git HEAD 时使用 archive SHA + 源指纹记录来源。
 
 只有三个文件：`main.go` 使用产品公开 factory/API；`run.py` 负责外部构建、独立 endpoint 客户端进程和 wave 调度；本文说明边界。它不部署服务、不改产品、不新增产品 Go module/replace、不执行 tidy/升级依赖。
 

@@ -1,0 +1,56 @@
+{
+  "status": "PASS",
+  "scope": "Current KAS a7 single native payload-source proof through thin public StorageProvider; not end-to-end zero-copy, VM E2E or a performance result.",
+  "date": "2026-11-29",
+  "kas_commit": "a7e152ff1e2dd4aa2ff6a356ce3e53d19164f208",
+  "kas_module_source_sha256": "331d57a81eb17e5b557d738a1e8b7812cb768f029801a73e907d96a541657fcb",
+  "thin_source_manifest_sha256": "526566753aa2e0e7f25115ead0d3960095cdb068f15823ccf795034fbde41ae5",
+  "binary_sha256": "35cd9a7cb2f0b7370e64cffaf4b23dd7caaf75edbfce61fbb1fbc732a7e4bb7a",
+  "native_bridge_cc_sha256": "1224d3641d40e51c61da89f46ad83124b8d29dc935a4565850bd43c4ce7c91c4",
+  "ds_sha256": "8f9900b31244e22d7a9fde27c2a51abddd8a2894337eeabe0b6ba43d3785a98c",
+  "protocol": {
+    "operation": "public range_4m",
+    "bytes": 4194304,
+    "offset": 0,
+    "concurrency": 1,
+    "compression": "none",
+    "new_process_first_request": true,
+    "probe": "kas_yr_read_buffer_at entry/return scope + scoped ImmutableData getter return; native C/C++ only"
+  },
+  "proof": {
+    "unique_source_getter": true,
+    "full_source_range_in_sdk_shared_mapping_before_and_after": true,
+    "same_device_inode_and_full_backing_file_range_in_worker_shared_mapping_before_and_after": true,
+    "worker_fd_stat_same_backing_and_full_size_before_and_after": true,
+    "read_enter": 1,
+    "getter": 1,
+    "read_exit": 1,
+    "unmatched": 0,
+    "kernel_counts_match_events": true,
+    "no_lost_or_map_error": true,
+    "no_depth_remaining": true
+  },
+  "correctness": {
+    "full_byte_comparison": true,
+    "logical_bytes": 4194304,
+    "first_request_in_process": true,
+    "reader_exit_code": 0,
+    "cleanup_exit_code": 0,
+    "cleanup_passed": true,
+    "source_and_worker_identity_stable": true
+  },
+  "cleanup": {
+    "tracer_sigint_wait_exit_code": 0,
+    "tracer_gone": true,
+    "validation_after_detach_gate": true,
+    "other_services_cpu_guc_changed": false
+  },
+  "boundary": "The actual 4MiB ImmutableData source is worker-shared backing. C memcpy into the caller Go buffer remains; this does not prove full-chain zero-copy or write-side zero-copy. No Guest or formal performance conclusion.",
+  "raw_evidence_sha256": {
+    "summary.json": "cb88a384c1a8ea0c7a085ba27136afd7d18f19e272bc5204096f217e309490bc",
+    "module04-events.jsonl": "e6a84a8e63e2778815e576fdf806a5ca51297d689203f5ba67a02d1d911edd46",
+    "module04-stderr.log": "bcf554062bef1ac851c470c16feb107345b8f68db0c5a473213a672fab91673d",
+    "module04-tracer-receipt.json": "6e17c00594f92a3917349aea072e9d4420365f2b66cb4efe0e969e094d8f5816",
+    "module04-pointer-analysis.json": "3fc4d20b1e4750e34520af80b31df65a5d91464b481b1b8e5f99978389f4788a"
+  }
+}

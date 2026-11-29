@@ -1,6 +1,6 @@
 # 第 14 轮：只证明本次范围读的数据源
 
-版本边界：本节是迁移前等价核心的历史诊断；当前 KAS #300 的 per-read SHM 源指针仍待新产物验证，不复用本节现场地址或旧 ELF 作为当前证明。
+版本边界：本节是迁移前等价核心的历史诊断；不复用本节现场地址或旧 ELF 作为当前证明。当前 KAS a7 已另行完成同协议单次 4MiB 证明，见[当前脱敏收据](../evidence/kas-owned-shm-pointer-a7e152f.sanitized.json)。
 
 状态：第 14 轮已实际 attach、正常 SIGINT/wait 清退并完成源区间闭环。lab 唯一管理 client/业务闸门，module agent 唯一管理获 root 授权的 tracer，native agent 独占后端。第 12 轮功能 smoke、13 共同 memfd 映射不替代本轮 source pointer；原 13 的 `FAIL_OR_UNPROVEN` 保留。
 
