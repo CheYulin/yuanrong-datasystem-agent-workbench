@@ -57,7 +57,7 @@ python3 log_phases.py . /home/worktrees/kas-owned-yr-guest-20261129/run-01/runti
 
 ## Kubernetes 配置门
 
-#300 整合提交 `08c0494` 的 16 项 Helm 断言已通过。从有效元戎配置的渲染输出选取 Orchestrator 和 template-manager 两份 DaemonSet，将 namespace 设为现有部署验证命名空间，使用天梯的 Kubernetes v1.35.10 调用 `kubectl create --dry-run=server --validate=strict`。API Server 接受两份 DaemonSet，验证命名空间中的 DaemonSet 列表仍为空。该结果覆盖 API 校验，实际 Pod 启动与节点 IPC 权限需要另测。
+#300 整合提交 `08c0494` 的 16 项 Helm 断言已通过。从有效元戎配置的渲染输出选取 Orchestrator 和 template-manager 两份 DaemonSet，将 namespace 设为现有部署验证命名空间，使用天梯的 Kubernetes v1.35.10 调用 `kubectl create --dry-run=server --validate=strict`。API Server 接受两份 DaemonSet，验证命名空间中的 DaemonSet 列表仍为空。该结果覆盖 API 校验。节点解除磁盘压力后，`kube18` 和 `kube23` 两个单 Pod 实验均创建并启动了容器，但在读回之前以 139 退出，两次均已核对 Pod 清理且临时后端退出。同一 memfd 和实际读回仍待验证。
 
 渲染 SHA-256 为 `82a4601f2e2b96f0c16f7201d5027eb37be704b2790928b3dc0c2d74279766b6`，送审 YAML SHA-256 为 `bcf0cfa08eea188ae8d625c2f8e74d1a18a82b58c18e0a9d732ae4ee37a25b87`。
 

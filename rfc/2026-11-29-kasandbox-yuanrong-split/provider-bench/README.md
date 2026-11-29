@@ -256,6 +256,8 @@ A 的两个窗口目录节流周期分别为 12、13，B 均为 0。Warm Put 吞
 
 脚本及本次产物在 `/home/worktrees/kyrmeta29/sdk20`。可用 `measure.py`、`prepare-probes.py`、`probe-create.cpp` 和同目录探针对照复跑。复用时须先部署一个新的隔离范围并核对 SDK ELF。脱敏数值收据 `sdk-phases.json` SHA-256 为 `c8b40dd47b0ac58ae29c41ea69b009eab4d174d83ad417974d5fd26b10fd58f0`。[SDK 分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-sdk-local-put-phases)
 
+同一版本在节点解除磁盘压力后另取 384 个 API 样本，匹配 192 次写入。首波复制墙钟 p50/p95 为 7.499/10.155 ms，线程离 CPU 为 0/0.033 ms。复用为 6.929/8.596 ms，其中线程在 CPU 上 p50 6.847 ms，离 CPU p50/p95 为 0.003/0.225 ms。两波缺页次数的 p50 和 p95 均为 1,025。当前取证计入探针开销，且未区分缺页落在输入或共享页。探针的 112 条警告均为删除未建立的离 CPU 计数项，未检测到丢失事件，调用数和四层区间全部核对通过。天梯 `/home/worktrees/kyrmeta29/copy24/copy-cpu-faults.json` SHA-256 为 `6e597464dd7a5ba8dea17daaeb26eb3a06b5c7df671ef7950dde8ab377223322`。
+
 ### 对象行与首批写入意图一次提交
 
 `e7ccee6` 将对象行和首批上传意图放进同一个同步提交。目录确认意图持久化后，适配层才调用 SDK 发布。候选通过 59 项 race 测试，其中 16 项连接真实 PostgreSQL。首次配对只完成 A，随后构建因为历史 SDK 路径缺失而中止。使用完整 SHA-256 匹配的 SDK、worker 和 coordinator 重建隔离的依赖目录，`ldd -r` 全部通过。初次不完整的运行保留在 `admit21`。
