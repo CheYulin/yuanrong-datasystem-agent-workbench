@@ -126,3 +126,21 @@ KASandbox 验证分支 `d7d5138` 接受两种二进制容器并保留内容逐�
 天梯 `guest38` 固定 `e2d4e98`，复用早期三处已验证的追踪覆盖层。6 对交替完成，24 次恢复与 12 次新快照读回全通过，原前端已恢复。第 1 对元戎 Snapshot 耗时 8,920.119 ms。Orchestrator 从 envd 就绪至同步上传前耗时 7,755.714 ms，实际本地元数据文件 fsync 为 7,735.584 ms，目录 fsync 为 16.750 ms。该次同步上传为 54.186 ms。6 对的同步上传中位数为元戎 54.697 ms、Mooncake 60.807 ms。第 3 对 Mooncake 的 4,390.945 ms 慢样本主要出现在进入恢复前，快照准备为 3,257.863 ms。这轮单独提供了上传前本地落盘造成长尾的证据。正式 20 对的第 5 和第 15 对仍需在相同时序中复现细分阶段。
 
 `upload-phases.json` SHA-256 为 `7797672c4c4aa9afb301d7de8d611607ce56261d0404424921064b67b4eebf81`，`control-phases.json` 为 `ea0ef2b4e3d11c9e33d126dfabc5959abf41fba7d796d781a09c12f56d22ae8c`，`summary.json` 为 `f23296cd44f831562ba1835e5e237ec8f4208e4f1dc6e8f92b522581484b2d4a`。[快照长尾取证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-local-fsync)
+
+## 隔离模板缓存介质的 12 对 Guest 对照
+
+天梯目录为 /home/worktrees/kyrmeta29/guest45-template-medium。Orchestrator 固定 runtime e9ae55e、候选 KAS 2538b30，沿用三处分段覆盖层。两侧读取同一套 24 个制品，元戎 1 worker、1 Coordinator、1 PostgreSQL，Mooncake 1 pool、1 Master，数据容量各 12 GiB。XFS、tmpfs、tmpfs、XFS 循环三次，每种介质各 6 对，两种先后顺序各 3 对。仅替换 TEMPLATE_CACHE_DIR，tmpfs 使用前端私有挂载命名空间和 32 MiB 上限。两侧的后端及 WAL 介质保持原样。
+
+12 对的 48 次恢复和 24 次新快照完整读回通过，验证了 24 个前端实际的缓存介质并核对收据 SHA-256。原前端配置已恢复且前端空闲。临时两侧控制进程、4 个数据角色及 PostgreSQL 均退出。原始收据记录 bench=0 cleanup=0。
+
+| 场景 · p50 / 最大值 ms | XFS 元戎 | XFS Mooncake | tmpfs 元戎 | tmpfs Mooncake |
+| --- | ---: | ---: | ---: | ---: |
+| 新前端恢复至完整读回 | 1454.59 / 1797.88 | 1475.77 / 3226.39 | 1522.09 / 1718.01 | 1462.52 / 1531.65 |
+| 复用前端，新 VM 恢复至完整读回 | 1078.23 / 1146.52 | 1093.69 / 1129.05 | 1110.28 / 1145.86 | 1098.47 / 1152.52 |
+| 快照同步发布 | 1122.67 / 3178.62 | 1483.19 / 7620.81 | 1090.76 / 4133.96 | 1165.44 / 1494.52 |
+| 本地元数据文件 fsync | 8.332 / 1530.553 | 8.894 / 106.557 | 0.003 / 0.003 | 0.003 / 0.003 |
+| 同步上传 | 58.161 / 207.734 | 66.713 / 72.697 | 58.004 / 525.655 | 62.260 / 118.167 |
+
+元戎在 XFS 上第 1 对的最慢快照包含 1530.553 ms 文件 fsync 和 375.236 ms 目录 fsync。tmpfs 上第 11 对的最慢快照包含 2410.570 ms Firecracker 暂停和 525.655 ms 同步上传，其中 rootfs 数据体跨度 525.481 ms。后端与适配层的同步上传阶段可以并发传各制品，且与本地模板 metadata 的同步是不同操作。第 5 对 Mooncake 的最慢快照在 XFS 上，Firecracker 暂停 6553.127 ms。两种介质均只有 6 对，整体尾延迟仍未达到可比性验收。
+
+在验证目录执行 python3 compare-medium.py 可重算分组。medium-results.json SHA-256 为 be12ee17adcdbac93d4b742d33f7c3493312920902fb6186260aaa08f3b36e7b，control-phases.json 为 b115ecc5e5b7ab5bc7eb792926d22f66497a822648ad4ec2662a6ef1e40db27c，summary.json 为 f583003ab75568c0a09c2060d007e774a42bbedaf1558528f1d426c985937d8d。[分组图表和关键配置](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-template-medium)
