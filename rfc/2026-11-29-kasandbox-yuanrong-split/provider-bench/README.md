@@ -337,3 +337,13 @@ python3 checkpoint-tail.py .   /home/worktrees/kas-owned-yr-guest-20261129/run-0
 复用 Put 的候选−基线配对 95% 区间为 p50 [−2.13, 2.17] ms、p95 [−3.51, 2.25] ms。候选 C8 首波 Put 的 p99 为 397.891 ms，8 次慢请求来自同一波。候选复用文件写有另一个 8 请求慢波，p99 为 400.592 ms，同期 Mooncake 为 79.466 ms。两个完整窗口 WAL 同步次数 A 1,019、B 966，总耗时 A 2.920 s、B 4.351 s。候选保留在独立分支。
 
 `aggregate.json` SHA-256 为 `a6db66747a585e6e2b855b024cd4e2696762e1cf80e2cdd1614fb3157eda2fec`，`admission.json` 为 `54826cd1271808ba6da94af7eba917c003719dd3a16167440834ec1c5c85ba6f`。[四轮结果](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-joint-admission)
+
+## 同一候选的 WAL 同步方式对照
+
+天梯 /home/worktrees/kyrmeta29/wal46 使用同一 e2d4e98，顺序为 fdatasync、open_datasync、open_datasync、fdatasync。两侧 4 个数据实例，各 12 GiB 数据容量、8 CPU、24 GiB 内存。元戎端 PostgreSQL 占总预算内 2 CPU。同步提交、fsync 和 full_page_writes 保持开启。4,320 个样本全部通过，数据角色和临时 PostgreSQL 退出。读写每个并发 1 的统计有 20 次，并发 8 有 160 次。
+
+复用客户端的 4 MiB Put 在并发 1 下 p50 / p95 为 13.81 / 17.54 → 13.00 / 15.08 ms，同期 Mooncake 为 7.92 / 18.64 ms。并发 8 为 15.36 / 19.42 → 16.49 / 22.73 ms，Mooncake 为 13.05 / 16.23 ms。第三轮的第 5 个复用波次，8 个元戎并发请求均超过 150 ms，合并后 p99 为 380.02 ms。对应的 p95 差值配对区间为 [−0.68, 362.11] ms。四实例并发 8 的 4 MiB 范围读及 16 MiB 文件写两种设置均优于各自同轮 Mooncake。
+
+A 两窗口共 1,022 次单独的 WAL 同步。B 将同步计入写调用，额外同步数为 0，写调用用时分别为 1,357.472 和 1,405.835 ms。现有遥测不能按请求分配 W46 的 WAL 写等待。这组数据不支持采用 open_datasync 提升并发 8 写入。
+
+在验证目录执行 python3 summarize.py 可重算。wal-methods.json SHA-256 为 191ac934fb81b2ea2b2d40ff57b03a3736ac7e636bd864c875e01a059e46c5fb，aggregate.json 为 8a94be6e342dc068e018b7b61a9662efb62963e22738346d9334be241138960f，backend-exit.json 为 0001589848adca57ca2d637270da5555b9471ef29002bdd37f6608d7c5603d82。[四轮对照与关键配置](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-wal-sync-method)
