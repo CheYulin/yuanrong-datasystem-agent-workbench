@@ -98,3 +98,17 @@ KASandbox 验证分支 `d7d5138` 接受两种二进制容器并保留内容逐�
 | 复用同一 VM 完整读取 | 235.228 | 208.597 |
 
 两侧账本各核销两台 VM 和一个快照，未知身份为 0。整轮恢复原前端且核对空闲，临时后端退出。终止收据 `bench=0 cleanup=0`。汇总 SHA-256 为 `d4751365c4aabcef18b9e37e64e8339fc8ebf0db27f0e02bdf47b3f9e431713f`，元戎和 Mooncake 验证器结果分别为 `ac4acf151d04bfe9c3e8739d70a1b847c63a4ab459d72f120cd719c71da5ad55`、`38d8a076549ca36e33cf6f90a13ddeeaf3dedb74b1e68623920f3492bc9d8b7c`。这一对验证的是丢弃前端缓存后的读回。存储后端在切换期间持续运行。[公开步骤和阶段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-guest-fresh-frontend)
+
+## 候选 e2d4e98 的 20 对 Guest 验证
+
+天梯 `/home/worktrees/kyrmeta29/guest35` 使用同一 Orchestrator ELF，KAS 固定 `e2d4e98`，runtime 固定 `e9ae55e`，验证器固定 `d7d5138`。两侧分别为 1 worker 和 1 pool。交替顺序跑 20 对。24 个制品共 1,817,165,233 字节，均在两侧全量核对。80 次恢复和 40 次新快照同步写入后读回完整 4 MiB，通过正确性闸门。退出收据为 `bench=0 cleanup=0`，原前端已恢复且空闲。
+
+| 场景 · p50 / p95 ms | 元戎 | Mooncake | 配对中位数比值及 95% 区间 |
+| --- | ---: | ---: | ---: |
+| 新前端恢复至完整读回 | 1,490.722 / 1,564.405 | 1,485.343 / 1,607.426 | 1.0131 [0.9788, 1.0419] |
+| 复用前端另起 VM 恢复至完整读回 | 1,071.891 / 1,201.169 | 1,069.362 / 1,128.556 | 1.0004 [0.9816, 1.0149] |
+| 快照同步发布 | 1,151.513 / 7,505.399 | 1,134.410 / 1,889.437 | 1.0039 [0.8735, 1.2395] |
+
+第 5 和第 15 对快照总差距为 +7,161.806 和 +6,374.689 ms。VMM 快照生成到进入恢复建文件的差距为 +3,924 和 +4,484 ms，分别占两对差距的大部分。第 5 对在 envd 就绪到 RPC 返回还多 2,572 ms，第 15 对在该窗口少 26 ms。该窗口覆盖同步上传和控制流程。两次长尾都在统计内。新的专项诊断使用与六对控制流程相同的采集覆盖层。
+
+`summary.json` SHA-256 为 `0ba264fe484dcc561ac403cd911153aafcc8bd1cee35fb14a505f60754765281`，`formal-summary.json` 为 `1613994e31bc746a8a22266fe6bbde1564bf9be052b0c3cf34bde95f4dc7d0f0`，`formal-log-phases.json` 为 `02034ebf6b4c78509ec88e291747641d090b3793079872c9ae293a5edeb2c507`，`checkpoint-tail-formal.json` 为 `dc2c21a05c4e4aca5ffc177c698dcfa84d8d27f8c90b15cbee922c38e24f33c6`。[端到端图表与分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-formal)
