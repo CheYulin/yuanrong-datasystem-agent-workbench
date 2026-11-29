@@ -420,3 +420,11 @@ python3 reduce-extents.py | cmp - wal-device-extents.json
 在首个 OOM 约 446 秒前，元戎同一单并发试次的首波和复用请求分别耗时 154.552 / 177.054 ms，均读回正确。同一 PG PID 在登记、发布中各调用一次 `fdatasync`。首波用时 63.293 / 76.272 ms，复用为 85.132 / 84.524 ms。四次刷盘期间均有 `/home` 上该 WAL 文件之外的设备写入。复用登记的 WAL 请求约在刷盘开始后 44.344 ms 才下发，随后 40.702 ms 完成。已匹配到的所有写入队窗口合计 0.090 ms。根分区与 swap 写入未与这四次重叠。请求关联使用同一会话 PID 和 Go 阶段时间，校准来自同一机器同一启动的 journal 时间锚点，与上轮时间偏移差 2.016 µs。
 
 PostgreSQL 关闭后重用了 WAL 段名。用 inode、大小、创建时间以及所有物理区间复核，旧文件映射可在新段名下完整找回。在原目录运行 `python3 reduce-rejected-early.py | cmp - rejected-early-evidence.json` 复算。证据 SHA-256 为 `3777d2e52aff7d861fb65263162347dc986dbfb764d25ad8157b3f25b8b7b9b9`。[同盘尾延迟区间](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-shared-device-tail)
+
+## 组合候选的四实例 API 配对
+
+天梯 `/home/worktrees/kyrmeta29/joint57` 固定两边各 4 个数据实例、12 GiB 载荷容量、8 CPU / 24 GiB，元戎目录占 2 CPU。A 为 `a31a8c5`，B 为 `c82f920`。B 保留两段共享缓冲复制，合入单语句目录登记。相对 A 只改 `catalog/postgres.go`、`catalog/session.go` 和 `catalog/catalog_test.go`。在 Go 1.25.4 下 61 项 race 通过，其中 17 项真实 PostgreSQL，原生 SDK 标签 race 另通过。全轮保持同步提交和 `fdatasync`，两侧压缩与可选载荷校验关闭。
+
+A–B–B–A 四窗各 1,080 个样本，共 4,320 / 4,320 全部正确。目录及 10 个数据角色、2 个后端控制进程均退出。并发 8 复用 4 MiB Put 的 p50 / p95 为基线 14.42 / 17.99、候选 14.31 / 16.92、B 窗口 Mooncake 14.57 / 19.89 ms。候选吞吐 2,066 MiB/s，同期 Mooncake 1,997 MiB/s。候选相对基线的复用 p95 配对区间为 [−2.60, +1.52] ms。并发 1 复用 Put 仍为 10.48 / 12.85 对 8.12 / 9.59 ms。候选第 3 窗口第 6 个并发 8 首波有 7 笔超过 150 ms，该格 p99 为 174.55 / 76.64 ms。第 2 窗口第 7 个并发 8 文件写复用波有两笔超过 150 ms，合并格 p99 为 168.58 / 92.84 ms。
+
+`python3 summarize.py | cmp - aggregate.json` 可重算。汇总 SHA-256 为 `7b429815ecd74589d87ac4d90a6214465153aaaec3a5e9ab5051c76e19b11ba4`，`admission.json` 为 `51ca15822bbe1671aa6a2616dcd246114a7e26e6910e208db3f7e250a8e4d30c`，`postgres-summary.json` 为 `b39c2924a7d415a429750b11ebae17e973ed321f044a74e7b2465580e402d8ff`。各窗主机 I/O 和 swap 计数收录在 `admission.json`。本轮完成缓存 API 验证，Guest 按报告中的对应构建独立核对。[配对结果及历史端到端](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-copy-and-admission)
