@@ -1,0 +1,68 @@
+{
+  "scope": "A2 correctness only; no performance comparison conclusion",
+  "baseCommit": "09902f716f11860ee6f31c8297652da6dc1c443c",
+  "patchSHA256": "3dfacb327f66ce78ce3a42edc1051a3a4be918cb683d65828e818ff03e115201",
+  "sourceManifestSHA256": "9f6862432d48c380e4fbdadcacf1bf5607537f62aff30a7508055f11ca82b471",
+  "sourceHashesUnchanged": true,
+  "gofmtChanged": [],
+  "race": {
+    "topLevelPassed": 17,
+    "allPassedTestEvents": 48,
+    "skipped": 0,
+    "failed": 0,
+    "elapsedSeconds": 10.904
+  },
+  "profiles": [
+    {
+      "profile": "borrow-default",
+      "threshold": null,
+      "planned": 4,
+      "succeeded": 4,
+      "failed": 0,
+      "fullByteReadbackSamples": 4,
+      "yuanrongSamples": 2,
+      "mooncakeControlSamples": 2,
+      "logicalBytesPerSample": 4194304,
+      "binarySHA256": "9495da7a7f30052c730df93827a4e06fb5403567d91ab457a0db79e82bf5b483",
+      "moduleSourceSHA256": "8c555bc07de63cf9ad5952b7783744bd29d6e9d8efc08225db307ee3b00a095f",
+      "moduleSourceUnchanged": true,
+      "productModuleFilesUnchanged": true,
+      "exitCode": 0,
+      "rawSHA256": {
+        "samples.jsonl": "58706b07f09d41c5bcd3b067c38a41b10989af8daa19550003d1db7ede9fa70e",
+        "summary.json": "606a829e03cd9c38e9250cf9b167b47726dc86f4fa3f0ddd19bb225dd5dab713",
+        "build.json": "ba63b27b4720894914e8592a6163ed056627a365d785439e229bf472d4aab2b3"
+      }
+    },
+    {
+      "profile": "copy-fallback",
+      "threshold": "4194304",
+      "planned": 4,
+      "succeeded": 4,
+      "failed": 0,
+      "fullByteReadbackSamples": 4,
+      "yuanrongSamples": 2,
+      "mooncakeControlSamples": 2,
+      "logicalBytesPerSample": 4194304,
+      "binarySHA256": "9495da7a7f30052c730df93827a4e06fb5403567d91ab457a0db79e82bf5b483",
+      "moduleSourceSHA256": "8c555bc07de63cf9ad5952b7783744bd29d6e9d8efc08225db307ee3b00a095f",
+      "moduleSourceUnchanged": true,
+      "productModuleFilesUnchanged": true,
+      "exitCode": 0,
+      "rawSHA256": {
+        "samples.jsonl": "cb9775788e08202af53d89c7246a7b5bed17915b8c4a11fb348d7ce9fc8dc413",
+        "summary.json": "240c2c3aa5099a25011b17dbc5917248eeaa2c18f222f46ec41c6b3bdc0a37db",
+        "build.json": "abb2b0f0379a29a8032543547bff56678c1a5262c233bb36f506ecbfa24f5196"
+      }
+    }
+  ],
+  "elapsedSeconds": 25.86,
+  "controller_gone": true,
+  "source_receipt_sha256": "eccee0a09506ab29ca97d05bc067ff4f279e3ec2022e459f54ab64ccf8ca3da3",
+  "operational_identity_fields_removed": true,
+  "change_scope": {
+    "functional_production_files": 2,
+    "test_files": 1,
+    "total_paths": 3
+  }
+}

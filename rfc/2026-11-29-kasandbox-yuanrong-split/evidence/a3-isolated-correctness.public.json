@@ -1,0 +1,60 @@
+{
+  "status": "PASS",
+  "scope": "Isolated KAS A3 acquire-with-parts transaction/lock compatibility and 15 prior PG gates plus critical lost-ack/readback race; excludes A2",
+  "base_head": "09902f716f11860ee6f31c8297652da6dc1c443c",
+  "source_manifest_sha256": "90425a1c912d178b0b02a4c25e1528c76a43a489944860ae9b19e1da2f8d58ad",
+  "source_hashes_unchanged": true,
+  "elapsed_seconds": 22.749,
+  "source_receipt_sha256": "13d966a25625a0e9d3a75ff8368876c4676190c101b86269fd92744ae5cb90ec",
+  "excludes_a2": true,
+  "change_scope": {
+    "functional_production_files": 2,
+    "production_comment_only_files": 1,
+    "test_files": 2,
+    "total_paths": 5
+  },
+  "steps": [
+    {
+      "name": "postgres-new-acquire",
+      "exit_code": 0,
+      "gate_passed": true,
+      "top_level_counts": {
+        "pass": 1
+      },
+      "all_test_event_counts": {
+        "pass": 1
+      },
+      "skipped_count": 0,
+      "failed_count": 0,
+      "elapsed_seconds": 2.927
+    },
+    {
+      "name": "postgres-15",
+      "exit_code": 0,
+      "gate_passed": true,
+      "top_level_counts": {
+        "pass": 15
+      },
+      "all_test_event_counts": {
+        "pass": 30
+      },
+      "skipped_count": 0,
+      "failed_count": 0,
+      "elapsed_seconds": 9.046
+    },
+    {
+      "name": "critical-root-race",
+      "exit_code": 0,
+      "gate_passed": true,
+      "top_level_counts": {
+        "pass": 18
+      },
+      "all_test_event_counts": {
+        "pass": 50
+      },
+      "skipped_count": 0,
+      "failed_count": 0,
+      "elapsed_seconds": 10.001
+    }
+  ]
+}

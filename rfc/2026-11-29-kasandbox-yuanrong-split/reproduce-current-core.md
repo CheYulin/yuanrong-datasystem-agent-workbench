@@ -99,3 +99,31 @@ PYOWNER
 保留 #300 的 24 文件核心范围。在描述中关联固定 SHA 的 18 路径薄补丁、本文复建命令和脱敏收据即可先让社区审查调用关系；薄补丁应作为可公开下载的审阅附件或已发布的配套提交，不能只给私有 /tmp 路径。当前还缺这个公开附件以及将固定 KAS archive 作为包仓 Source 明确预置的发布步骤，尚未宣称完成 RPM 发布。本轮不另开 PR，不把核心复制回 runtime，也不变更现有历史草稿。
 
 当前验证收据：[smoke-03](evidence/kas-owned-smoke-a7e152f.sanitized.json)、[a7 单次 SHM](evidence/kas-owned-shm-pointer-a7e152f.sanitized.json)、[短 Blob.Put A/B](evidence/kas-owned-ab-blob-put.sanitized.json)。SHM 只确认 worker↔SDK 的实际源区间，ReadAt 仍复制；A/B 正确性 864/864，中位数略降但尾部劣化、未达目标。Guest 与正式性能矩阵仍待完成。
+
+
+## 附录：当前正确性进展与正式验证最小缺口
+
+后续独立 guest-build-01 已在指定节点用固定 a7 带 LICENSE 归档 + thin/e9 完成 API、client-proxy、envd、orchestrator 四入口构建，orchestrator loader 正确解析两 SDK；API 源码最新 migration 为 20260826075153。这里只证明构建，不代表已执行数据库迁移或 Guest 通过。
+
+本轮已确认 origin/master 仍为 ae9f39b；7e8d1b8 是旧本地 master，不能把它当新上游要求 rebase。这里没有改 ref、rebase 或产品源码。下面几组使用不同候选/产物，不合并为“最终组合全通过”。
+
+| 已有事实 | 实际边界与收据 |
+| --- | --- |
+| A2：3 路径（2 生产、1 测试） | race 17 顶层 / 48 pass events；借用默认与强制复制回退各 4/4，分别只有 2 YR + 2 MC 控制样本。[收据](evidence/a2-correctness.public.json) |
+| A2 的真实 N2 | C8、1 trial、Blob.Put + 4MiB range、两波共 64/64 全字节正确。每 backend 的两个 endpoint 各 16 份；4 个业务 group 各 2 SDK client 均 exit0，prepare/cleanup 的 8 个 oneshot 另记。[收据](evidence/n2-a2-readiness.public.json) |
+| N2 的真实服务/资源 | 就绪时 YR=1 Coordinator+2 workers+1 PG；MC=1 Master（内置 HTTP）+2 pools、2 个 6GiB segment。两侧各总 8CPU / 24GiB、NUMA0；YR services 7CPU + PG 1CPU。读回后这套临时 N2 和独立 PG 已清退，不能说当前仍部署 N2。源 receipt / topology proof / close 的 SHA 保存在上一收据。 |
+| N2 客户端 CPU | 只有 taskset 请求 mask；post-exec 实际 mask 未取证。服务器 cgroup 已核实不等于客户端隔离已证，不能据此给正式性能结论。 |
+| A3：2 功能生产文件 | 另 1 个生产路径只改注释，加 2 测试路径，总计 5。isolated 新 PG 1/1、既有 PG 15/15、critical race 18/18（50 pass events），不含 A2。[收据](evidence/a3-isolated-correctness.public.json) |
+| A7 / A0+A1 的分段点测 | 两 profile 共 8/8 字节正确。A01 目录客户端路径首/复用约 20.1 / 12.9ms，是 instrumented C1 单点；包括网络/SQL/提交响应，不等于 WAL 纯耗时，不是 A2/A3 或正式性能。[收据](evidence/put-phases-a7-a01.public.json) |
+
+正式 N1/2/4 最少还需：
+
+1. 固定同一最终源码/ELF、SDK、thin 补丁和输入，关联其组合正确性、PG/ABI 门；不把 A2 与 isolated A3 各自通过相加。原 a7 作为独立基线保留。
+2. 每个 N 独立部署一次同集群服务，实际确认 1 Coordinator+N workers / 1 Master+N pools 及 N segments、PG 与服务 PID/产物身份、ready/health、UDS 访问和资源。既有计划固定每侧总 payload=12GiB，按 N 为 12/6/3GiB；N1/N4 计划不冒充实际读回。保持总 8CPU/24GiB 的策略并记录真实分配，实例数不预示线性吞吐。
+3. 用 ready barrier 在 post-exec 后核实每个 SDK client 的实际 CPU/NUMA/内存归属，再发请求；补齐 frontend 独立资源约束。明确新进程首读、同进程复用、后端驻留与 first-touch，不称全冷。
+4. 先补本次 N2 尚未覆盖的 Blob.WriteTo、4KiB range、Seekable.StoreFile/metadata，以及共同压缩分帧正确性。若最终产物变化或声称 N2/N4 全部通路都使用 SHM，独立核其实际 getter→对应 worker backing；探针不进正式采样。
+5. 再按 N1/2/4 × global C1/C8、同一试次/配对规则跑公共 API 矩阵。C1 每波只有一个活跃 endpoint；C8 才能观察跨实例分工。保留原始逐样本、所有失败/长尾、启动与校验成本，按 case/wave 给延迟、尾延迟、吞吐、资源及配对区间；不从短测中位数或客户端 fanout 宣称不劣化。
+
+Guest 最小闭环还缺：可用 KVM、与当前 runtime 匹配的 Firecracker/kernel/envd/template 输入，以及当前 Orchestrator 的真实存储配置和运行。用当前 YR / MC 各自生成模板与快照，create→Guest 内写读确定性数据→pause/snapshot→停止原 VM→新 VM resume 后完整校验→清理；把 host provider 的实际对象读取关联到这次恢复，不能用直接启动本地 rootfs 绕过存储层。先做单 Guest 正确性，再做同输入端到端性能。StorageProvider 矩阵和直接 Guest smoke 本身不要求 K8s；如果声称 KAS 的 Kubernetes/CRI 用户流程通过，还需从该真实入口再验证，而不能用 SDK smoke 替代。
+
+这些缺口未完成前，结论仍是“功能与机制证据增加，正式性能、Guest E2E 及相对 Mooncake 不劣化尚未达成”。本轮仅整理静态附录和既有脱敏数据，没有启动服务、构建或探针。

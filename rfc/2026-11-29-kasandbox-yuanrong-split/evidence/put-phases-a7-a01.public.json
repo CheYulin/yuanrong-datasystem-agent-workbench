@@ -1,0 +1,109 @@
+{
+  "scope": "Instrumented C1 Blob.Put diagnostic only, not formal performance; 8/8 full-byte-correct samples across two profiles. Candidate is A0+A1, excludes later A2/A3.",
+  "profiles": [
+    {
+      "profile": "a7",
+      "source_receipt_sha256": "569aeab82e84fe6124d2aa870c3fe77c44f45e0d156912cd89c5dd33bf023288",
+      "kas_head": "a7e152ff1e2dd4aa2ff6a356ce3e53d19164f208",
+      "kas_module_source_sha256": "331d57a81eb17e5b557d738a1e8b7812cb768f029801a73e907d96a541657fcb",
+      "diagnostic_overlay_sha256": "83c9d418d6b02d63e3c33f4fb420c54bccd92014a6bf07056fbfa50714394879",
+      "diagnostic_binary_sha256": "0a192dd2ea8a69f6d905d6444f9df8510a9dee74ba8de953d03265199a6e0186",
+      "source_and_module_files_unchanged": true,
+      "samples": [
+        {
+          "backend": "mc",
+          "reader_phase": "first_wave",
+          "logical_bytes": 4194304,
+          "operation_ns": 15008529,
+          "ok": true
+        },
+        {
+          "backend": "mc",
+          "reader_phase": "reused_context",
+          "logical_bytes": 4194304,
+          "operation_ns": 8289459,
+          "ok": true
+        },
+        {
+          "backend": "yr",
+          "reader_phase": "first_wave",
+          "logical_bytes": 4194304,
+          "operation_ns": 40903133,
+          "ok": true,
+          "catalog_outer_wall_union_ns": 28519612,
+          "pg_client_query_count": 9,
+          "pg_client_query_wall_sum_ns": 28398732,
+          "native_driver_put_count": 2,
+          "native_driver_put_wall_union_ns": 9232954
+        },
+        {
+          "backend": "yr",
+          "reader_phase": "reused_context",
+          "logical_bytes": 4194304,
+          "operation_ns": 26336529,
+          "ok": true,
+          "catalog_outer_wall_union_ns": 15188510,
+          "pg_client_query_count": 9,
+          "pg_client_query_wall_sum_ns": 15076848,
+          "native_driver_put_count": 2,
+          "native_driver_put_wall_union_ns": 8277196
+        }
+      ]
+    },
+    {
+      "profile": "candidate",
+      "source_receipt_sha256": "8d06df51760333ba6d5838da8fe69cfc0869ed0821b412d15625cadd96132e7a",
+      "kas_head": "09902f716f11860ee6f31c8297652da6dc1c443c",
+      "kas_module_source_sha256": "d09c2cc1f40875b902e62f663005db393ebe1237e03692d4910edf8d1371efa9",
+      "diagnostic_overlay_sha256": "a11445d0db33d7206a7f66db57a84cee90f702d31f4191a59e7d3732c712097f",
+      "diagnostic_binary_sha256": "034090d128ba8e8d903036130966f0e6da7fe175ef938b7b1e873459086759b0",
+      "source_and_module_files_unchanged": true,
+      "samples": [
+        {
+          "backend": "mc",
+          "reader_phase": "first_wave",
+          "logical_bytes": 4194304,
+          "operation_ns": 12523697,
+          "ok": true
+        },
+        {
+          "backend": "mc",
+          "reader_phase": "reused_context",
+          "logical_bytes": 4194304,
+          "operation_ns": 8813505,
+          "ok": true
+        },
+        {
+          "backend": "yr",
+          "reader_phase": "first_wave",
+          "logical_bytes": 4194304,
+          "operation_ns": 31602012,
+          "ok": true,
+          "catalog_outer_wall_union_ns": 20055824,
+          "pg_client_query_count": 7,
+          "pg_client_query_wall_sum_ns": 19966706,
+          "native_driver_put_count": 2,
+          "native_driver_put_wall_union_ns": 8624874
+        },
+        {
+          "backend": "yr",
+          "reader_phase": "reused_context",
+          "logical_bytes": 4194304,
+          "operation_ns": 24110098,
+          "ok": true,
+          "catalog_outer_wall_union_ns": 12851331,
+          "pg_client_query_count": 7,
+          "pg_client_query_wall_sum_ns": 12772817,
+          "native_driver_put_count": 2,
+          "native_driver_put_wall_union_ns": 8414565
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    "Catalog wall includes client/driver/network/SQL/commit response; it is not pure PostgreSQL CPU or WAL sync time.",
+    "Native driver wall is inclusive; do not add nested stage totals or interpret it as only DataSystem server time.",
+    "MC has public API samples but no equivalent internal phase instrumentation here; missing stage values are unmeasured, not zero."
+  ],
+  "passed_samples": 8
+}

@@ -1,0 +1,167 @@
+{
+  "scope": "N2 readiness correctness only; no performance conclusion",
+  "plannedSamples": 64,
+  "recordedSamples": 64,
+  "succeeded": 64,
+  "failed": 0,
+  "clientExitFailures": 0,
+  "cleanupFailures": 0,
+  "fullByte4MiBCorrectSamples": 64,
+  "perBackendEndpoint": {
+    "mc/mc1": 16,
+    "mc/mc2": 16,
+    "yr/yr2": 16,
+    "yr/yr1": 16
+  },
+  "binarySHA256": "9495da7a7f30052c730df93827a4e06fb5403567d91ab457a0db79e82bf5b483",
+  "kasBinding": {
+    "git_head": "09902f716f11860ee6f31c8297652da6dc1c443c",
+    "module_diff_sha256": "3dfacb327f66ce78ce3a42edc1051a3a4be918cb683d65828e818ff03e115201",
+    "module_source_sha256": "8c555bc07de63cf9ad5952b7783744bd29d6e9d8efc08225db307ee3b00a095f",
+    "module_source_unchanged": true
+  },
+  "productModuleFilesUnchanged": true,
+  "cpuAffinity": {
+    "requested": [
+      18,
+      20,
+      22,
+      24,
+      26,
+      28,
+      30,
+      32
+    ],
+    "mechanism": "taskset -c",
+    "postExecReadbackObserved": false,
+    "limitation": "Process completed before post-exec affinity observation; launch-time pre-exec mask is not used as final affinity proof"
+  },
+  "rawSHA256": {
+    "samples.jsonl": "07f0a83ca1859821b4fa9fb9110cf889d4a506e7f90cb38f42686bbe1b5359ef",
+    "summary.json": "4506b3d376f14ed49addb0f04e80e0a0b781cfc31de3a89d0e53b27a864401f8",
+    "build.json": "c14f33cd91d5a8c8d6fd097ceff441b8b82eb3a8d8c2e121c4f627950ecf4642"
+  },
+  "controller_gone": true,
+  "controller_exit_code_observed": null,
+  "one_shot_prepare_cleanup_exit_codes": {
+    "0": 8
+  },
+  "business_worker_exit_verification": {
+    "source": "lab independent inspection of the same raw samples group_lifetime records",
+    "groups": 4,
+    "sdk_clients_per_group": 2,
+    "exit_codes_each_group": [
+      0,
+      0
+    ],
+    "peak_sdk_clients_per_backend": 2,
+    "global_concurrency_per_group": 8,
+    "requests_concurrent_per_sdk_client": 4,
+    "note": "one-shot prepare/cleanup processes are not persistent service instances or the business worker groups"
+  },
+  "source_receipt_sha256": "0c160ca44b5c8905130272a0fabb73eac1ee9735e2e0297a3b5181e1bdddf885",
+  "operational_identity_fields_removed": true,
+  "actual_historical_backend_readiness": {
+    "scope": "Historical actual N2 readiness plus completed cleanup; not a current deployment or performance result",
+    "providers": {
+      "yr-n2": {
+        "server_instances": {
+          "coordinator": 1,
+          "worker": 2,
+          "catalog": 1
+        },
+        "client_fanout": 2,
+        "provider_status_after_stop": "STOPPED_BACKENDS_PG_PRESERVED",
+        "resource_policy": {
+          "perProviderAggregateCPU": 8,
+          "perProviderAggregateMemoryBytes": 25769803776,
+          "yuanrongIncludesCatalog": true,
+          "mcIncludesEmbeddedHTTP": true,
+          "enforced": true
+        },
+        "actual_resources": {
+          "yuanrong": {
+            "cpu.max": "800000 100000",
+            "memory.max": "25769803776",
+            "memory.swap.max": "0",
+            "cpuset.cpus.effective": "2,4,6,8,10,12,14,16",
+            "cpuset.mems.effective": "0"
+          },
+          "catalog": {
+            "cpu.max": "100000 100000",
+            "memory.max": "1073741824",
+            "memory.swap.max": "0",
+            "cpuset.cpus.effective": "2,4,6,8,10,12,14,16",
+            "cpuset.mems.effective": "0"
+          },
+          "services": {
+            "cpu.max": "700000 100000",
+            "memory.max": "24696061952",
+            "memory.swap.max": "0",
+            "cpuset.cpus.effective": "2,4,6,8,10,12,14,16",
+            "cpuset.mems.effective": "0"
+          }
+        },
+        "payload_capacity_total_bytes": 12884901888,
+        "payload_capacity_per_instance_bytes": 6442450944,
+        "frontend_budget_enforced_by_launcher": false,
+        "topology_proof_sha256": "b22c08eadae5db809ed90be0491f64a758d32f75579884011c7c0ff8e902c5a9",
+        "ready_worker_count": 2
+      },
+      "mc-n2": {
+        "server_instances": {
+          "master": 1,
+          "embeddedHTTPMetadata": 1,
+          "standalonePool": 2
+        },
+        "client_fanout": 2,
+        "provider_status_after_stop": "STOPPED_BACKENDS_PG_PRESERVED",
+        "resource_policy": {
+          "perProviderAggregateCPU": 8,
+          "perProviderAggregateMemoryBytes": 25769803776,
+          "yuanrongIncludesCatalog": true,
+          "mcIncludesEmbeddedHTTP": true,
+          "enforced": true
+        },
+        "actual_resources": {
+          "mooncake": {
+            "cpu.max": "800000 100000",
+            "memory.max": "25769803776",
+            "memory.swap.max": "0",
+            "cpuset.cpus.effective": "2,4,6,8,10,12,14,16",
+            "cpuset.mems.effective": "0"
+          }
+        },
+        "payload_capacity_total_bytes": 12884901888,
+        "payload_capacity_per_instance_bytes": 6442450944,
+        "frontend_budget_enforced_by_launcher": false,
+        "metadata_http_embedded_in_master": true,
+        "segments": [
+          {
+            "size_bytes": 6442450944,
+            "protocol": "tcp",
+            "status": "OK"
+          },
+          {
+            "size_bytes": 6442450944,
+            "protocol": "tcp",
+            "status": "OK"
+          }
+        ]
+      }
+    },
+    "source_receipt_sha256": {
+      "yr-n2/receipt.json": "67274208f96d60290f2df6db53fab6d6fb6c4e6cce3b22b79d457dfb2b332bbd",
+      "mc-n2/receipt.json": "35cef0e5dc12b7f4b69d9c3d4979bc790d51d6dd48245d978d22e98ad3b76c5a",
+      "close-receipt.json": "c8f5c301c96c05e644030510a88e771bd35f2da5e6e83bce0130b5e26af4dd9d"
+    },
+    "close": {
+      "status": "PASS",
+      "readback": 64,
+      "providerControllersStopped": 2,
+      "providerRolesStopped": 6,
+      "isolatedPostgresStopped": true,
+      "dataAndEvidencePreserved": true
+    }
+  }
+}
