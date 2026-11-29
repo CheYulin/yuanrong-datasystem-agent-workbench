@@ -371,3 +371,11 @@ sdkcopy49 的两个配置均固定 2 个 SDK 复制线程，仅把 CLIENT_MEMCOP
 sdksplit50 固定 33554432，调用方最多启动两个辅助线程，每次预备写把共享缓冲区分为两段并在返回前等待。沿用 WLatch / UnWLatch 的缓冲版本与所有权检查。单并发复用样本中 60/60 走分段路径，参与对比的原生写 p50 / p95 从 3.973 / 10.355 降到 3.342 / 5.020 ms。并发 8 为 3.683 / 10.015 → 3.731 / 8.373 ms，129/480 个复用样本实际分段。该微测未加载 KAS Go 适配层或目录持久路径。
 
 sdkcopy49 的 sdk-copy-comparison.json SHA-256 为 ef9e635ba6599a6699877ef87bd0a3dffd53663f61978e7b40e12fef5b309ca0，sdksplit50 的 sdk-split-comparison.json 为 991ee4781b98c4c9184554108678a1aaa6c7581dd374aacb08e5cba6cc87a00b。[共享缓冲复制阶段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#sdk-local-copy-modes)
+
+## KAS 共享缓冲区分段复制的四轮对照
+
+候选 a31a8c5 基于 ef9eeb1，仅在既有 CGo bridge 写路径为 4 MiB 的本地预备对象分两段复制。用 SDK WLatch / UnWLatch 保持缓冲区状态检查，每次包括辅助线程同行完成，输入 Go 指针不跨 CGo 调用。进程最多启用 2 个辅助线程，超过名额时保持串行。61 项 race 测试含 17 项真实 PostgreSQL，原生 SDK race 另通过。
+
+天梯 copy51 的 A–B–B–A 四实例实验共有 4,320 个正确样本，两侧数据容量 12 GiB、8 CPU、24 GiB，元戎目录持久设置保持同步提交和 fdatasync。复用 4 MiB Put 的并发 1 p50 由 13.96 降到 11.20 ms，Mooncake 7.78 ms。并发 8 p95 由 22.08 降到 19.76 ms，Mooncake 16.92 ms。两个改善对应 B−A 的 95% 区间 [−4.27, −1.95] 和 [−3.90, −0.42] ms。候选第 3 窗口首波有 5 个 Put 超过 150 ms，并发 8 首波 p99 为 346.08 ms。
+
+aggregate.json SHA-256 为 b6e2aca88166e638efa5d01066fba54d9a380a59208aec5a5426d122d325a122，admission.json 为 dd65e79be425d24ccbcbfd77ae77e8f208ff260fe741139d4dddc035c6f6c87e。重算使用 python3 summarize.py。所有临时后端和 PostgreSQL 均退出。[完整缓存读写对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-joined-shm-copy)
