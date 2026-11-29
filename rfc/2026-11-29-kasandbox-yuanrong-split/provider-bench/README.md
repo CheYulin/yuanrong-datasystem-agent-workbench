@@ -255,3 +255,19 @@ A 的两个窗口目录节流周期分别为 12、13，B 均为 0。Warm Put 吞
 复制阶段计墙钟，缺页与调度影响包含在内。这批写入使用共享内存交付，仍从调用方缓冲区复制到共享区一次。双客户端夹具在创建缓冲区、写入及丢弃后都看到对象不存在。显式发布后另一客户端读回 4 MiB 并逐字节比对通过。此检查覆盖提前准备缓冲区的可见性，存储的持久意图仍必须先于 SDK 发布。
 
 脚本及本次产物在 `/home/worktrees/kyrmeta29/sdk20`。可用 `measure.py`、`prepare-probes.py`、`probe-create.cpp` 和同目录探针对照复跑。复用时须先部署一个新的隔离范围并核对 SDK ELF。脱敏数值收据 `sdk-phases.json` SHA-256 为 `c8b40dd47b0ac58ae29c41ea69b009eab4d174d83ad417974d5fd26b10fd58f0`。[SDK 分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-sdk-local-put-phases)
+
+### 对象行与首批写入意图一次提交
+
+`e7ccee6` 将对象行和首批上传意图放进同一个同步提交。目录确认意图持久化后，适配层才调用 SDK 发布。候选通过 59 项 race 测试，其中 16 项连接真实 PostgreSQL。首次配对只完成 A，随后构建因为历史 SDK 路径缺失而中止。使用完整 SHA-256 匹配的 SDK、worker 和 coordinator 重建隔离的依赖目录，`ldd -r` 全部通过。初次不完整的运行保留在 `admit21`。
+
+`admit22` 在 `DiskPressure=False` 后执行完整 A–B–B–A，A 为 `8fd714b`，4,320/4,320 样本正确，两侧临时实例均已退出。四实例并发 8 复用，p50/p95 单位 ms。
+
+| 场景 | 元戎 A | 元戎 B | 同期 Mooncake |
+| --- | ---: | ---: | ---: |
+| 4 MiB Blob.Put | 25.423 / 36.057 | 20.541 / 140.008 | 13.567 / 16.330 |
+| 4 MiB 范围读 | 4.622 / 6.964 | 4.378 / 6.633 | 21.420 / 30.132 |
+| 16 MiB 文件 Store | 49.003 / 60.333 | 42.742 / 47.394 | 67.544 / 82.358 |
+
+WAL 同步次数由 1,373 降至 1,021。复用 Put 中位数 B−A 的 95% 区间为 [−7.00, −2.45] ms，p95 区间为 [−13.38, 159.37] ms。B 的 7 个 ≥150 ms 样本集中在一轮。B 的 Put 吞吐为 1,359.27 MiB/s，仍低于同期 Mooncake 的 2,100.75 MiB/s。
+
+`/home/worktrees/kyrmeta29/admit22/admission.json` SHA-256 为 `487f759afd56c2e7ba12654c0e7ff721f593d4ec7ff8b887c6a66e994e46a645`。在该目录执行 `python3 summarize-admission.py` 可复算，结果 SHA-256 为 `ea156bec077d41cde8671adbc3c2827d077090382b2d68fdc2e2374c53d0ce82`。[读写对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-object-admission-abba)
