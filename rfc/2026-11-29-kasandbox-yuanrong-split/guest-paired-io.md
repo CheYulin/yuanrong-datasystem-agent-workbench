@@ -83,3 +83,18 @@ Mooncake 的单次 374.97 ms 上传前等待中，364.97 ms 为前端本地元�
 天梯 `gcold14` 完成固定清单镜像校验，并在元戎新快照发布后停掉写入前端、启动空缓存前端。SDK 完成首次文件读取，验证器在 `first_file_read_validation` 记录 ValueError。E2B SDK 2.50.0 的 `Filesystem.read(..., format="bytes")` 返回 `bytearray`，当时验证器的类型条件只接受 `bytes`。该次不能作读回正确性的结论。元戎此次登记的两台 VM 和一个快照均已清理，后端进程退出，原前端配置恢复。
 
 KASandbox 验证分支 `d7d5138` 接受两种二进制容器并保留内容逐字节比较。在天梯用实际安装的 SDK 响应转换路径验证原样数据通过、单字节变更和非二进制输入拒绝。运行目录 `/home/worktrees/kyrmeta29/guest16` 中的 `sdk-binary-check.log` SHA-256 为 `1622fe74a7bca621fc64d823eafe10b116b57ae3036165ed838c6546b072bffa`。先前失败记录 `/home/worktrees/kyrmeta29/gcold14/summary.json` 为 `b3448381443042a90a974891656eddb430366904090384ac3f8659fe6ad50692`。复跑仍使用真实 SDK 2.50.0，`bench snapshot-dirty --io-profile file-4m --io-reader-gates` 的 `--config` 使用 TOML。
+
+### 空缓存新前端复跑通过
+
+天梯目录 `/home/worktrees/kyrmeta29/guest16`。源验证器工作树固定 `d7d5138`。元戎和 Mooncake 各验证一次，后端分别为 1 worker 或 1 pool，当前 KAS 核心与 PR `08c0494` 的存储模块一致。固定清单 24 个对象全量镜像校验先通过。在各自写入前端同步发布新快照，停掉该前端，核对进程退出后启用空缓存的新进程。验证器核对快照 ID、运行 ID 等闸门字段和新前端收据，再从该快照创建新的 VM。首次及复用均逐字节核对固定输入 4,194,304 字节，预期 SHA-256 为 `784cfe93dc8098c9664955c35078a94b033645914072ad394e9683b6411d9e83`。
+
+| 阶段 · 单次 ms | 元戎 | Mooncake |
+| --- | ---: | ---: |
+| SDK Snapshot | 1,183.982 | 1,252.425 |
+| 新 VM 的 SDK Create | 380.941 | 356.619 |
+| SDK 连接至新 VM 路由 | 5.515 | 4.943 |
+| 首次完整文件读取 | 726.744 | 669.675 |
+| SDK 恢复调用到首次完整读回 | 1,113.564 | 1,031.694 |
+| 复用同一 VM 完整读取 | 235.228 | 208.597 |
+
+两侧账本各核销两台 VM 和一个快照，未知身份为 0。整轮恢复原前端且核对空闲，临时后端退出。终止收据 `bench=0 cleanup=0`。汇总 SHA-256 为 `d4751365c4aabcef18b9e37e64e8339fc8ebf0db27f0e02bdf47b3f9e431713f`，元戎和 Mooncake 验证器结果分别为 `ac4acf151d04bfe9c3e8739d70a1b847c63a4ab459d72f120cd719c71da5ad55`、`38d8a076549ca36e33cf6f90a13ddeeaf3dedb74b1e68623920f3492bc9d8b7c`。这一对验证的是丢弃前端缓存后的读回。存储后端在切换期间持续运行。[公开步骤和阶段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-guest-fresh-frontend)
