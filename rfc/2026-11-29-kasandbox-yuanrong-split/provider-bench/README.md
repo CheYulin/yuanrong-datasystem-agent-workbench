@@ -196,3 +196,12 @@ python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
 | 4 MiB 范围读复用 | 5.10 / 7.56 / 19.13 | 22.76 / 31.11 / 36.03 | 4.51 / 6.71 / 7.00 | 22.31 / 31.87 / 36.12 |
 
 A 的两个窗口目录节流周期分别为 12、13，B 均为 0。Warm Put 吞吐约 842→885 MiB/s，≥150 ms 的元戎样本从 8 增到 16。对整波分层重采样，复用 Put p95 B−A 的 95% 区间为 [−293.82, 359.58] ms，p99 为 [−293.96, 359.61] ms。B 消除本轮节流，仍出现数百毫秒慢波。核对 `/home/worktrees/kyrmeta29/budget15/quota-summary.json` SHA-256 `983ad1ad033456586cbf8b5b6eebd512f08a8082eccbea5d8a790a1e7b133e8e` 后，可用 `python3 summarize-quota.py` 复算，`aggregate.json` 为 `adb7d38792d3aa36c04bcb56ee05907512c226783a4ac2e0cfe8707ca896fb95`。[CPU 配额对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-catalog-cpu-ab)
+
+### WAL 写锁与调度
+
+独立诊断 `wal12` 完成 640/640 次 4 MiB 写入及正确性验证。在安装的 PostgreSQL 16 二进制中，`XLogFlush` 调用 `LWLockAcquireOrWait` 来取得 WAL 写锁。在该调用返回等待路径时记录区间，并在同一会话对齐 WAL flush 和内核调度。复用客户端时元戎 Put p50/p95 为 35.070/70.160 ms，Mooncake 为 16.475/22.894 ms，元戎锁等待 p50/p95 为 14.586/42.112 ms。
+
+- 最慢元戎首波 Put 为 480.925 ms。WAL flush 437.684 ms，其中锁等待 402.979 ms，其他会话在其 WAL flush 期间执行的 fdatasync 与该 WAL 窗口并集重叠 402.097 ms。就绪等待 CPU 为 0.042 ms，SDK 写入 10.521 ms。
+- 最慢元戎复用 Put 为 534.670 ms。WAL flush 511.737 ms，锁等待 501.640 ms，与其他会话 fdatasync 重叠 411.886 ms，就绪等待 CPU 为 0.039 ms，SDK 写入 10.690 ms。另一复用请求无同 PID fdatasync，仍等待写锁 513.302 ms。
+
+这些时段有嵌套。该证据说明请求的直接等待是 WAL 写锁，其持有人为何刷盘较慢仍要结合其他进程和宿主。天梯 `/home/worktrees/kyrmeta29/wal12` 可执行 `python3 analyze.py trace` 和 `python3 replay-peer-fsync.py`。分析 SHA-256 分别为 `721ebe27b807f97034c08607d53202f444ec249629ab482c8ef91fb4a1596ef0`、`10d2afd67d871effe08c5fa19fb3bd33bf75801d0f5e372f6abf4bb2a747d983`。[WAL 写锁与 CPU 分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-cache-wal-lock)
