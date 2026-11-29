@@ -122,3 +122,9 @@ python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
 上表为全局并发 8 和复用客户端，每侧每项 160 次。吞吐以每个并发波的实际交付字节与请求跨度计算，再对 20 波取中位数。两波写均使用各自的新 key。四实例元戎复用写的 23 个 ≥150 ms 样本集中于三个波次，每个慢波均涉及四个端点。该矩阵固定了总资源并共用一个目录，尚无同请求 SQL、SDK 与调度跟踪可分解慢波。
 
 结果存于天梯 `/home/worktrees/kyrmeta29/gscale6/matrix`，`summary.json` SHA-256 为 `802828743f9beac8b95044eb33fa5e90cad8cac4831bb5d337c951c8577929e6`，`statistics.json` 为 `09ac61d4ebceecaebed08c57233da03c3f1a34d0f9aa15ef4b57bbd5ba55490c`。双实例和四实例各有一次启动前端口冲突，留下错误收据，正式样本来自重新选端口后的完整执行。[ECharts 和阶段数据](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-cache-n124)
+
+### 单分片上传候选
+
+候选 `e79025b` 让内存中的单分片和 manifest 在意图持久化后并行写入。目录仍等待两次写入成功才发布。天梯 59 项 race 通过，包含 15 项真实 PostgreSQL。独立单实例 A–B–B–A 以 `b1787f9` 为基线，共 1,152 个样本正确。复用客户端全局并发 8 的元戎 p50 从 22.162 到 20.037 ms，p95 从 57.678 到 178.837 ms。候选窗口同期 Mooncake 为 15.532 / 23.603 ms。基于尾延迟，该候选保留在实验分支。原始收据位于天梯 `/home/worktrees/kyrmeta29/overlap8`，汇总 SHA-256 为 `db4ccb5957e440838e25997fe7c9f4556c708fd1bedba1afc1d47f8b18ec12eb`。
+
+同一 WAL 文件系统使用 PostgreSQL 16.15 的 `pg_test_fsync -s 2` 独立测量，单次 8 KiB 写入时 `fdatasync` 为 2.882 ms、`open_datasync` 为 2.528 ms，两次 8 KiB 写入时分别为 2.772 和 5.878 ms。目录仍采用原来的 `fdatasync`。微测与目录事务时间分开记。[PostgreSQL 测试口径](https://www.postgresql.org/docs/16/pgtestfsync.html)
