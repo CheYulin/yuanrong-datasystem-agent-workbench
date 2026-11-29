@@ -303,3 +303,15 @@ Put 吞吐为元戎默认 1,269.44、预填充 1,424.09、同期 Mooncake 1,516.
 Put 吞吐从 1,321.36 提升到 1,663.20 MiB/s，同期 Mooncake 为 2,001.25 MiB/s。复用 Put p50/p95 的 B−A 差值 95% 区间分别为 [−6.44, −2.53] 和 [−6.50, −3.53] ms。首波的 p95 仍有长尾，差值区间跨零。临时目录及数据端进程已退出。
 
 `admission.json` SHA-256 为 `7007cf6218fdc26b939b926187dda8720b72a637d6e299fc08e9129ec3e6be1e`。在 `/home/worktrees/kyrmeta29/overlap33` 运行 `python3 summarize.py` 可复算，汇总 SHA-256 为 `24be410c933ffe603091c6994183e5b93b54aba3b7404863ebfa12f90125af4d`。[配对结果](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-write-preparation-overlap)
+
+### Guest 对照的校验与快照长尾分段
+
+`gion35` 使用同一 Orchestrator ELF 对照两个后端。它由 runtime `e9ae55e` 和 KAS `e2d4e98` 构建，应用层在两侧显式使用 `COMPRESS_ENABLED=false`。同版本的两个未压缩 `StoreFile` 分支都不计算整文件载荷 SHA-256。启用压缩时，两边才进入同一个计算 SHA-256 的压缩上传函数。元戎另外设置 `YR_PART_CHECKSUM=none`。目录绑定使用的 manifest SHA-256 和 Guest 读回正确性校验继续保留。[对照配置](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-comparison-checksums)
+
+在天梯 `/home/worktrees/kyrmeta29/guest35` 执行以下命令。只有完成计划的配对回合且运行成功才生成正式分段。每对通过 SDK 样本与日志关联同一个快照 RPC，保留两个后端的日志 SHA-256。日志间隔用来划分快照生成、进入恢复、envd 就绪和 RPC 返回这几个窗口。就绪至返回包含同步上传和其他控制流程，不能当作存储调用本身。
+
+```sh
+python3 checkpoint-tail.py .   /home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime/data
+```
+
+`checkpoint-tail.py` SHA-256 为 `283d48b28716cb2bee78cf73b1950823780cddc8032ebaca9cb1d1bd2f047734`。
