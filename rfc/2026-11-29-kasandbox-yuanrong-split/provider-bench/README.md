@@ -146,6 +146,10 @@ python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
 
 在天梯 `/home/worktrees/kyrmeta29/puttrace9` 可用 `python3 analyze.py trace` 重算。后端均已退出。`trace/analysis.json` SHA-256 为 `04530bc7eef6b1d4dc4212572fc9643cd06d2d06d746d609495916acef0caae5`，`trace/timing.json` 为 `df8352afd71099b591563e0f706108a165673d412c841ffa5ebc6bdc020562fb`。[公开四实例写入分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-cache-wal)
 
+重放同一追踪时，将其他 PID 的 fdatasync 限定在各自的 XLogFlush 内。总计 599 个 fdatasync，577 个符合此条件。最慢首波请求的 328.602 ms WAL 区间，与其他会话的 8 次调用重叠 327.673 ms。最慢复用波请求的 284.562 ms WAL 区间，与其他会话的 7 次调用重叠 236.586 ms。重叠区间取并集。该追踪使用元戎总预算 8 CPU，目录子组 1 CPU、服务子组 7 CPU。目录在测量期间的 `nr_throttled` 增加 13，`throttled_usec` 增加 904,195，元戎服务、Mooncake 和客户端各自均无增量。这些计数不对应单个请求。
+
+在同一天梯目录运行 `python3 replay-peer-fsync.py` 可复算，`trace/peer-fsync.json` SHA-256 为 `046eca96f5290481a42e332c2353599aa0868ae5e3bdd5023f23f62c3a557eab`。[重叠证据与部署配额](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-cache-wal-quota)
+
 ### 目录写入合并与元数据缓存的 A–B–B–A
 
 天梯以当前 PR `08c0494` 为 A，以保留 11 个独立提交的合并候选 `5027b84` 为 B。实部署 1、4 个元戎 worker / Mooncake pool，CPU、内存、容量和输入保持一致。每个阶段、版本轮次及场景做 6 个交替后端试次。全局并发 1 和 8，分别测首波、复用波。实际发出 4,320 次，全部正确，两个实例规模的后端均已退出。合并候选的 60 个 race 用例通过，其中 16 个使用真实 PostgreSQL。
