@@ -456,3 +456,11 @@ B 只改两个文件。目录已持久确认时才启动两路 SDK 写入，两�
 单并发复用 4 MiB Put p50/p95 为 A 12.11 / 92.97 ms、B 10.08 / 11.28 ms、同期 Mooncake 7.89 / 9.60 ms。B 相对 A 的 p50 差值区间 [−3.39, −0.81] ms，B 相对同期 Mooncake 为 [+1.66, +2.83] ms。并发 8 复用 p50/p95 为 B 13.95 / 21.03 ms、Mooncake 13.92 / 20.13 ms。同一第 3 窗的复用波次有 8 个 YR 请求超过 150 ms，B 的 p99 为 394.34 ms，Mooncake 为 44.16 ms。保留独立候选。
 
 `aggregate.json` SHA-256 为 `646c3caefef8dbf961f013df2666451f3a4cf3e5b47917f26179cc163a6f3a8b`，`admission.json` 为 `4df24f01db0be9c4e7a1819a5de69b84a4fce9a8fe2095c1358d2735b1c01602`，`paired-mooncake.json` 为 `95d5ddabaf7466a1df29d3befc24bd7c64f1d3fba962f8afa88688c37412e122`。两份汇总分别用 `python3 summarize.py` 和 `python3 paired-mooncake.py .` 重算。同期配对区间在每个窗口内按执行先后分层重采样。[缓存性能与功能验证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-parallel-manifest)
+
+### 并发热写慢波的时间对账
+
+第 3 窗第 5 个试次从 05:59:05.102699 到 05:59:05.497124（UTC+8）。4 个元戎端点的 8 个请求分别耗时 392.398–394.389 ms，发起时刻相差 0.080 ms，返回时刻相差 1.947 ms，全部读回正确。同试次 Mooncake 在 05:59:06.583347 开始，耗时 9.192–15.142 ms。
+
+PostgreSQL 的定时 checkpoint 从 05:58:31.944 到 06:00:53.935，记录的写阶段 141.959 s、同步阶段 15 ms。慢波后约 21 ms 有一份 SDK 周期汇总，其中 Create 和 Publish RPC 最大值 2.236 与 1.391 ms。周期汇总未记录请求和进程 ID。这里确认了慢波跨端点以及与 checkpoint 的时间重叠，等待归属需要逐请求追踪。
+
+证据收据位于天梯 `/home/worktrees/kyrmeta29/manifest62/tail-trial-3-5.json`，SHA-256 为 `eb7b3e71e74cff6b9c9455bda67d656cff5df83dd805f12a2bfc6da69f5f8ab7`，内部记录 API 样本、PG 日志和 SDK 周期日志的校验值。
