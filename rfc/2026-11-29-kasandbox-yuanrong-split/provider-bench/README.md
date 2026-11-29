@@ -223,3 +223,35 @@ A 的两个窗口目录节流周期分别为 12、13，B 均为 0。Warm Put 吞
 对 20 组并发波按顺序分层重采样，元戎复用 Put p95 B−A 的 95% 区间为 [−50.08, −7.19] ms，C−B 为 [−16.85, 2.44] ms。写入代码的收益在本次可复现，附加组提交对延迟的影响仍有不确定性。C1 复用 Put 的元戎 p50 为 28.17→21.72→21.34 ms，仍高于同期 Mooncake 的 8.19 / 8.27 / 8.68 ms。节点在测量窗口有 Kubernetes 磁盘压力和后台写入，未获得与个别请求的关联。
 
 `/home/worktrees/kyrmeta29/write17/group-commit.json` SHA-256 为 `9995df5c28072fb329e3fba7f752c65526796575628a76933dc89789aa4cd072`。在原目录执行 `python3 summarize-write17.py`，汇总 SHA-256 为 `97f06ab98e474860d38c8ab3826ae63a01d2f007783a943c91ef7d0a0e21d07d`。候选已推到 `yche/codex/yuanrong-pr300-write-screen`。[调参对照及部署记录](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-write-commit-screen)
+
+### 读写合并候选的四实例复跑
+
+天梯 `rw19` 按 A–B–B–A 对比 `08c0494` 与 `8fd714b`。每侧部署四个存储实例、12 GiB 载荷容量、8 CPU、24 GiB 服务内存。元戎目录与 SDK 服务分别限 2 和 6 CPU。保留同步提交与 fdatasync，关闭压缩和可选载荷校验。每轮固定五类请求、十个试次、并发 1/8 及首波和复用。7,200/7,200 完成计时区间外的逐字节校验。候选 57 项 race 通过，其中 15 项使用真实 PostgreSQL。两侧临时部署均已退出。
+
+| 四实例并发 8 复用，p50 / p95 / p99 ms | 元戎 A | 元戎 B | B 窗口 Mooncake |
+| --- | ---: | ---: | ---: |
+| 4 MiB Blob.Put | 34.41 / 893.76 / 1,038.72 | 24.04 / 54.22 / 55.72 | 13.51 / 17.29 / 17.96 |
+| 4 MiB Blob.WriteTo | 10.02 / 12.73 / 14.98 | 8.97 / 12.09 / 13.00 | 12.11 / 19.67 / 21.89 |
+| 4 MiB 范围读 | 4.38 / 6.68 / 7.29 | 5.02 / 7.08 / 7.35 | 21.36 / 31.03 / 34.01 |
+| 16 MiB 文件 Store | 52.95 / 59.67 / 61.13 | 46.53 / 52.92 / 54.54 | 66.64 / 85.09 / 88.30 |
+| Size | 1.674 / 2.318 / 12.831 | 0.683 / 0.894 / 0.975 | 0.004 / 0.006 / 0.022 |
+
+复用 Put 中位数 B−A 的 95% 区间为 [−11.81, −7.73] ms，p95 区间为 [−1,009.12, 15.82] ms。A 窗口 Mooncake 同样出现慢波。四个完整窗口累计目录 WAL 同步由 1,661 降至 1,359。B 的 4 MiB Put 吞吐为 1,204 MiB/s，Mooncake 为 1,987 MiB/s。B 只改动 PR 已有的 11 个文件，整体仍为 29 个文件。六个优化提交保留在 `yche/codex/yuanrong-pr300-read-write`。同一版本的真实 Guest 性能需单独复跑。
+
+在 `/home/worktrees/kyrmeta29/rw19` 运行 `python3 summarize-combined.py` 可复算四腿汇总。原始组合收据 `combined.json` SHA-256 为 `15333846dfe1d165652d721443820a0e5913edc5bba8e7fb9dfc54bb01402d87`，汇总 `aggregate.json` 为 `5f798d567fb14d6e57919e533b8d0518ba7e1451b7f4054a49deae6261ea8396`。[配对图表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-read-write-abba)
+
+### SDK 本地共享内存写入四阶段
+
+天梯 `sdk20` 固定 `08c0494`、四实例、并发 8。通过同一请求的 Go SDK 窗口、原生线程和时钟偏移对齐 192 次元戎 4 MiB 写入。384 个 API 样本全部完成正确性验证。每波 96 个元戎样本，单位 ms。
+
+| 阶段 | 首波 p50 / p95 | 复用 p50 / p95 |
+| --- | ---: | ---: |
+| worker 分配共享缓冲区 | 0.563 / 1.290 | 0.653 / 1.888 |
+| SDK 映射缓冲区 | 0.009 / 0.049 | 0.008 / 0.022 |
+| SDK 复制载荷至共享缓冲区 | 6.583 / 37.656 | 6.179 / 16.497 |
+| worker 发布 | 0.770 / 2.130 | 0.875 / 1.326 |
+| SDK 写载荷总耗时 | 8.076 / 42.135 | 7.811 / 19.677 |
+
+复制阶段计墙钟，缺页与调度影响包含在内。这批写入使用共享内存交付，仍从调用方缓冲区复制到共享区一次。双客户端夹具在创建缓冲区、写入及丢弃后都看到对象不存在。显式发布后另一客户端读回 4 MiB 并逐字节比对通过。此检查覆盖提前准备缓冲区的可见性，存储的持久意图仍必须先于 SDK 发布。
+
+脚本及本次产物在 `/home/worktrees/kyrmeta29/sdk20`。可用 `measure.py`、`prepare-probes.py`、`probe-create.cpp` 和同目录探针对照复跑。复用时须先部署一个新的隔离范围并核对 SDK ELF。脱敏数值收据 `sdk-phases.json` SHA-256 为 `c8b40dd47b0ac58ae29c41ea69b009eab4d174d83ad417974d5fd26b10fd58f0`。[SDK 分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-sdk-local-put-phases)
