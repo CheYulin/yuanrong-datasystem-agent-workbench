@@ -112,3 +112,11 @@ KASandbox 验证分支 `d7d5138` 接受两种二进制容器并保留内容逐�
 第 5 和第 15 对快照总差距为 +7,161.806 和 +6,374.689 ms。VMM 快照生成到进入恢复建文件的差距为 +3,924 和 +4,484 ms，分别占两对差距的大部分。第 5 对在 envd 就绪到 RPC 返回还多 2,572 ms，第 15 对在该窗口少 26 ms。该窗口覆盖同步上传和控制流程。两次长尾都在统计内。新的专项诊断使用与六对控制流程相同的采集覆盖层。
 
 `summary.json` SHA-256 为 `0ba264fe484dcc561ac403cd911153aafcc8bd1cee35fb14a505f60754765281`，`formal-summary.json` 为 `1613994e31bc746a8a22266fe6bbde1564bf9be052b0c3cf34bde95f4dc7d0f0`，`formal-log-phases.json` 为 `02034ebf6b4c78509ec88e291747641d090b3793079872c9ae293a5edeb2c507`，`checkpoint-tail-formal.json` 为 `dc2c21a05c4e4aca5ffc177c698dcfa84d8d27f8c90b15cbee922c38e24f33c6`。[端到端图表与分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-formal)
+
+## Kubernetes 同 Pod 双容器共享内存
+
+天梯 `kube40` 固定 PR `08c0494`。1 个 KAS 探针和 1 个 worker 在同一 Pod 中分别运行，容器 PID 和 mount 命名空间不同。以 `emptyDir` 共享 `/ipc/uds`，`hostPID=false`、`hostIPC=false`、`hostNetwork=true`。worker 共享区 512 MiB。临时宿主环境包含 1 个 Coordinator、1 个 PostgreSQL、1 个辅助 worker。探针指定 Pod 内 worker。
+
+在完整 4,194,304 字节的借用回调内，分别从 Kubernetes 容器身份定位宿主 PID，验证客户端指针与 worker 映射的设备号、inode 和文件偏移一致，并核对 worker FD 覆盖该区间。放行回调后逐字节校验通过。Pod、临时 Secret、宿主后端和 PostgreSQL 均已清理。宿主 worker 的既有 UDS 权限问题仍留档。
+
+镜像 tag 为 `localhost/kasandbox/shm-probe:20261130-k40`，CRI image ID 为 `sha256:7ad57ecab0f8701479cf1cd2ce58de4edccfcda102cded13af046d6e1bb64357`。镜像启动前在其根文件系统执行 loader `--list`，确认补充的 `libbsd.so.0` 与 `libmd.so.0` 可解析。`pod-proof.json` SHA-256 为 `63eb853868efc3878dc1f6f6bd37a0f2b63a30d281d23061228f7c5e6555d293`，`backend-exit.json` 为 `fa82b614f106d08794168ecec0c0225c97ffa9a9106676221049b16d0618908a`。[部署视图和取证范围](https://yche.me/ops/kasandbox-pr258-split-20261129.html#kube-pod-shm-proof)

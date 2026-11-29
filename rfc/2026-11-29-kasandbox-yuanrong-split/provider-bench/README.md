@@ -315,3 +315,11 @@ python3 checkpoint-tail.py .   /home/worktrees/kas-owned-yr-guest-20261129/run-0
 ```
 
 `checkpoint-tail.py` SHA-256 为 `283d48b28716cb2bee78cf73b1950823780cddc8032ebaca9cb1d1bd2f047734`。
+
+### 候选四实例 Put 剩余耗时
+
+天梯 `overlap39` 固定 `e2d4e98`、4 实例、并发 8 与 2+6 CPU。640 次正确写入，元戎 320 次均走共享缓冲区准备路径。复用 Put p50/p95 为元戎 17.088/22.657 ms，Mooncake 16.491/25.042 ms。元戎的目录意图确认、SDK 准备、SDK 载荷发布、SDK manifest 写、目录 generation 发布 p50 依次为 8.550、5.561、0.863、0.730、5.643 ms。准备 p50 中有 5.508 ms 与意图确认并行。目录 SQL 合计 14.930/20.407 ms。
+
+同请求最慢复用 Put 为 282.436 ms。按 SDK PID、请求序号和 PostgreSQL 会话 PID 关联，267.498 ms 在其 WAL flush 中，267.081 ms 与另外会话的 4 次 fdatasync 重叠。首波最慢 Put 为 365.879 ms，WAL 345.751 ms、其他会话 fdatasync 重叠 345.240 ms。两个后端、客户端和目录无新增 CPU 额度节流。该轮为分段诊断，配对性能采用无插桩 `overlap33`。
+
+`analysis.json` SHA-256 为 `ab4511e1eb253ff11d18d7264fd57a06376293d4a717eaea6f009123942e8c98`，`trace/wal.jsonl` 为 `7be73d6e2d31a056d8707992418c76f4fd143f80f938ce0d801b6aa728e4c2df`，`trace/results/samples.jsonl` 为 `7ec4c63cedae88d8b0d2757975bf5e16d7355e02b8c3b2b9f7fc4fe2c8813a70`。两个控制器、10 个数据角色和 PostgreSQL 均退出。[写入分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-write-wal)
