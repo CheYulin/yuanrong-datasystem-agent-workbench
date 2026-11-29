@@ -357,3 +357,7 @@ A 两窗口共 1,022 次单独的 WAL 同步。B 将同步计入写调用，额�
 第 3 轮的 8 个慢请求发生在 03:55:19.991–03:55:20.338。该目录的 timed checkpoint 日志为 03:54:40.688–03:57:02.050，记录独立同步阶段为 37 ms。慢波与 checkpoint 时间重叠，现有数据不能确定请求被哪个阶段阻塞。
 
 在该目录运行 python3 summarize.py 重算。aggregate.json SHA-256 为 6bf51101e317a475cd614d739b36627cc845a25712abc75ddf04d12ee84ae5f1，admission.json 为 390b3ddaf552632f2074660c5615d875a78dfd48dd67ef53d41d70333cdd1422，后端及 PG 的退出收据为 0001589848adca57ca2d637270da5555b9471ef29002bdd37f6608d7c5603d82。[部署与性能对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-unlock)
+
+四实例单并发另取 /home/worktrees/kyrmeta29/close-trace48 的独立插桩。A、B 每边各 80 个正确样本，两侧均为首波 20 和复用 20。A、B 复用时 Close 的 p50/p95 分别为 0.447/0.509 和 0.277/0.315 ms。B 复用 SDK 准备为 9.410/9.756 ms，意图确认后剩余等待为 5.569/6.677 ms，目录发布为 4.664/5.756 ms。目录发布内的 WAL flush 为 2.729/3.656 ms。B 窗口端到端 p50/p95 为元戎 16.481/18.011 ms、Mooncake 8.443/9.339 ms。准备与意图登记并行，分位数不能直接相加。
+
+  close-phases.json SHA-256 为 09f8d9e0aea7b71aaa661e4e0f7f347c798aa05bd76e3221cffbac0df0fdb87c。在原目录执行 python3 reduce.py 可校验两个确切链接版本、退出收据和阶段计数。两个诊断窗口中的临时后端与 PostgreSQL 均已退出。[单并发分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-unlock-phases)
