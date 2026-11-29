@@ -187,6 +187,8 @@ python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
 
 在 `puttrace9` 执行 `python3 replay-request-phases.py`，将同一会话 WAL flush 的重叠窗口分派到各自的 Go 阶段。四实例并发 8 复用客户端时，上传意图登记 p50/p95 为 4.716/10.677 ms，分片意图登记为 5.314/9.266 ms，发布为 6.169/11.536 ms。最慢复用请求依次花费 108.71、91.93、56.82 ms，阶段内部与 WAL flush 的重叠分别为 107.61、90.91、54.95 ms。该请求的适配层载荷准备为 2.90 ms，SDK 写载荷 9.28 ms，写 manifest 0.48 ms。分析输出 `trace/request-phases.json` SHA-256 为 `3b4c65ebad367d27603862202b80f291b5767ce9b768d64d74bd8aae392e6afd`。
 
+对象行插入是命名空间锁完成和对象查找开始之间的唯一 pgx 查询。按同一会话及取证窗口补齐该阶段，首波 p50/p95 为 7.650/18.427 ms，复用为 5.283/31.971 ms。复用的 WAL 重叠为 4.649/31.222 ms。此前 303.802 ms 的最慢复用写中，这一额外阶段占 31.853 ms，其中 31.103 ms 与 WAL 重叠。无须把查找时间当作插入时间。在原目录执行 `python3 replay-object-insert.py`，输出 SHA-256 为 `2988b07e82f06a0383a9cc6fd05d74ece14f188cac3f48b1bdf3806d0176f7ca`。
+
 天梯 `budget15` 对相同的 `08c0494` 及相同四实例作 A–B–B–A，每侧总预算保持 8 CPU、24 GiB，A 给目录 1 CPU、服务 7 CPU，B 切为 2+6，Mooncake 始终 8 CPU。并发 8 下首波与复用波分别测 4 MiB Put 和 4 MiB 范围读，每轮 20 个配对试次。共 5,120/5,120 通过校验，后端均已退出。按每侧每配置每波 320 个样本汇总。
 
 | 场景 · p50 / p95 / p99 ms | 元戎 A | Mooncake A | 元戎 B | Mooncake B |
