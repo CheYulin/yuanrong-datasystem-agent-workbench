@@ -22,3 +22,9 @@
 天梯保留两份原始 Orchestrator 日志 SHA-256，分别为元戎 `8e6e027079e4c7d8dfb5f73cc85e28fa6ab0152de077bf59c8bf25180bdf8a1e`、Mooncake `2eba26298496651967c138afa86fc4085233c7eff350ff7bf6e8285a5f9e2f63`。采样关联使用每个测试进程独有的前端日志，通过 owned sandbox ID 核对 Create 和 Checkpoint RPC，再提取对应的 VMM 和 envd 记录。应用内部阶段可重叠。
 
 [公开对照与分段图](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-guest-paired-io)
+
+## Kubernetes 配置门
+
+#300 整合提交 `08c0494` 的 16 项 Helm 断言已通过。从有效元戎配置的渲染输出选取 Orchestrator 和 template-manager 两份 DaemonSet，将 namespace 设为现有部署验证命名空间，使用天梯的 Kubernetes v1.35.10 调用 `kubectl create --dry-run=server --validate=strict`。API Server 接受两份 DaemonSet，验证命名空间中的 DaemonSet 列表仍为空。该结果覆盖 API 校验，实际 Pod 启动与节点 IPC 权限需要另测。
+
+渲染 SHA-256 为 `82a4601f2e2b96f0c16f7201d5027eb37be704b2790928b3dc0c2d74279766b6`，送审 YAML SHA-256 为 `bcf0cfa08eea188ae8d625c2f8e74d1a18a82b58c18e0a9d732ae4ee37a25b87`。
