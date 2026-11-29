@@ -77,3 +77,9 @@ python3 log_phases.py . /home/worktrees/kas-owned-yr-guest-20261129/run-01/runti
 Mooncake 的单次 374.97 ms 上传前等待中，364.97 ms 为前端本地元数据文件 fsync。当轮最慢的元戎请求中，暂停占 1,184.66 ms，rootfs CoW 导出占 420.55 ms，上传占 68.61 ms。此前 20 对中的 10 秒级元戎长尾本轮未复现。
 
 `summary.json` SHA-256 为 `f5fd99035e69c9e6b466111bb0fa9d636341b750bbb57d14f48163281d23697d`，`control-phases.json` 为 `40f53529943f209655f70a1b3bcdda4dfca0dd0c29677b276192372c28bed6fc`，`upload-phases.json` 为 `2c33ff5b596ce089e1d78c97414f831d86254fd3000082e4a4e4bb57f6ec07da`。[公开控制流程分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-guest-control-phases)
+
+## 独立前端读回验证器修正
+
+天梯 `gcold14` 完成固定清单镜像校验，并在元戎新快照发布后停掉写入前端、启动空缓存前端。SDK 完成首次文件读取，验证器在 `first_file_read_validation` 记录 ValueError。E2B SDK 2.50.0 的 `Filesystem.read(..., format="bytes")` 返回 `bytearray`，当时验证器的类型条件只接受 `bytes`。该次不能作读回正确性的结论。元戎此次登记的两台 VM 和一个快照均已清理，后端进程退出，原前端配置恢复。
+
+KASandbox 验证分支 `d7d5138` 接受两种二进制容器并保留内容逐字节比较。在天梯用实际安装的 SDK 响应转换路径验证原样数据通过、单字节变更和非二进制输入拒绝。运行目录 `/home/worktrees/kyrmeta29/guest16` 中的 `sdk-binary-check.log` SHA-256 为 `1622fe74a7bca621fc64d823eafe10b116b57ae3036165ed838c6546b072bffa`。先前失败记录 `/home/worktrees/kyrmeta29/gcold14/summary.json` 为 `b3448381443042a90a974891656eddb430366904090384ac3f8659fe6ad50692`。复跑仍使用真实 SDK 2.50.0，`bench snapshot-dirty --io-profile file-4m --io-reader-gates` 的 `--config` 使用 TOML。
