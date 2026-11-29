@@ -1,0 +1,102 @@
+{
+  "scope": "N4 readiness correctness only; no performance conclusion",
+  "configuration": {
+    "instances": 4,
+    "globalConcurrency": 8,
+    "trials": 1,
+    "cases": [
+      "blob_put",
+      "range_4m"
+    ],
+    "logicalBytesPerSample": 4194304,
+    "compression": "none",
+    "seed": 258
+  },
+  "plannedSamples": 64,
+  "recordedSamples": 64,
+  "fullByteCorrect": 64,
+  "failed": 0,
+  "clientExitFailures": 0,
+  "cleanupFailures": 0,
+  "perBackendEndpoint": {
+    "mc/mc2": 8,
+    "mc/mc4": 8,
+    "mc/mc3": 8,
+    "mc/mc1": 8,
+    "yr/yr3": 8,
+    "yr/yr1": 8,
+    "yr/yr4": 8,
+    "yr/yr2": 8
+  },
+  "businessClientGroups": [
+    {
+      "backend": "mc",
+      "case": "blob_put",
+      "client_exit_codes": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "backend": "yr",
+      "case": "blob_put",
+      "client_exit_codes": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "backend": "mc",
+      "case": "range_4m",
+      "client_exit_codes": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "backend": "yr",
+      "case": "range_4m",
+      "client_exit_codes": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "businessSDKWorkerProcesses": 16,
+  "oneShotPrepareProcesses": 8,
+  "oneShotCleanupProcesses": 8,
+  "runnerExitCode": 0,
+  "actualPostExecAffinity": [
+    18,
+    20,
+    22,
+    24,
+    26,
+    28,
+    30,
+    32
+  ],
+  "GOMAXPROCS": 8,
+  "runnerGone": true,
+  "binarySHA256": "9495da7a7f30052c730df93827a4e06fb5403567d91ab457a0db79e82bf5b483",
+  "source": {
+    "git_head": "09902f716f11860ee6f31c8297652da6dc1c443c",
+    "module_diff_sha256": "3dfacb327f66ce78ce3a42edc1051a3a4be918cb683d65828e818ff03e115201",
+    "module_source_sha256": "8c555bc07de63cf9ad5952b7783744bd29d6e9d8efc08225db307ee3b00a095f",
+    "module_source_unchanged": true
+  },
+  "productModulesUnchanged": true,
+  "rawSHA256": {
+    "samples.jsonl": "f4d19c5ecb70d99a4b5d7325d30dd465f7bc87cef80c227b29371e1d7fb51c25",
+    "summary.json": "8573f392c290403d21fdf8fb9a676477626b4d5e4fb3953e389a28e9b9c571ed",
+    "build.json": "711f1fffcd50828c738bbd77a09536d48c2bc1125606cfaaf33fffe16b1da684"
+  }
+}

@@ -112,6 +112,7 @@ PYOWNER
 | A2：3 路径（2 生产、1 测试） | race 17 顶层 / 48 pass events；借用默认与强制复制回退各 4/4，分别只有 2 YR + 2 MC 控制样本。[收据](evidence/a2-correctness.public.json) |
 | A2 的真实 N2 | C8、1 trial、Blob.Put + 4MiB range、两波共 64/64 全字节正确。每 backend 的两个 endpoint 各 16 份；4 个业务 group 各 2 SDK client 均 exit0，prepare/cleanup 的 8 个 oneshot 另记。[收据](evidence/n2-a2-readiness.public.json) |
 | N2 的真实服务/资源 | 就绪时 YR=1 Coordinator+2 workers+1 PG；MC=1 Master（内置 HTTP）+2 pools、2 个 6GiB segment。两侧各总 8CPU / 24GiB、NUMA0；YR services 7CPU + PG 1CPU。读回后这套临时 N2 和独立 PG 已清退，不能说当前仍部署 N2。源 receipt / topology proof / close 的 SHA 保存在上一收据。 |
+| 后续补记：A2 的 N4 读回 | 同 A2 / 9495… ELF，C8、1 trial、相同两 case，64/64 全字节正确；各 endpoint 8 份。4 group × 4 SDK 均 exit0，另 8 prepare + 8 cleanup oneshot；post-exec 八核 mask、GOMAXPROCS=8 和 runner0 已取证。服务真实数量/清退仍由 rdy-n4-01 收据独立证明，不从 client instances=4 推定。[收据](evidence/n4-a2-readback.sanitized.json)；仍非性能结果。 |
 | N2 客户端 CPU | 只有 taskset 请求 mask；post-exec 实际 mask 未取证。服务器 cgroup 已核实不等于客户端隔离已证，不能据此给正式性能结论。 |
 | A3：2 功能生产文件 | 另 1 个生产路径只改注释，加 2 测试路径，总计 5。isolated 新 PG 1/1、既有 PG 15/15、critical race 18/18（50 pass events），不含 A2。[收据](evidence/a3-isolated-correctness.public.json) |
 | A7 / A0+A1 的分段点测 | 两 profile 共 8/8 字节正确。A01 目录客户端路径首/复用约 20.1 / 12.9ms，是 instrumented C1 单点；包括网络/SQL/提交响应，不等于 WAL 纯耗时，不是 A2/A3 或正式性能。[收据](evidence/put-phases-a7-a01.public.json) |
@@ -119,7 +120,7 @@ PYOWNER
 正式 N1/2/4 最少还需：
 
 1. 固定同一最终源码/ELF、SDK、thin 补丁和输入，关联其组合正确性、PG/ABI 门；不把 A2 与 isolated A3 各自通过相加。原 a7 作为独立基线保留。
-2. 每个 N 独立部署一次同集群服务，实际确认 1 Coordinator+N workers / 1 Master+N pools 及 N segments、PG 与服务 PID/产物身份、ready/health、UDS 访问和资源。既有计划固定每侧总 payload=12GiB，按 N 为 12/6/3GiB；N1/N4 计划不冒充实际读回。保持总 8CPU/24GiB 的策略并记录真实分配，实例数不预示线性吞吐。
+2. 每个 N 独立部署一次同集群服务，实际确认 1 Coordinator+N workers / 1 Master+N pools 及 N segments、PG 与服务 PID/产物身份、ready/health、UDS 访问和资源。既有计划固定每侧总 payload=12GiB，按 N 为 12/6/3GiB；N1/2/4 计划不冒充完整矩阵，N2/N4 的少量读回也不替代正式性能。保持总 8CPU/24GiB 的策略并记录真实分配，实例数不预示线性吞吐。
 3. 用 ready barrier 在 post-exec 后核实每个 SDK client 的实际 CPU/NUMA/内存归属，再发请求；补齐 frontend 独立资源约束。明确新进程首读、同进程复用、后端驻留与 first-touch，不称全冷。
 4. 先补本次 N2 尚未覆盖的 Blob.WriteTo、4KiB range、Seekable.StoreFile/metadata，以及共同压缩分帧正确性。若最终产物变化或声称 N2/N4 全部通路都使用 SHM，独立核其实际 getter→对应 worker backing；探针不进正式采样。
 5. 再按 N1/2/4 × global C1/C8、同一试次/配对规则跑公共 API 矩阵。C1 每波只有一个活跃 endpoint；C8 才能观察跨实例分工。保留原始逐样本、所有失败/长尾、启动与校验成本，按 case/wave 给延迟、尾延迟、吞吐、资源及配对区间；不从短测中位数或客户端 fanout 宣称不劣化。
