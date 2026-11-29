@@ -474,3 +474,21 @@ PostgreSQL 的定时 checkpoint 从 05:58:31.944 到 06:00:53.935，记录的写
 并行版第 3 窗第 22 个试次的首波有 8 个慢请求，耗时 210.105–217.763 ms。最慢样本登记 207.185 ms，其中 WAL 写锁等待 182.992 ms，记录到的其他会话 fdatasync 与该段重叠 4.510 ms，确认后至两路写完为 0.879 ms。此波与一个在观测窗口末仍运行的 checkpoint 相交，现有探针只定位到了锁等待。另有一笔 171.309 ms 的单并发首波，本会话登记和发布的 fdatasync 分别为 56.688 和 99.509 ms。
 
 `phases.json` SHA-256 为 `4ede14a28400c1d9973b764aa60bb29cb9cc6d784be46b454ac2e924d626d8d1`，`manifest-timing.json` 为 `ab73516d4673af38c13f79f10688d9df2f0cbe866d75f649a2fa616bbd46fdfb`。在原目录运行 `python3 -B reduce.py | cmp - phases.json` 可重算。[短写阶段图表和读写结果](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-manifest-phases)
+
+### 两条空闲目录连接的首波对照
+
+天梯 `/home/worktrees/kyrmeta29/pool65-cold` 固定 `26af8de`，保持两个后端的实例数、预算、输入和持久化配置。四窗按默认、`pool_min_idle_conns=2`、`2`、默认轮换，唯一变化是元戎的 PostgreSQL DSN 参数。3,456 个样本全部读回正确，临时后端和 PostgreSQL 均退出。
+
+| 4 MiB Put · p50 / p95 ms | 元戎默认 | 元戎预热 | 同期 Mooncake |
+| --- | ---: | ---: | ---: |
+| 并发 8 首波 | 26.06 / 32.91 | 23.65 / 27.03 | 19.07 / 25.39 |
+| 并发 1 首波 | 18.36 / 21.95 | 20.94 / 25.25 | 14.28 / 14.94 |
+| 并发 1 复用 | 10.66 / 12.15 | 10.02 / 22.32 | 见同窗原始诊断数据 |
+
+并发 8 首波登记阶段的建连由 4.982 / 15.505 ms 变为计时区间内无建连。按窗口及后端先后顺序配对，并发 8 首波 p95 差值为 −5.88 ms，95% 区间 [−6.71, −5.24] ms。客户端启动至就绪 p50 变化 −2.64 ms，区间 [−5.27, +6.65] ms。启动与首波两个计时窗口相加的 p50 变化 −7.29 ms，区间 [−10.99, −2.28] ms，合计不含派发空隙与校验。并发 1 首波 p50 增加 2.58 ms，区间 [+0.87, +3.80] ms。保留默认设置。
+
+`pool-comparison.json` SHA-256 为 `2012bd3ff87567b7b616ccafac780100cfc861145fb221481452ab0915ec8867`，`phases.json` 为 `7fb670b51fd75de3a2de0c020f97dcf631f01cc8dc293d16411418f734db1d17`，`startup-comparison.json` 为 `76fc945160b3003e56868e6d9c44c601626aec7e9d999eed68daba2914a026a5`，`paired-pool.json` 为 `8209762bd4587d831cc3a1a946d5f1e9a12a66b2110c6679eb2f7744c3d6ef12`。
+
+### 四轮并发慢波与新 WAL 段出生时间
+
+W46、W47、W62 和 W64 的四个并发慢波都各有 8 个正确请求。四轮 PostgreSQL 的第二段 WAL 文件在对应慢波发起后约 7.73、8.17、5.36、10.20 ms 出生，出生时刻落在每个对应请求的区间内。各段文件的 inode 和 16 MiB 已分配字节来自不同的临时目录。W64 的 `pg_waldump` 还能核对首批事务提交从之前的段跨入 `0/0200...`。这给出了新段创建的直接时间证据，尚需独立分离填零、文件同步和同会话 WAL 写锁等待。原收据 SHA-256 为 `5a6407504b9c6a25c29fca0d5cb3aa5224b38aef804c024eec03a94e05e14099`，在 `manifest64-trace` 运行 `python3 -B segment-birth-crosscheck.py | cmp - wal-segment-birth-crosscheck.json` 复算。
