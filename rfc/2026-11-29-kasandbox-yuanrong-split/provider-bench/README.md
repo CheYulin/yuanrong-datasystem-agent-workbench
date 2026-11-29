@@ -438,3 +438,11 @@ A–B–B–A 四窗各 1,080 个样本，共 4,320 / 4,320 全部正确。目�
 并发 8 复用 4 MiB Put p50 / p95 为元戎默认 15.19 / 19.32 ms、预填充 14.57 / 17.60 ms、同期 Mooncake 15.46 / 28.90 ms。元戎预填充减默认的 p95 在分层配对的 95% 区间为 [−4.16, +0.62] ms。单并发复用的 p95 为默认 24.42、预填充 118.61、同期 Mooncake 9.79 ms。预填充给共享页计费换了归属，实验没有观察到稳定的延迟改善。部署保持原默认。
 
 `worker-populate.json` SHA-256 为 `687d050f15f686508e232dc44bb9d2dfef76c0d07104cfee08939b6922d9473a`，`aggregate.json` 为 `b9b289abf7003a65015160dc7ae62b81b5caf9fb35c184bf7aef04e33a9655de`。在原目录运行 `python3 summarize.py | cmp - aggregate.json` 可复算。[内存归属和延迟](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-populate-charge)
+
+## 同一物理盘上的 WAL 换卷
+
+天梯 `/home/worktrees/kyrmeta29/wal-volume60` 固定 `c82f920`，两侧各 4 个数据实例、8 CPU、24 GiB 服务内存和 12 GiB 载荷容量，元戎目录占 2 CPU。四窗依次用 `/home`、根卷、根卷、`/home`，仅新建目录的 WAL 文件位置不同。根卷用 `initdb --waldir`，PG 数据目录在 `/home`，两个逻辑卷均为 XFS 且共用 SATA SSD。`fdatasync`、`fsync`、同步提交和全页写保持开启。4,320 个正确读回，四窗后端和 PostgreSQL 均已退出。
+
+并发 8 首波 4 MiB Put 的原卷 / 根卷 p95 为 40.87 / 35.90 ms，根卷窗口同期 Mooncake 28.37 ms。并发 8 复用 p95 为 19.47 / 20.35 ms，根卷同期 Mooncake 22.23 ms。两格根卷减原卷的配对差值区间分别为 [−59.03, +4.51] ms、[−24.87, +3.66] ms。根卷单并发复用 p50 / p95 为 12.44 / 95.80 ms，同期 Mooncake 8.78 / 9.02 ms。原卷的并发 8 复用吞吐 1,977 MiB/s，根卷 1,786 MiB/s，根卷窗口 Mooncake 1,692 MiB/s。正式部署沿用原卷。
+
+`wal-volume.json` SHA-256 为 `91aa219d3b0fc0a36e3ea05c8a28d300ffa6a8e640c69efad3427d0302acbeb8`，`aggregate.json` 为 `570b3342601dca0c2e88baae5f80d557d17120a3271c722768f20edf1f20dc0d`。在原目录运行 `python3 summarize.py | cmp - aggregate.json` 可复算。[挂载与性能对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-wal-volume-placement)
