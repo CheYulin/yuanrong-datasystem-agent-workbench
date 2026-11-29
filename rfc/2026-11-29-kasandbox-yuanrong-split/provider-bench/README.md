@@ -374,8 +374,10 @@ sdkcopy49 的 sdk-copy-comparison.json SHA-256 为 ef9e635ba6599a6699877ef87bd0a
 
 ## KAS 共享缓冲区分段复制的四轮对照
 
-候选 a31a8c5 基于 ef9eeb1，仅在既有 CGo bridge 写路径为 4 MiB 的本地预备对象分两段复制。用 SDK WLatch / UnWLatch 保持缓冲区状态检查，每次包括辅助线程同行完成，输入 Go 指针不跨 CGo 调用。进程最多启用 2 个辅助线程，超过名额时保持串行。61 项 race 测试含 17 项真实 PostgreSQL，原生 SDK race 另通过。
+候选 a31a8c5 基于 ef9eeb1，仅在既有 CGo bridge 写路径为 4 MiB 的本地预备对象分两段复制。用 SDK WLatch / UnWLatch 保持缓冲区状态检查，两段均完成后返回，输入 Go 指针不跨 CGo 调用。进程最多启用 2 个辅助线程，超过名额时保持串行。61 项 race 测试含 17 项真实 PostgreSQL，原生 SDK race 另通过。
 
 天梯 copy51 的 A–B–B–A 四实例实验共有 4,320 个正确样本，两侧数据容量 12 GiB、8 CPU、24 GiB，元戎目录持久设置保持同步提交和 fdatasync。复用 4 MiB Put 的并发 1 p50 由 13.96 降到 11.20 ms，Mooncake 7.78 ms。并发 8 p95 由 22.08 降到 19.76 ms，Mooncake 16.92 ms。两个改善对应 B−A 的 95% 区间 [−4.27, −1.95] 和 [−3.90, −0.42] ms。候选第 3 窗口首波有 5 个 Put 超过 150 ms，并发 8 首波 p99 为 346.08 ms。
 
 aggregate.json SHA-256 为 b6e2aca88166e638efa5d01066fba54d9a380a59208aec5a5426d122d325a122，admission.json 为 dd65e79be425d24ccbcbfd77ae77e8f208ff260fe741139d4dddc035c6f6c87e。重算使用 python3 summarize.py。所有临时后端和 PostgreSQL 均退出。[完整缓存读写对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-joined-shm-copy)
+
+天梯 copytrace52 给实际 KAS 构建加诊断覆盖层与 SDK uprobes。两个版本共 864 个正确样本，各 216 个元戎 Put。第一版按单个 Go 请求时间窗口找 worker Create，遇到同进程 goroutine 的重叠，随后改为在每个进程的请求波次内按原生线程配对。该映射匹配全部 432 次元戎准备写，候选 216 次均为分段复制。复用单并发串行复制 p50 8.922 ms，候选含写锁阶段 4.897 ms，SDK 准备 p50 为 9.704 → 5.659 ms。复用并发 8 的准备 p50 / p95 为 5.654 / 9.433 → 6.131 / 8.360 ms。actual-copy-phases.json SHA-256 为 b5df336946118609ac51e0788dc519322f2f35bc604a4cc4d4b844f791eb92a7，reduction-terminal 为 trace_reduction=0。两侧临时后端均退出，独立 API 性能仍以无插桩实验为准。[实际写路径分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-joined-shm-copy-phases)
