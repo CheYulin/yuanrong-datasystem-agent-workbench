@@ -145,3 +145,19 @@ python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
 第 15 个试次中，最慢元戎首波请求耗时 373.543 ms，目录查询 345.037 ms，期间 WAL flush 328.602 ms，当事会话无 fdatasync，SDK 写入 10.048 ms。最慢复用请求为 303.802 ms，目录查询 290.643 ms，WAL flush 284.562 ms，同 PID 的 fdatasync 46.853 ms，SDK 写入 9.740 ms。直接证据定位到共享目录内的 WAL 路径。同一会话的系统调用耗时只覆盖部分等待，会话间同步和宿主调度还需分解。
 
 在天梯 `/home/worktrees/kyrmeta29/puttrace9` 可用 `python3 analyze.py trace` 重算。后端均已退出。`trace/analysis.json` SHA-256 为 `04530bc7eef6b1d4dc4212572fc9643cd06d2d06d746d609495916acef0caae5`，`trace/timing.json` 为 `df8352afd71099b591563e0f706108a165673d412c841ffa5ebc6bdc020562fb`。[公开四实例写入分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-cache-wal)
+
+### 目录写入合并与元数据缓存的 A–B–B–A
+
+天梯以当前 PR `08c0494` 为 A，以保留 11 个独立提交的合并候选 `5027b84` 为 B。实部署 1、4 个元戎 worker / Mooncake pool，CPU、内存、容量和输入保持一致。每个阶段、版本轮次及场景做 6 个交替后端试次。全局并发 1 和 8，分别测首波、复用波。实际发出 4,320 次，全部正确，两个实例规模的后端均已退出。合并候选的 60 个 race 用例通过，其中 16 个使用真实 PostgreSQL。
+
+| 场景 · 并发 8 复用，p50 / p95 ms | 元戎 A | 元戎 B | B 窗口 Mooncake |
+| --- | ---: | ---: | ---: |
+| 1 实例 Size | 2.126 / 2.885 | 0.561 / 1.251 | 0.003 / 0.006 |
+| 1 实例 4 MiB 范围读 | 6.311 / 11.417 | 6.333 / 7.928 | 39.417 / 54.907 |
+| 1 实例 4 MiB Put | 33.469 / 131.835 | 26.650 / 257.553 | 15.043 / 23.494 |
+| 4 实例 4 MiB 范围读 | 5.653 / 7.223 | 4.414 / 6.536 | 22.307 / 33.338 |
+| 4 实例 4 MiB Put | 34.764 / 124.270 | 24.587 / 499.902 | 15.008 / 27.923 |
+
+元戎单实例 B 的两个运行窗口各有一个 4 MiB Put 慢波，8 和 7 次请求 ≥150 ms。四实例 B 仅第一个窗口出现两个慢波，7 和 8 次请求 ≥150 ms，单次最大为 503.32 ms。所有 A 窗口均无此类样本。实验候选保留，其写入变更暂不推入 PR。元数据缓存单独取 `1565c6d`，与 PR 相比仅改动 7 个已有文件，整体 29 个文件。该版本通过 54 个 race 用例，其中 14 个使用真实 PostgreSQL。它与前述 B 的性能须分别衡量。
+
+天梯原始证据位于 `/home/worktrees/kyrmeta29/release10`，`screen.json` SHA-256 为 `ded4b7f6ce1d3a27551c2da70a51be8e698fa0c595c74f2de5dcf32716aebb18`。独立缓存候选的测试收据为 `/home/worktrees/kyrmeta29/meta13/postgres-summary.json`，SHA-256 `754666b61b6601032f831585f586d6f277136b488e53f0118fcfffe8a2a0708c`。[配对图表和口径](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-consolidated-screen)
