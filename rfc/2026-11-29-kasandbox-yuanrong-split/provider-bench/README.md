@@ -506,3 +506,11 @@ W46、W47、W62 和 W64 的四个并发慢波都各有 8 个正确请求。四�
 3 个同时有系统调用取证的填零样本中，写 16 MiB 零耗时 12.92–13.31 ms。初始化中同一 PID 的 `fsync` 累计 169.47–198.65 ms，覆盖 92.5%–93.7% 的初始化时间。1 个稀疏样本的初始化为 6.32 ms，文件同步共 6.00 ms。两组的并发等待均覆盖实际新段初始化。稀疏配置仍有慢波，其中一例初始化 6.32 ms，而目录登记 232.67 ms。下一轮将核对预置 WAL 已在首波前刷盘，以分开受控注入的影响和后端实际剩余延迟。实验参数未改产品默认设置。
 
 `rollover-run.json` SHA-256 为 `96dcf8848dd8366cae6a7075a1fa00092b395204e65e46c50b08d5f3376f3eb4`，`rollover-phases.json` 为 `7cd3373cd9010693843d743a66947ad7b17d25e9a2aecb05945c2829110fe246`，`segment-fsync.json` 为 `dda84053b7b00e7fc65f3412ef903acdb468ce435d750e33c7eddf495db34fd8`。[PostgreSQL 16 WAL 配置](https://www.postgresql.org/docs/16/runtime-config-wal.html)
+
+### 提前刷盘后复现新段同步开销
+
+天梯 `/home/worktrees/kyrmeta29/wal-init67-clean` 沿用上一轮 16 MiB 受控换段和四窗设置，WAL 填充走事务提交。12 个起跑收据逐一核对旧段 flush LSN 与 insert LSN 相同，目标文件仍未创建。四窗 1,024 个样本全部正确，各组 6 个首波换段都匹配到实际 Put 和新段的同进程 `fsync`。临时服务、PostgreSQL 和探针均退出。
+
+填零 / 稀疏初始化的 p50 分别为 237.45 / 9.74 ms，其中新段同进程 `fsync` 为 222.99 / 9.32 ms，填零本身为 13.54 / 0 ms。每波最慢元戎 Put 的中位数由 264.82 降到 40.70 ms，最大值由 297.43 降到 52.05 ms。稀疏组同期 Mooncake 为 22.67 / 27.35 ms。填零组最久的 254.19 ms 新段初始化覆盖了该波同伴的 WAL 写锁等待。候选保留为隔离目录实验，普通缓存读写需独立无探针复测。
+
+`rollover-run.json` SHA-256 为 `c6c26d752e6450be6801b962d471465dfa5cab2c607f03eac35c17856300a28a`，`rollover-phases.json` 为 `46da03b9ec76dd45c739934ab0c7cca86b75ad6e3d71e1b2041514021bb9dae6`。在原目录执行 `python3 -B reduce66.py | cmp - rollover-phases.json` 重算。[交互图表和口径](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-wal-segment-init)
