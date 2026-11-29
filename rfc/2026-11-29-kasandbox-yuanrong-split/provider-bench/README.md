@@ -128,3 +128,20 @@ python3 rfc/2026-11-29-kasandbox-yuanrong-split/provider-bench/run.py \
 候选 `e79025b` 让内存中的单分片和 manifest 在意图持久化后并行写入。目录仍等待两次写入成功才发布。天梯 59 项 race 通过，包含 15 项真实 PostgreSQL。独立单实例 A–B–B–A 以 `b1787f9` 为基线，共 1,152 个样本正确。复用客户端全局并发 8 的元戎 p50 从 22.162 到 20.037 ms，p95 从 57.678 到 178.837 ms。候选窗口同期 Mooncake 为 15.532 / 23.603 ms。基于尾延迟，该候选保留在实验分支。原始收据位于天梯 `/home/worktrees/kyrmeta29/overlap8`，汇总 SHA-256 为 `db4ccb5957e440838e25997fe7c9f4556c708fd1bedba1afc1d47f8b18ec12eb`。
 
 同一 WAL 文件系统使用 PostgreSQL 16.15 的 `pg_test_fsync -s 2` 独立测量，单次 8 KiB 写入时 `fdatasync` 为 2.882 ms、`open_datasync` 为 2.528 ms，两次 8 KiB 写入时分别为 2.772 和 5.878 ms。目录仍采用原来的 `fdatasync`。微测与目录事务时间分开记。[PostgreSQL 测试口径](https://www.postgresql.org/docs/16/pgtestfsync.html)
+
+### 四实例 4 MiB Put 的 WAL 追踪
+
+天梯独立重跑当前 PR 的四实例写入。全局并发 8、20 个配对试次，每次有首波和复用客户端两波，合计 640 次成功且逐字节读回正确。诊断覆盖层记录元戎 Go 适配层 SQL 和 SDK 写入跨度。按同一 PostgreSQL 会话 PID 匹配目录进程 cgroup 内的 `XLogFlush` 和 `fdatasync`，核对单调时钟偏移漂移小于 0.5 ms。各阶段可能嵌套。
+
+| 阶段 · p50 / p95 ms | 首波 | 复用客户端 |
+| --- | ---: | ---: |
+| 元戎 Put | 48.969 / 145.737 | 35.751 / 97.417 |
+| Mooncake Put | 21.745 / 34.740 | 16.052 / 27.401 |
+| 元戎目录查询 | 30.715 / 92.339 | 23.383 / 56.728 |
+| 元戎目录内 WAL flush | 15.904 / 41.674 | 17.107 / 50.039 |
+| 同一会话 PID 的 fdatasync | 4.906 / 12.311 | 2.335 / 10.410 |
+| 元戎 SDK 写载荷 | 9.199 / 12.319 | 9.151 / 13.725 |
+
+第 15 个试次中，最慢元戎首波请求耗时 373.543 ms，目录查询 345.037 ms，期间 WAL flush 328.602 ms，当事会话无 fdatasync，SDK 写入 10.048 ms。最慢复用请求为 303.802 ms，目录查询 290.643 ms，WAL flush 284.562 ms，同 PID 的 fdatasync 46.853 ms，SDK 写入 9.740 ms。直接证据定位到共享目录内的 WAL 路径。同一会话的系统调用耗时只覆盖部分等待，会话间同步和宿主调度还需分解。
+
+在天梯 `/home/worktrees/kyrmeta29/puttrace9` 可用 `python3 analyze.py trace` 重算。后端均已退出。`trace/analysis.json` SHA-256 为 `04530bc7eef6b1d4dc4212572fc9643cd06d2d06d746d609495916acef0caae5`，`trace/timing.json` 为 `df8352afd71099b591563e0f706108a165673d412c841ffa5ebc6bdc020562fb`。[公开四实例写入分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-cache-wal)

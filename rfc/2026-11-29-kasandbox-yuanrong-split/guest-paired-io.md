@@ -25,7 +25,7 @@
 
 ## 20 对 Guest 实测
 
-两侧都用清单内的同一批 24 个对象。共完成 80 次同制品恢复、40 次新快照同步写入及独立读回，全部核对 4 MiB 文件长度及 SHA-256。两侧临时后端退出，原配置恢复，VM 和 NBD 空闲。
+两侧都用清单内的同一批 24 个对象。共完成 80 次同制品恢复、40 次新快照同步写入，每次在同一前端另起 VM 读回，全部核对 4 MiB 文件长度及 SHA-256。两侧临时后端退出，原配置恢复，VM 和 NBD 空闲。
 
 | 场景 | 元戎 p50 / p95 · ms | Mooncake p50 / p95 · ms | 元戎较快次数 |
 | --- | ---: | ---: | ---: |
@@ -60,3 +60,20 @@ python3 log_phases.py . /home/worktrees/kas-owned-yr-guest-20261129/run-01/runti
 #300 整合提交 `08c0494` 的 16 项 Helm 断言已通过。从有效元戎配置的渲染输出选取 Orchestrator 和 template-manager 两份 DaemonSet，将 namespace 设为现有部署验证命名空间，使用天梯的 Kubernetes v1.35.10 调用 `kubectl create --dry-run=server --validate=strict`。API Server 接受两份 DaemonSet，验证命名空间中的 DaemonSet 列表仍为空。该结果覆盖 API 校验，实际 Pod 启动与节点 IPC 权限需要另测。
 
 渲染 SHA-256 为 `82a4601f2e2b96f0c16f7201d5027eb37be704b2790928b3dc0c2d74279766b6`，送审 YAML SHA-256 为 `bcf0cfa08eea188ae8d625c2f8e74d1a18a82b58c18e0a9d732ae4ee37a25b87`。
+
+## 六对快照的上传前控制流程
+
+天梯 `/home/worktrees/kyrmeta29/gpair8` 固定当前核心 `a7e152f`、薄适配 `e9ae55e8` 与专项诊断覆盖层。使用同一 24 对象清单，完成 12 次新快照及 24 次同制品恢复。双方退出后恢复原配置。诊断报告每侧的中位数和最大值。
+
+| 阶段 · ms | 元戎 p50 / max | Mooncake p50 / max |
+| --- | ---: | ---: |
+| SDK Snapshot | 1,178.83 / 1,969.05 | 1,435.76 / 1,858.98 |
+| Firecracker Pause | 464.77 / 1,184.66 | 473.09 / 1,129.97 |
+| rootfs CoW 导出 | 168.93 / 420.55 | 176.46 / 423.99 |
+| envd 就绪至开始上传 | 13.55 / 17.63 | 12.40 / 374.97 |
+| 本地元数据文件 fsync | 6.60 / 10.03 | 5.07 / 364.97 |
+| 同步上传 | 68.53 / 76.93 | 69.52 / 75.57 |
+
+Mooncake 的单次 374.97 ms 上传前等待中，364.97 ms 为前端本地元数据文件 fsync。当轮最慢的元戎请求中，暂停占 1,184.66 ms，rootfs CoW 导出占 420.55 ms，上传占 68.61 ms。此前 20 对中的 10 秒级元戎长尾本轮未复现。
+
+`summary.json` SHA-256 为 `f5fd99035e69c9e6b466111bb0fa9d636341b750bbb57d14f48163281d23697d`，`control-phases.json` 为 `40f53529943f209655f70a1b3bcdda4dfca0dd0c29677b276192372c28bed6fc`，`upload-phases.json` 为 `2c33ff5b596ce089e1d78c97414f831d86254fd3000082e4a4e4bb57f6ec07da`。[公开控制流程分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#current-guest-control-phases)
