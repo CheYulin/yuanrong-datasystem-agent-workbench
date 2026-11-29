@@ -412,3 +412,11 @@ python3 reduce-extents.py | cmp - wal-device-extents.json
 ```
 
 `device-phases.json` SHA-256 为 `bf7e36ab9f754503be0a9d2758160a6bc7c28cd2dfe3e950c2e1bffd1eeb0ba5`，`wal-device-extents.json` 为 `8eef0d96a5b50278b48f693f0b30ac8a3884b45a3006fd621828c73d3749b061`。临时后端和 PostgreSQL 均退出。[设备取证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-block-device)
+
+### 扩展追踪的 OOM 前诊断
+
+天梯 `/home/worktrees/kyrmeta29/catalog56` 把 144 次每配置试验放在同一 8 GiB 客户端 cgroup。该轮记录 5,184 个样本，4,008 个成功，1,176 个失败。内核日志确认客户端 cgroup 有 159 次 OOM kill。首次 OOM 的 cgroup 统计包含约 7.16 GiB shmem 和 0.81 GiB anon。两个后端、临时 PostgreSQL 和客户端 cgroup 均已退出。该轮整体未通过验收。
+
+在首个 OOM 约 446 秒前，元戎同一单并发试次的首波和复用请求分别耗时 154.552 / 177.054 ms，均读回正确。同一 PG PID 在登记、发布中各调用一次 `fdatasync`。首波用时 63.293 / 76.272 ms，复用为 85.132 / 84.524 ms。四次刷盘期间均有 `/home` 上该 WAL 文件之外的设备写入。复用登记的 WAL 请求约在刷盘开始后 44.344 ms 才下发，随后 40.702 ms 完成。已匹配到的所有写入队窗口合计 0.090 ms。根分区与 swap 写入未与这四次重叠。请求关联使用同一会话 PID 和 Go 阶段时间，校准来自同一机器同一启动的 journal 时间锚点，与上轮时间偏移差 2.016 µs。
+
+PostgreSQL 关闭后重用了 WAL 段名。用 inode、大小、创建时间以及所有物理区间复核，旧文件映射可在新段名下完整找回。在原目录运行 `python3 reduce-rejected-early.py | cmp - rejected-early-evidence.json` 复算。证据 SHA-256 为 `3777d2e52aff7d861fb65263162347dc986dbfb764d25ad8157b3f25b8b7b9b9`。[同盘尾延迟区间](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-shared-device-tail)
