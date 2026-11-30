@@ -629,3 +629,11 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 - `fault86-formal` 四窗 6,912 个样本正确，汇总 SHA-256 `b4b20cd998de15594ddfd3d2496b1b84cc494d8528a3ae75fc2bc2df9e0b8542`。单并发复用 Put p50 10.98 → 10.11 ms，候选同窗 Mooncake 8.37 ms；p95 14.14 → 50.96 ms。并发 8 复用文件写 p50 从 45.77 升到 47.22 ms，区间 [+0.35,+2.35] ms。候选保留独立分支。
 - `catalog87-executor` 160 次读回正确，SHA-256 `cc99e9459ba8c60a255164bdd9dd96ae963ff3773382263016d87b8bf5254cdd`。执行器原符号无实际事件，仅发布规划、提交和 WAL 归因。复用目录准入/发布的 PG 规划 p50 为 0.595/0.720 ms，提交为 2.706/2.521 ms，WAL flush 为 2.656/2.474 ms。
 - `catalog88-plan` 冻结 `26af8de` 与已有配置，只切换 `auto` 与 `force_generic_plan`。随后 `catalog89-plan-trace` 使用 PostgreSQL 实际标准执行入口和 Portal 补测。报告源码更新至 `3ee24c5`。[配置与分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-server-phases)
+
+### 通用计划四窗与当前部署复跑
+
+- `catalog88-plan` 的四窗 6,912 个样本全部正确。仅改变 pgx DSN 的 `plan_cache_mode`，保留 TCP、FD0、`cache_statement`、`fsync`、全页写和同步 `fdatasync`。配对汇总 SHA-256 `1b3e585fc80786e96e706c5a943171cc2f0573740b3985dde961c23ed3b81798`，运行收据 `1ae0700dc33445eed20702aa2c6e8f8ed9bcdd1e1243155626f0c7836eeac9de`。
+- 单并发复用 4 MiB Put 的 p50 从 11.032 降至 10.188 ms，配置差值的配对 95% 区间为 [−1.257, −0.151] ms。同期 Mooncake 为 8.710 ms。并发 8 复用 Put 从 15.216/18.438 降至 13.257/16.955 ms，同窗 Mooncake 16.287/24.179 ms。并发 8 复用 4 MiB 范围读的元戎 p95 从 6.684 增至 8.134 ms，同窗 Mooncake 36.854 ms。[四窗 ECharts](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-generic-plan)
+- `catalog89-plan-trace` 的执行器探针已启动，但自检误查管理数据库中的产品表，正式窗尚未执行。两侧临时进程与 PostgreSQL 的退出收据齐全。`catalog92-plan-trace` 的自检改用管理数据库的 `pg_catalog.pg_database`，排在扩容复跑之后。
+- `scale90-formal` 保留原始记录。控制器的单窗汇总将实例数字面量误写为 4。`scale90-verified` 从真实部署角色、endpoint 数、请求日志与关闭收据独立核对规模。先完成的前三窗已按 1、2、4 实例逐窗复验，各含 2,592 个样本。六窗结束后才合并统计。
+- `guest91-catalog-plan` 固定同一 Orchestrator、同一 24 个制品和 FD0，按 `auto / force_generic_plan / force_generic_plan / auto` 切换目录连接，计划运行 40 对。其后 `catalog93-layout` 在固定通用计划下比较目录表 fillfactor 100/75，记录 HOT 更新及 WAL 字节数。两个实验均有独立进程句柄，按顺序运行。
