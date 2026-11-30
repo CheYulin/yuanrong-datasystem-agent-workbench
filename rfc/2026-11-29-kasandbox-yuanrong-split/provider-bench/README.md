@@ -656,3 +656,9 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 - `scale90-verified/puts-after-build.json` SHA-256 `1be4bb51b1b00849f8b96c5246848b5e86b71acd2b94fd49af7b2c546073327a`。按各窗匹配构建记录、样本原始 SHA 和 ELF 最后写入时间。W90 的 7/72 笔 ≥50 ms 元戎单并发复用 Put 均在最后写入后 8 秒内，其中 6 笔在 5–8 秒。W88 的两笔 ≥50 ms（共 64 笔）也在 8 秒内。旧性能统计未删除样本。报告 `aaed8c9` 已发布。
 - `catalog92-plan-trace/copy-overlap-bounds.json` SHA-256 `8fb3429dfeddaac6cc8a8e6e47325240f7ace699afbd19d0da947321baa37b33`。按逐请求测得的 gate 与两路 native 写入，在其他阶段固定的模型中移除门后余下的共享缓冲准备。两种计划的首波都没有可移除时延。通用计划 40 笔复用中 34 笔可受益，p50 从观测的 10.317 变为模型 9.304 ms，同窗实测 Mooncake 为 8.072 ms。
 - PR #300 正文已同步已完成的 `26af8de` Guest、1/2/4 实例缓存矩阵、通用计划和构建回写证据。验证提交仍在 `codex/yuanrong-kas-validation`。`scale95-verified-build` 串在目录布局对照之后，以同一产品二进制、相同输入和原 1/2/4 拓扑，使用 `b2accdd` 复跑六入口。两个控制脚本已启动，等待上游关闭收据。
+
+### 批量缺页准备的复查和同条件重测
+
+- `fault86-formal/puts-after-build.json` SHA-256 `217cf0af7f80275faf5a2ddbda0ebe98189b8f5464d1dcab5a06d299c347e2ab`。两组最大复用短写均约在 ELF 最后写入后 5.7 秒。批量准备组还出现 50.956 ms 的复用短写，开始于 16.989 秒。16 MiB StoreFile 在至少 139 秒后执行，走普通分片上传，`c3cfabf` 的直接改动位于 4 MiB 内存 Put 准备入口。
+- `fault86-formal/relative-wave-timing.json` SHA-256 `6907cc2ec05f3c3d0407eda86f07c51556cf3cb54901a4bbb28a1602ec91697a`。将每波请求中位数按同一试次 Mooncake 归一，镜像两段按执行顺序分层重采样。批量准备改动的相对比值在单并发 4 MiB Put 为 0.983 [0.857, 1.077]，并发 8 的 16 MiB StoreFile 为 1.005 [0.915, 1.049]。绝对量保留在原对照。站点提交 `d03614f` 补充此证据。[批量缺页准备](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-copy-fault-batch)
+- `fault96-synced` 已在天梯启动控制器与汇总等待进程。扩容复跑退出后，固定 `b2accdd` 验证入口、通用计划、FD0、四实例和同步提交，重新对照 `26af8de`/`c3cfabf`。保留 4 MiB Put、4 MiB 范围读和 16 MiB 文件写，预计 6,912 个样本。Guest p50/p95 和快照分段的报告渲染已用已完成 40 对的阶段字段与分位数核对，等待新运行的完整收据。
