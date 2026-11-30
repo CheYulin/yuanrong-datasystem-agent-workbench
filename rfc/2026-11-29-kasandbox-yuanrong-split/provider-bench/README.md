@@ -856,3 +856,8 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 
 - 已在天梯 `/var/tmp/kas-scale122/matrix` 排队 `0b3eaf5` 同提交的六窗矩阵，控制器 PID `716602`。实际来源为 `rebase118/KASandbox`，已经通过单测、真实 PG、SDK race、Helm 和服务端 dry-run。该矩阵补足文件直写旧版 `345b67b` 与整读 `3dbdafa` 各自独立性能轮次之间的源码差异。以各侧 8 CPU、24 GiB、12 GiB 固定预算按 `1/2/4/4/2/1` 重部署，使用 `b2accdd` 的六入口及 12 试次，C1/C8、首波和复用。FD0、通用计划、同步提交、`cache_statement`、压缩关闭、可选载荷校验关闭。每窗 2,592 次预期读回，六窗合计 15,552。
 - 为避免共享磁盘计时受干扰，顺序为 Guest → 首读候选回归和四窗 → `/home` 只读盘点 → 精确 rebase 缓存六窗。每次确认先前进程退出与后端退出收据。新版矩阵在根卷放客户端输出。脚本清单 SHA-256 `2f180c9f9775617455f08a126890f2384449944e1b99b4cdc926de04236492df`。取证收集与 ECharts 生成已用历史实测收据的本地夹具核对，验证六入口、四场景和三实际规模覆盖。02:33 Guest 已完成 27/40 对，108 次恢复、54 次快照读回正确，缓存回收零错误。
+
+### Guest 实际配置与部署收据
+
+- 从 `gion119` 的实际进程取得四份配置证据。第 30 对元戎候选、第 31 对 Mooncake 候选、第 32 对元戎和 Mooncake 基线，共四组，逐组匹配 ELF、前端就绪哈希、两次正确恢复和新快照读回。两侧均为 `COMPRESS_ENABLED=false`。元戎两版均是 `YR_PART_CHECKSUM=none`、本地缓存开启、跨节点关闭、`NONE_L2_CACHE`、FD0、目录池 16。Mooncake 两版均为分片缓存 0、GET 并发上限 8。读数只取公开配置白名单。控制器 `728576` 终态 `observe=0`，脚本 `0cc8dcf2938face92966ef9eef5106710112a10e4cbf751b725b62a8125971d0`，实际收据 SHA-256 `430bc3d7a8f41b6bd32c2d9735d74ac035bbd601f8aa47c4a31bf22de84ceceb`。
+- 报告的部署图改从 `ready.json` 的实际角色和容量渲染，元戎 1 worker、1 Coordinator、1 PostgreSQL，Mooncake 1 pool、1 Master 和内置 HTTP 元数据。已把真实配置收据绑定器放入终态采集，夹具能拒绝错误的就绪哈希。02:41 已核实 32/40 对。
