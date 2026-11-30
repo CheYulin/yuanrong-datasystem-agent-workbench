@@ -646,3 +646,10 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 - 单并发复用 4 MiB Put 的元戎 p50 在三种规模均落后，配对 95% 区间均在零以上。四实例元戎 10.93/111.93，Mooncake 9.09/11.01 ms。Kubernetes 节点验证时记录磁盘压力，实际缓存对照在同机裸机完成。
 - 执行器修正实验 `catalog92-plan-trace` 完成 320 次正确 4 MiB Put。标准 executor 和 Portal 均观测到事件。汇总 SHA-256 `7a990dd1c393f7664ec9eb7a7b57cf50c59e6cd64e4779b942c39e049d16219b`，运行收据 `efa80e9a3f94d48e5789ca3f1ed66de9feafc0ad1e1434e893231589bea83868`。复用准入/发布规划 p50 从 0.684/0.747 降到 0/0 ms，通用计划首波仍有规划。通用计划最慢复用 Put 为 166.614 ms，同一请求的两次 fdatasync 为 57.283/103.282 ms，合计 160.565 ms。两窗无 checkpoint。[目录逐阶段取证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-plan-executor)
 - 站点提交 `2b48ae2` 含扩容交互图表、每侧实例计数及目录分段。已实测图表切换和 Size 吞吐禁用。`guest91-catalog-plan` 已在实际连接核验 auto 与 force_generic_plan 均为同步提交，镜像读回 24 个固定对象，共 1,817,165,233 字节，并开始 40 对正式窗口。[最新扩容对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-scale-n124-fd0)
+
+### 编译产物与 WAL 的同盘竞争
+
+- `catalog92-plan-trace/device-attribution-v2.json` SHA-256 `9553930afb14649abe3d92aea2272d8fd3d70cdfd8881370dd41c18568b4f03f`。四组首波/复用最慢样本中的八段同步均有同会话 WAL 扇区数据写。通用计划 166.614 ms 的复用 Put 中，准入和发布从 fdatasync 开始到对应 WAL 块请求下发分别为 31.042/39.658 ms，随后从下发到完成为 26.216/63.587 ms。观测到的入队到下发仅 0.029/0.023 ms。其他 `/home` 数据写覆盖了两个同步区间。
+- `/home` 同时活动的 62 个唯一扇区区间全部匹配两个新 `provider-bench` ELF 文件的 FIEMAP，两个文件分别覆盖 30 和 32 个目标。每个文件 76,207,600 字节，入选请求开始比可执行文件最后写入晚 5.70–6.00 秒。扫描范围限于本轮验证和部署目录，WAL 分配区间作为阳性核对。完整文件见证 SHA-256 `536741ac1365ad968680c94a2353809853126a9025133440922064190055b27e`，目标扇区收据 `7577cb3a1584994c9b2fb75da55b6d835f47e2a719602bf6e5042c1151f9f467`。
+- KASandbox 验证分支 `b2accdd` 在 Go 编译后、启动两侧测试客户端前 `fsync` 可执行文件，并记录 `binary_fsync_ns`。仅修改 `e2b-scripts/storage-provider-bench/run.py`，提交已推送 `yche/codex/yuanrong-kas-validation`。天梯独立验证 worktree 的 CLI 和 Linux 只读 FD 同步测试均通过。
+- Guest 复跑继续使用已固定的 Orchestrator。其后 `bench94-writeback` 固定 `26af8de`、通用计划、同步提交与相同可执行哈希，按原版/修正/修正/原版测单并发，四窗各 96 个样本。随后的 `catalog93-layout` 两组都改用 `b2accdd`，将编译回写移出计时，再隔离比较 fillfactor。旧窗口结果保留。站点提交 `29def28`。[同盘归因与验证修复](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-build-io)
