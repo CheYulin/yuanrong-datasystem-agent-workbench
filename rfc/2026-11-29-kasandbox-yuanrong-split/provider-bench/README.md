@@ -588,3 +588,13 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 | 整组就绪，元戎 / Mooncake p50 | 417.24 / 358.62 | 417.43 / 515.31 |
 
 元戎自身初始化的最大阶段为 SDK 建连。目录内最大的阶段是首次连接和持久性检查，schema 验证、命名空间登记和解析的中位数各约 0.4–1.3 ms。若目录操作与 SDK 建连完全重叠，本轮逐客户端的可重叠时间中位数仅约 15–16 ms。整组就绪还包含进程和公共验证输入准备，端到端 Guest 需单独测量。收据 SHA-256 为 `207e4907a18cb891facd8b4cf0611b2414051e00d8c25ca894aea85f8d217a84`，可执行 `python3 -B reduce.py | cmp - startup-phases.json` 复算。
+
+### SDK 内部启动、短写和 Guest 复跑
+
+- `sdk75-startup` 在 `tiantiyun-80c128g` 完成同一 `26af8de` 的四实例诊断。432 次公开 API 读回通过，96 个元戎进程的探针阶段与 API 样本匹配，并发 1/8 各 48 个。收据为 `reduce=0`，`sdk-startup-phases.json` SHA-256 为 `180570b994b3541b3bc141a5a1b4d741d4a04977985e253a1352e211a883ffa0`。
+- 并发 1 的 SDK 建连和初始化中位数为 220.63 ms，FD 表预扩容 132.58 ms、同步 Set/Get 预热 64.15 ms、连接 worker 13.72 ms。目录初始化为 15.21 ms。并发 8 的同步预热 p95 为 303.16 ms，最慢三个 SDK Init 的同步预热为 303.16–440.16 ms。使用每笔总时延扣除同一次预热，剩余 SDK Init p95 为 187.22 ms。
+- `5693607ff` 的 `PreExpandFdPoolOnce` 每进程打开并关闭最多 5,000 个 `/dev/null` FD。其已支持的设置为 `DATASYSTEM_FD_POOL_PREWARM_SIZE`。`fd79-formal` 在 Guest 后测试客户端专用 5,000/0，服务端环境一致。计划完成写入、范围读和文件写三个场景的 5,184 个四窗配对样本。
+- `91c758b` 在 tiantiyun 的定向竞态验证通过，保留 19 个测试及子测试的输出。新增覆盖小对象的并行写入、意图丢失和载荷未知结果。验证证据 SHA-256 为 `d757458889018cdd64da05d890e9f5e1565100143e2e6e412d4d160dc9ce56f1`。提交已单独推送到 `yche/codex/yuanrong-pr300-small-blob-overlap`。`small77-formal` 按 4/32/192 KiB 与 4 MiB 作配对比较。
+- `guest73-manifest` 结束于第 16 对前端切换。独立脚本的 35 GiB 防护触发时，15 个完整配对的 60 次恢复和 30 次快照写入及读回已通过。31 个已退出前端的临时缓存均回收，最大单个占用 831 MiB。原前端已恢复为空闲，两个存储后端及 PostgreSQL 都已退出。该轮保留正确性和分段诊断。
+- 独立验证的空间检查根据实测用量调整为 8 GiB，Kubelet 配置保持原样。`guest78-manifest` 以完全相同的 Orchestrator 二进制、固定制品、XFS 和各侧一个实例从头复跑 20 个配对。已验证的报告生成器包含四个独立 Checkpoint 区间及六个制品加覆盖并集。历史 Guest 缓存留待用户审核。
+- 启动分段更新到 PR #300 和报告。站点提交 `7cb4bfd`。 [ECharts 与证据表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-sdk-native-init)
