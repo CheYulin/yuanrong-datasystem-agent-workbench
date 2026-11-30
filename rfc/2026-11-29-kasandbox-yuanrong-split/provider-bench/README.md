@@ -686,3 +686,11 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 - 核对 ELF 最后写入时间后，原轮 C1 Put 的 ≥50 ms 为首波 6/72、复用 7/72，均落在 8 秒内。修正后分别为 0/72、0/72，最大 24.08/13.96 ms。跨轮只描述复现情况，孤立效应参考先前同二进制四窗。运行收据 SHA-256 `4563dc586e9f53d4d0a44fa9dc1e81059cac98213dbd8f241bc566316a41436e`，配对 `fc49f6ed47d0fe4e0c1837c805710ef36858b0cc8f53faefc5fe83ea31712fc5`，分段与实际端点 `1022384cb9c85b619c82beb4719ca5ec0fff3a9f054ba49255df1c0d4fc774f6`，新旧尾延迟核对 `b25355e7fcd2368363ef934e9370e56b0d0a840f8d48046559e0160a07a266f7`。
 - 报告提交 `edbab2d`，线上图表已核对入口切换、Size 吞吐禁用及首页缓存摘要。PR #300 正文已替换为此轮缓存矩阵，Guest 表及旧矩阵的可追溯依据保留。[最新扩容矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-scale-n124-synced-build)
 - `fault96-synced` 已开始。其后 `wal97-method-synced` 会在独立四窗中比较 fdatasync/open_datasync/open_datasync/fdatasync，固定 `26af8de`、同 ELF、`b2accdd`、FD0、通用计划和同步提交。只改每轮临时目录实例的 WAL 同步方式。控制器先核对前序的结束回执及各部署进程的退出证据。
+
+### 修正计时后的共享页批量准备
+
+- 天梯 `fault96-synced` 四窗以 `26af8de/c3cfabf/c3cfabf/26af8de` 运行，验证入口 `b2accdd`，固定每侧 4 个数据实例、8 CPU、24 GiB 内存、12 GiB 载荷容量、客户端 FD0、通用计划、同步提交和 fdatasync。每个版本的两窗 ELF 哈希相同，ELF 同步完成后才启动客户端。6,912 个读写样本逐字节校验通过，后端和 PostgreSQL 均已退出，未跨 WAL 段。运行收据 SHA-256 `a3c4f3403ae35434ebe81f4c8aa467bf4ef79be9d8632ccc755cfaa5f1670aae`，配对 `ac51aee68d1ef8671d03207c05443c6edcb749fab26dba96032388630f63877f`。
+- 4 MiB 单并发复用 Put 的元戎基线、候选、同窗 Mooncake p50/p95 为 10.15/11.33、9.08/11.80、8.96/13.12 ms。候选减基线 p50 区间 [−1.59,−0.64] ms，p95 区间 [−2.00,+4.02] ms。候选减同窗 Mooncake p50 区间 [−0.40,+0.55] ms、p95 [−3.45,+5.58] ms。候选的单并发复用最大 15.36 ms，旧轮 50.96 ms 未重现。首波 p50 为 19.43 对 14.87 ms，差值区间 [3.05,5.91] ms。
+- 4 MiB Put C8 复用候选为 13.10/16.44 对 15.80/21.80 ms。首波为 26.41/35.92 对 20.88/28.35 ms。C8 复用范围读为 4.20/6.68 对 22.35/34.18 ms。C8 复用文件写为 45.86/53.20 对 73.54/89.36 ms。文件写绝对变化区间均跨零，以同窗 Mooncake 校正后 p50 优势收窄 0.92 至 7.22 ms。C1 文件写的 p50 仍比同窗慢 1.76 ms。
+- `c3cfabf` 仅改已有 native bridge 的 4 MiB 内存 Put。独立功能收据 `shm85-fault-batch/shared-proof.json` SHA-256 `0185a0fc0aabd6f7a7ec0b0cdf661c4b5853ad903d089ea8621050daaafe6feb`，两次页准备调用成功，worker 和读取进程中的 memfd 文件区间相同，全部 4 MiB 内容匹配。报告提交 `073d82b`。线上 ECharts 验证文件写与 p95 切换，PR #300 最新说明已更新。[共享页批量准备四窗](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-copy-fault-batch-synced)
+- `wal97-method-synced` 已开始。另启动 `guest98-prefault-build` 等待 WAL 实验结束后为基线和候选链接 Orchestrator。构建脚本核对已有 runtime 差异及存储树哈希、三份诊断覆盖文件、Go 版本、锁定的 mod/sum 和精确 KAS module 目录。只写实验工作目录，先获得两份已同步的二进制和动态链接收据，再进入真实 Guest 对照。
