@@ -701,3 +701,9 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 - 单并发复用 Put 从 10.16/11.93 变为 9.83/11.93 ms，两者 p50 差值区间 [−0.61,+0.20] ms。同窗 Mooncake 8.60/9.75 ms。并发 8 复用 p95 从 16.86 升到 18.71 ms，差值区间 [+0.15,+9.34] ms。相对 Mooncake 的差值变化区间 [+2.89,+14.23] ms。fdatasync 两窗统计 733 次单独同步，累计 1954.42 ms；open_datasync 把同步等待计入写调用，单独同步为 0、写累计 2191.89 ms。保留 fdatasync。报告提交 `9634797`，线上核对 Size 和 p95 切换。[WAL 对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-wal-sync-method-synced)
 - `guest98-prefault-build` 两个 Orchestrator 在天梯构建和动态链接通过。baseline/prefault ELF SHA-256 为 `a2ecf54183ee50bc6d2f611eff4514d61e709a24d5c0bacd6db0cf764e47ec7f` 和 `a0b284c63f557dcf77191d1f6d75a1cf0bfb52d40752c44459d9579fb671c100`，收据 `c6136da03fcf65f4ffeaf26c766d7e93b73543cd69f94ad18dfa34f60a41de82`。Go 构建信息仅有输出路径和 storage-yr 的 replace 路径不同。相对上一轮归档，重建的两侧都显式写入相同的 `main.commitSHA` 链接参数，因此基线的二进制哈希不同。只据本轮的组内比较评估候选效果。
 - `guest98-prefault-guest` 已开始独立运行。在相同 24 个制品、XFS、1 个数据实例、FD0 和通用计划下，按 A–B–B–A 交替基线与候选，40 对，每种 20 对。每对元戎和 Mooncake 使用同一 ELF；记录运行中进程可执行文件哈希，逐字节核对恢复和新快照。前端启动模板与汇总器已用隔离夹具验证，正式结果等待控制器收据。
+
+### 单并发文件写的剩余耗时
+
+- `fault96-synced` 固定通用计划的四实例结果中，16 MiB 文件写的单并发复用 p50 为元戎 22.07、Mooncake 20.30 ms。该调用走 `uploadKnown`，源文件通过 `ReadAt` 进分片临时缓冲之后再调用 SDK。4 MiB 内存 Put 的共享页准备不覆盖这条路径。同期 Mooncake 使用预先定义的分片缓冲池，读取后经本地 SDK 包装交付。当前代码比较只能定位边界，尚未量出各边界对差值的贡献。
+- 天梯 `file99-phases` 等待 `guest98-prefault-guest` 原前端恢复、临时后端退出及两份终态收据后运行。四实例、同 `c3cfabf`、FD0、通用计划和同步提交，使用现有修正时间的验证入口。两侧只给公开 `StoreFile` 增加外部观测。每请求关联源读取、分片缓冲、后端数据写、manifest 和目录提交，汇总以同请求区间并集处理并行阶段。共安排 576 个预期逐字节校验的样本。覆盖清单 SHA-256 `c5807560e807835dee9b6093db2b30598519d4f0e94aa9b73c9a1591f2f3f707`，生成及合成汇总夹具通过，实测等终态。
+- Guest 在 17:20 已完成 6/40 对，24 次恢复和 12 次新快照读回通过。每条已完成记录均核对实际生效的编排器哈希、版本分块和目录通用计划。当前数值为进度校验。
