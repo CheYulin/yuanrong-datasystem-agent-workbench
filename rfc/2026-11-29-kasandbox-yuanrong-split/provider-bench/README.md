@@ -598,3 +598,13 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 - `guest73-manifest` 结束于第 16 对前端切换。独立脚本的 35 GiB 防护触发时，15 个完整配对的 60 次恢复和 30 次快照写入及读回已通过。31 个已退出前端的临时缓存均回收，最大单个占用 831 MiB。原前端已恢复为空闲，两个存储后端及 PostgreSQL 都已退出。该轮保留正确性和分段诊断。
 - 独立验证的空间检查根据实测用量调整为 8 GiB，Kubelet 配置保持原样。`guest78-manifest` 以完全相同的 Orchestrator 二进制、固定制品、XFS 和各侧一个实例从头复跑 20 个配对。已验证的报告生成器包含四个独立 Checkpoint 区间及六个制品加覆盖并集。历史 Guest 缓存留待用户审核。
 - 启动分段更新到 PR #300 和报告。站点提交 `7cb4bfd`。 [ECharts 与证据表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-sdk-native-init)
+
+### 启动优化、Guest 和共享内存复验结果
+
+- `admission74-formal` 验证 12,096 个无插桩样本，SHA-256 `365832505fd2a4e4d95d55f39ca9b1d25c9bc2d6aee555d799faf4f3a9067d2e`。候选 `259e180` 的并发 1 复用 Put p95 改善区间跨零，p50 仍比同期 Mooncake 慢 2.71 ms。保留 `26af8de`。`small77-formal` 验证 6,912 个样本，SHA-256 `67bef84d40c32c1593c6421208420689064f5c5b925c7f6452cb81b1d0082e58`。候选 `91c758b` 并发 8 首波 4 KiB p95 从 34.14 增至 256.46 ms，候选留在实验分支。
+- `guest78-manifest` 的同源码复跑通过 20 对、80 次恢复和 40 次同步快照读回，前端与后端退出一致。发布证据 SHA-256 `36e97f49f21957b78eb92e074e4244ba0660abc7ef6826e00bc1260f2e6a890f`。新前端恢复至完整读回 1639.42/1724.15 对 1693.88/1950.03 ms，配对比 0.967 [0.945,0.984]。同版本缓存入口和可复现命令已加到报告。
+- `fd79-formal` 四实例共 5,184 个正确样本，SHA-256 `80df0806056283e9c8f87dceca56f59337d20025f33cfe0bd28313616bf8ccd9`。SDK 客户端 FD 表预扩容 5,000/0 是唯一配置变量。并发 1 的启动加首波 Put p50 432.13 → 289.50 ms，候选同窗 Mooncake 376.99 ms。
+- `guest80-client-fd` 共 40 对，160 次恢复和 80 次新快照读回正确，SHA-256 `5f53717af8db8ef14c485f0ab02ba63e455bc13d0ecf1766be7f9f50c9bbd0e7`。关闭预扩容后，前端启动加完整读回 5434.59/5904.83 ms，同窗 Mooncake 5515.49/5892.72 ms。配对比值相对默认的比例为 0.947 [0.933,0.963]。
+- `warm81-trace` 共 160 次内容读回正确，SHA-256 `ba7891a565d90e31633f538d3a63735bb567a6584e027002ae72923140bd6371`。实际 FD0 的并发 1 复用 Put 11.10/13.13 对 8.57/9.74 ms。元戎目录准入和发布 p50 4.47/4.21 ms，各有约 2.39 ms 同会话 fdatasync。5.45 ms 的共享缓冲区准备与准入重叠。该轮用于诊断，性能取无探针轮。
+- `shm82-standalone` 在精确 `26af8de` 和 FD0 配置上逐字节读回 4 MiB。独立写入和读取进程经实际 worker，读端回调与 worker 的 memfd 文件区间匹配，绑定元数据正确。退出收据通过，SHA-256 `fecb848830b1233167e1cff35240e9848ea257ca7dac325a2bb8ad5d28694f0d`。同 Pod 证明为 PR 核心 `08c0494` 的独立验证。
+- [PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) 的源码仍为 29 个文件、7 个提交。说明已更新当前同版本端到端/缓存以及共享内存。报告提交 `a772f8b`， [同版本 ECharts](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-client-fd)。
