@@ -861,3 +861,15 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 
 - 从 `gion119` 的实际进程取得四份配置证据。第 30 对元戎候选、第 31 对 Mooncake 候选、第 32 对元戎和 Mooncake 基线，共四组，逐组匹配 ELF、前端就绪哈希、两次正确恢复和新快照读回。两侧均为 `COMPRESS_ENABLED=false`。元戎两版均是 `YR_PART_CHECKSUM=none`、本地缓存开启、跨节点关闭、`NONE_L2_CACHE`、FD0、目录池 16。Mooncake 两版均为分片缓存 0、GET 并发上限 8。读数只取公开配置白名单。控制器 `728576` 终态 `observe=0`，脚本 `0cc8dcf2938face92966ef9eef5106710112a10e4cbf751b725b62a8125971d0`，实际收据 SHA-256 `430bc3d7a8f41b6bd32c2d9735d74ac035bbd601f8aa47c4a31bf22de84ceceb`。
 - 报告的部署图改从 `ready.json` 的实际角色和容量渲染，元戎 1 worker、1 Coordinator、1 PostgreSQL，Mooncake 1 pool、1 Master 和内置 HTTP 元数据。已把真实配置收据绑定器放入终态采集，夹具能拒绝错误的就绪哈希。02:41 已核实 32/40 对。
+
+### 40 对 Guest 终态与发布
+
+- `guest119-root-xfs` 终态 `reduce=0`、`bench=0 cleanup=0`。40 个完整配对中，160 次 Guest 恢复和 80 次新快照读回均逐字节校验 4 MiB。已核对 80 份临时缓存回收、两个控制器和四个数据角色退出、测试 PostgreSQL 退出，以及原前端按原配置重新就绪。第 27 对候选 Mooncake 首次恢复缺 `load-snapshot` span。Firecracker 加载子项只使用两侧都有该 span 的 19 对，整体恢复、其余阶段和读回仍用全部匹配样本。
+- 借用共享缓冲区组的元戎 / Mooncake p50/p95 为复用恢复 1332.67/1452.45 与 1357.23/1463.93 ms，快照发布 1300.70/1755.74 与 1374.57/1824.90 ms，同步上传 43.50/212.91 与 78.36/102.00 ms。同步上传 p95 差为 +110.91 ms，按完整 ABBA 块重采样的区间为 +38.28 到 +233.47 ms。单存储阶段仍有尾延迟劣化。Guest 汇总 SHA-256 `c26f4a117ff3f1a2ce9c9a0d2c9aa9b4b219c823f061c5a87b4153bad7629d0b`，配对对照 `db870d82ccd5d369bbe7c6e72dc11b76cc2ffe9afe33d9d52c6a83a1bad56fc9`。
+- 报告发布提交 `cfa1fed`，线上 HTML SHA-256 `e76c393c148321fd7365ce3338965784ff833d7dfb53c0b23bf5599d902143ce`。浏览器核对部署、配置、p95 ECharts 和历史段落。[端到端对照报告](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-borrowed-blob)
+- PR #300 保存后重载核对新九行表格和历史段落。除性能摘要目标段落外，其余保存前原文已核对一致。新稿为 19,734 个 UTF-16 单元，SHA-256 `6d5828ca7738efde1ed02cc7f3128461c108eb8a4f0a20e7b51f2fbcac2e5bed`。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300)
+
+### 最新缓存复验状态
+
+- 首读管线候选 `61d8779` 独立通过单测、真实 PostgreSQL 与 SDK race，`unit/terminal` 为 `verify=0 cleanup=0`。首次计时控制器因窗口入口相对路径写错在启动后端前退出，终态 `window_1=2`，没有性能样本。修正生成器并保留原失败收据。重试目录 `/var/tmp/kas-read-pipeline120/bench-retry` 的脚本清单 SHA-256 `585d8a899c47d305eb5f497b2094f5dc70a5b4062842cfcd0ef351ceadb27600`，控制器 `810628` 在六窗矩阵后运行，要求已启动的矩阵各后端出具退出收据。
+- `/home` 容量盘点完成，`verify=0`。精确 rebase 六窗矩阵已开始，首个单实例窗完成，第二个双实例窗运行中。独立 K8s 验证仍受 `/home` 的驱逐阈值限制，根卷临时输出与 standalone 复验继续使用原安排。
