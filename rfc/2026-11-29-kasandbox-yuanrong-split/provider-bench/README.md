@@ -608,3 +608,9 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 - `warm81-trace` 共 160 次内容读回正确，SHA-256 `ba7891a565d90e31633f538d3a63735bb567a6584e027002ae72923140bd6371`。实际 FD0 的并发 1 复用 Put 11.10/13.13 对 8.57/9.74 ms。元戎目录准入和发布 p50 4.47/4.21 ms，各有约 2.39 ms 同会话 fdatasync。5.45 ms 的共享缓冲区准备与准入重叠。该轮用于诊断，性能取无探针轮。
 - `shm82-standalone` 在精确 `26af8de` 和 FD0 配置上逐字节读回 4 MiB。独立写入和读取进程经实际 worker，读端回调与 worker 的 memfd 文件区间匹配，绑定元数据正确。退出收据通过，SHA-256 `fecb848830b1233167e1cff35240e9848ea257ca7dac325a2bb8ad5d28694f0d`。同 Pod 证明为 PR 核心 `08c0494` 的独立验证。
 - [PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) 的源码仍为 29 个文件、7 个提交。说明已更新当前同版本端到端/缓存以及共享内存。报告提交 `a772f8b`， [同版本 ECharts](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-client-fd)。
+
+### 单并发 Put 的后续对照
+
+- `falloc83-formal` 对同一 `26af8de`、客户端 FD0 做四窗对照。仅切换 worker `enable_fallocate=false/true`，预填充固定关闭。每侧各四个数据实例，采用已有 CPU、内存、容量与目录持久性约束。预计 6,912 个正确样本，额外记录客户端、元戎、Mooncake 三个 cgroup 的内存峰值和 OOM 计数。
+- `catalog84-transport` 使用同一路径的 PostgreSQL，预建 socket 供对照。固定 DS SDK 和 worker 默认值、客户端 FD0、`cache_statement` 与全量持久配置。只将业务目录连接切为同机 Unix socket。前置 pgx 探针从实际服务查询 `inet_client_addr` 验证生效。
+- `c3cfabf` 保持单文件候选，改动限定已有的 4 MiB 并行共享缓冲复制。两个目标区间按页分开，分别先用 `MADV_POPULATE_WRITE` 触发缺页，再完成 memcpy。保留正常复制路径。天梯先运行 `shm85-fault-batch` 原生竞态测试、调用返回值和 4 MiB memfd 字节实证，通过后由 `fault86-formal` 跑 6,912 个正式样本。候选位于独立 worktree，先以准确性能确认后再评估是否纳入。
