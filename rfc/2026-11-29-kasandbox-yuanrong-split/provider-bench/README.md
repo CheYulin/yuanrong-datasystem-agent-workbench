@@ -614,3 +614,10 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 - `falloc83-formal` 对同一 `26af8de`、客户端 FD0 做四窗对照。仅切换 worker `enable_fallocate=false/true`，预填充固定关闭。每侧各四个数据实例，采用已有 CPU、内存、容量与目录持久性约束。预计 6,912 个正确样本，额外记录客户端、元戎、Mooncake 三个 cgroup 的内存峰值和 OOM 计数。
 - `catalog84-transport` 使用同一路径的 PostgreSQL，预建 socket 供对照。固定 DS SDK 和 worker 默认值、客户端 FD0、`cache_statement` 与全量持久配置。只将业务目录连接切为同机 Unix socket。前置 pgx 探针从实际服务查询 `inet_client_addr` 验证生效。
 - `c3cfabf` 保持单文件候选，改动限定已有的 4 MiB 并行共享缓冲复制。两个目标区间按页分开，分别先用 `MADV_POPULATE_WRITE` 触发缺页，再完成 memcpy。保留正常复制路径。天梯先运行 `shm85-fault-batch` 原生竞态测试、调用返回值和 4 MiB memfd 字节实证，通过后由 `fault86-formal` 跑 6,912 个正式样本。候选位于独立 worktree，先以准确性能确认后再评估是否纳入。
+
+### worker fallocate 四窗结果
+
+- 天梯 `falloc83-formal` 四窗全部完成，6,912 次读回正确，无 OOM kill。汇总 SHA-256 `80175c69002bb4e3c4fb22e78b794000860b61b572ae580a01f79d07077e65f9`，四窗收据 `73e4496e17842217cbe300e4b77d81eb3f1199084a4b1967f7d003a3a64aaafc`，四窗均没有 WAL segment transition。客户端 cgroup 峰值从 7.17–7.20 GiB 降至 1.49–1.50 GiB，元戎服务 cgroup 从 0.67–0.68 GiB 升至 7.81 GiB。各峰值单独记录。
+- 并发 1 复用 4 MiB Put 的元戎 p50 从 11.02 升至 12.91 ms，同期 Mooncake 8.85 ms。元戎候选减默认的配对 95% 区间 [+1.58,+2.41] ms。并发 8 的 16 MiB 文件写入 p50 从 46.66 降到 42.26 ms，对基线配对区间 [−5.37,−3.21] ms。裸机性能对照仍选默认关闭。[四窗数据](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-worker-fallocate)
+- `warm81-trace/copy-overlap-model.json` SHA-256 `df60f045442d16bfac404ac951df7c61c35eb5cf8e703a45608a98489e9265ca`。固定其他区间、模拟把准入后剩余的载荷准备时间降为零，首波 40 笔均无可消除等待，复用 Put 的模型 p50 从实测 11.10 降为 10.20 ms，同轮 Mooncake 为 8.57 ms。
+- Mooncake 固定版的默认单 Master 关闭 HA、OpLog 和周期快照。其 HA 内存 PutEnd 按入队后确认，批量日志后台持久化。元戎的同步意图与发布确认继续按严格时点执行。[写入确认来源](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-store-ack-semantics)
