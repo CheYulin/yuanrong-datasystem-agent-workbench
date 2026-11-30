@@ -621,3 +621,11 @@ factory 含 SDK 和目录初始化。组就绪还含进程启动、预生成并�
 - 并发 1 复用 4 MiB Put 的元戎 p50 从 11.02 升至 12.91 ms，同期 Mooncake 8.85 ms。元戎候选减默认的配对 95% 区间 [+1.58,+2.41] ms。并发 8 的 16 MiB 文件写入 p50 从 46.66 降到 42.26 ms，对基线配对区间 [−5.37,−3.21] ms。裸机性能对照仍选默认关闭。[四窗数据](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-worker-fallocate)
 - `warm81-trace/copy-overlap-model.json` SHA-256 `df60f045442d16bfac404ac951df7c61c35eb5cf8e703a45608a98489e9265ca`。固定其他区间、模拟把准入后剩余的载荷准备时间降为零，首波 40 笔均无可消除等待，复用 Put 的模型 p50 从实测 11.10 降为 10.20 ms，同轮 Mooncake 为 8.57 ms。
 - Mooncake 固定版的默认单 Master 关闭 HA、OpLog 和周期快照。其 HA 内存 PutEnd 按入队后确认，批量日志后台持久化。元戎的同步意图与发布确认继续按严格时点执行。[写入确认来源](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-store-ack-semantics)
+
+### 目录传输、客户端批量准备与 PostgreSQL 规划
+
+- `catalog84-transport` 四窗 6,912 个样本全部正确。原始执行收据 SHA-256 `ff84b806e1c61609e39189b880635c77cfd35a329a178ff6642e6c7fc058de4c`，修正汇总代码的导入后重算为 `39ee6681fb1adb50cdea2cf9e9c3426537a020f4f76c2bab779d05c6db97bdf9`。单并发复用 4 MiB Put p50/p95 为 TCP 11.141/97.466、Unix socket 11.028/17.634、Unix socket 同窗 Mooncake 9.051/10.341 ms。p50、p95 的 Unix socket 减 TCP 配对区间均含 0。并发 8 复用 Put 的 p95 候选减基线区间为 [+0.204,+19.139] ms。本轮性能配置保留 TCP。
+- `shm85-fault-batch` 原生竞态测试通过。候选 `c3cfabf` 上两次 `MADV_POPULATE_WRITE` 调用成功。独立写进程到读进程的 4 MiB 字节及 memfd 区间一致，收据 SHA-256 `0185a0fc0aabd6f7a7ec0b0cdf661c4b5853ad903d089ea8621050daaafe6feb`。
+- `fault86-formal` 四窗 6,912 个样本正确，汇总 SHA-256 `b4b20cd998de15594ddfd3d2496b1b84cc494d8528a3ae75fc2bc2df9e0b8542`。单并发复用 Put p50 10.98 → 10.11 ms，候选同窗 Mooncake 8.37 ms；p95 14.14 → 50.96 ms。并发 8 复用文件写 p50 从 45.77 升到 47.22 ms，区间 [+0.35,+2.35] ms。候选保留独立分支。
+- `catalog87-executor` 160 次读回正确，SHA-256 `cc99e9459ba8c60a255164bdd9dd96ae963ff3773382263016d87b8bf5254cdd`。执行器原符号无实际事件，仅发布规划、提交和 WAL 归因。复用目录准入/发布的 PG 规划 p50 为 0.595/0.720 ms，提交为 2.706/2.521 ms，WAL flush 为 2.656/2.474 ms。
+- `catalog88-plan` 冻结 `26af8de` 与已有配置，只切换 `auto` 与 `force_generic_plan`。随后 `catalog89-plan-trace` 使用 PostgreSQL 实际标准执行入口和 Portal 补测。报告源码更新至 `3ee24c5`。[配置与分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-server-phases)
