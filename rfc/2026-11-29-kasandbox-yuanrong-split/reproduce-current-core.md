@@ -18,7 +18,7 @@ git diff --name-only 199dcfb...54e5d8b
 git rev-parse 54e5d8b:storage-yr 0b3eaf5:storage-yr 3dbdafa:storage-yr 3bd5a27:storage-yr
 ```
 
-| 正式验证 | Git 来源 | 读取收据 |
+| 验证 | Git 来源 | 读取收据 |
 | --- | --- | --- |
 | 单测、真实 PostgreSQL、SDK race、部署 | `0b3eaf5` | 天梯 `/home/worktrees/kyrmeta29/rebase118` |
 | 1/2/4 实例缓存读写 | `0b3eaf5` | 天梯 `/var/tmp/kas-scale124/matrix-retry` |
