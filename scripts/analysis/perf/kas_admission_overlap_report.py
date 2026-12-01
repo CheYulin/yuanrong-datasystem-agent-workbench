@@ -33,6 +33,9 @@ STAGES = (
     ("sync_upload_ns", "适配层及后端同步上传"),
     ("upload_finish_ns", "通知上传完成"),
 )
+PHASE_NAMES = dict(STAGES, outside_handler_ns="Checkpoint handler 外", resume_before_or_after_wait_ns="恢复其他流程",
+                   envd_upgrade_ns="envd 升级", inline_metadata_ns="内联预取记录更新",
+                   preupload_other_ns="上传前其余流程", postupload_other_ns="上传后其余流程")
 
 
 def read(root, file):
@@ -144,8 +147,14 @@ def guest_report(results, controls, summary, maps, upload):
                          and r["phase"] == "reused_frontend_new_vm" and r["provider"] == p) for p in SIDES]
         assert all(len(v) == 20 for v in values)
         phase_rows.append((label, paired([median(v) for v in values]), paired([v[ceil(.95 * len(v)) - 1] for v in values])))
-    worst = max(candidate["paired"], key=lambda row: row["delta_ns"]["sync_upload_ns"])
-    attempts = {r["provider"]: r for r in upload["rows"] if r["pair"] == worst["pair"]}
+    slow_request = max(candidate["paired"], key=lambda row: row["delta_ns"]["total_ns"])
+    slow_stages = sorted(PHASE_NAMES.keys() & slow_request["delta_ns"].keys(),
+                         key=lambda key: (-slow_request["delta_ns"][key], key))[:3]
+    contributors = [
+        (PHASE_NAMES[key], paired([slow_request[p][key] / 1e6 for p in SIDES]),
+         f'{slow_request["delta_ns"][key]/1e6:+,.2f}') for key in slow_stages]
+    worst_upload = max(candidate["paired"], key=lambda row: row["delta_ns"]["sync_upload_ns"])
+    attempts = {r["provider"]: r for r in upload["rows"] if r["pair"] == worst_upload["pair"]}
     artifacts = []
     for provider in SIDES:
         intervals = attempts[provider]["artifact_intervals_unix_ns"]
@@ -160,7 +169,9 @@ def guest_report(results, controls, summary, maps, upload):
 {table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选配对比中位数及 95% 区间"),rows)}
 <details><summary>候选读写分段和慢上传样本</summary>
 {table(("阶段","元戎 / Mooncake p50（ms）","元戎 / Mooncake p95（ms）"),phase_rows)}
-<p>上传差值最大的候选试次为第 {worst["pair"]} 对，同步上传 {paired([worst[p]["sync_upload_ns"]/1e6 for p in SIDES])} ms。最后完成的制品为元戎 {artifacts[0]}、Mooncake {artifacts[1]}。制品跨度含本地取数、适配层及后端，底层 WAL 与 SDK 的独立测量见<a href="#candidate-guest-storage-wal">前次分段诊断</a>。各阶段分位数独立计算。</p>
+<p>候选的快照 API 差值在第 {slow_request["pair"]} 对最大，整体耗时 {paired([slow_request[p]["total_ns"]/1e6 for p in SIDES])} ms。表内按同一对请求的阶段差值排序。</p>
+{table(("阶段","元戎 / Mooncake（ms）","差值（ms）"),contributors)}
+<p>同步上传的差值在第 {worst_upload["pair"]} 对最大，耗时 {paired([worst_upload[p]["sync_upload_ns"]/1e6 for p in SIDES])} ms。最后完成的制品为元戎 {artifacts[0]}、Mooncake {artifacts[1]}。制品跨度含本地取数、适配层及后端，底层 WAL 与 SDK 的独立测量见<a href="#candidate-guest-storage-wal">前次分段诊断</a>。各阶段分位数独立计算。</p>
 </details>
 </section>''')
 
