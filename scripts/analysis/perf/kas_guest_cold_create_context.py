@@ -28,7 +28,7 @@ def union(intervals, boundary):
     return total
 
 
-def replay(run, logs, pair):
+def replay(run, logs, pair, profile_prefix="gion190"):
     raw = (run / "summary.json").read_bytes()
     summary = json.loads(raw)
     count = summary["pairs_complete"]
@@ -53,10 +53,10 @@ def replay(run, logs, pair):
         if not full and trial != pair:
             continue
         suffix = SIDES[side]
-        profile = f"gion190-{trial:02d}-verify-{suffix}"
+        profile = f"{profile_prefix}-{trial:02d}-verify-{suffix}"
         logfile = (logs / profile / "logs/orchestrator.log").read_bytes()
         (block,) = rpc_blocks(logfile.decode().splitlines(), "Create")
-        (readback,) = json.loads((run / f"gion190-{trial:02d}-{suffix}-write-verify.json").read_bytes())
+        (readback,) = json.loads((run / f"{profile_prefix}-{trial:02d}-{suffix}-write-verify.json").read_bytes())
         assert readback["correct"] and readback["cleanup"]
         assert readback["bytes"] == summary["file_bytes"] == 4 << 20 and readback["sha256"] == summary["file_sha256"]
         assert readback["complete_ns"] == record["cold_restore_ns"] and owns(block, readback["owned_id"])
@@ -272,6 +272,7 @@ if __name__ == "__main__":
     selection.add_argument("--pair", type=int)
     selection.add_argument("--reused-file", action="store_true")
     selection.add_argument("--http-tails", action="store_true")
+    parser.add_argument("--profile-prefix", default="gion190", help="run identifier for cold Create replay")
     parser.add_argument("--completed-prefix", action="store_true", help="inspect completed pairs before the HTTP run ends")
     args = parser.parse_args()
     if args.completed_prefix and not args.http_tails:
@@ -281,5 +282,5 @@ if __name__ == "__main__":
     elif args.reused_file:
         result = replay_reused(args.run, args.logs)
     else:
-        result = replay(args.run, args.logs, args.pair)
+        result = replay(args.run, args.logs, args.pair, args.profile_prefix)
     print(json.dumps(result, indent=2, sort_keys=True))

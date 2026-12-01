@@ -87,9 +87,9 @@ def table(columns, rows):
     return f'<div class="split-scroll" tabindex="0"><table><thead><tr>{heads}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
-def chart(anchor, data, default, revisions=(BASE, HEAD)):
+def chart(anchor, data, default, revisions=(BASE, HEAD), names=("基线", "候选")):
     options = "".join(f'<option{" selected" if name == default else ""}>{escape(name)}</option>' for name in data)
-    categories = json.dumps([f"{r[:7]} {name}" for r, name in zip(revisions, ("基线", "候选"))], ensure_ascii=False)
+    categories = json.dumps([f"{r[:7]} {name}" for r, name in zip(revisions, names)], ensure_ascii=False)
     return f'''<div class="split-controls"><label for="{anchor}-case">场景</label><select id="{anchor}-case">{options}</select>
 <label for="{anchor}-metric">指标</label><select id="{anchor}-metric"></select></div>
 <figure><div class="split-chart" id="{anchor}-chart" style="height:320px" role="img" aria-label="元戎与同组 Mooncake 对比"></div>
@@ -437,21 +437,40 @@ def cache_report(report):
 </section>''')
 
 
-def range_input(root, revisions):
+def range_input(root, revisions, read_batch_kib=16):
     assert (root / "terminal").read_text().strip() == "verify=0"
     verify(root, "results.sha256")
     report = read(root, "summary.json")
     assert report["status"] == "PASS" and report["samples"] == 6144
-    assert (report["instances"], report["global_concurrency"], report["range_kib"], report["read_batch_kib"]) == (1, 8, 4096, 16)
+    assert (report["instances"], report["global_concurrency"], report["range_kib"]) == (1, 8, 4096)
+    assert report["read_batch_kib"] == read_batch_kib
     windows = [json.loads(line) for line in (root / "windows.jsonl").read_bytes().splitlines()]
     assert windows == report["windows"] and [w["revision"] for w in windows] == revisions
     return report
 
 
-def progressive_report(root):
-    report = range_input(root, [HEAD, POOL, POOL, HEAD])
-    anchor = "candidate-progressive-range-pool"
-    arms = (("yuanrong_baseline", "mooncake_baseline"), ("yuanrong_pooled", "mooncake_pooled"))
+def progressive_report(root, by_batch=False):
+    if by_batch:
+        revisions = (PARALLEL_WARMUP, PARALLEL_WARMUP)
+        report = range_input(root, [PARALLEL_WARMUP] * 4, [16, 4096])
+        windows = report["windows"]
+        assert [w["read_batch_kib"] for w in windows] == [16, 4096, 4096, 16]
+        assert all(w["pool_min_idle_conns"] == 8 and w["samples"] == 1536 for w in windows)
+        for key in ("payload_sha256", "driver_sha256", "runtime_sha256", "binary_sha256"):
+            assert len({w[key] for w in windows}) == 1
+        names = ("16 KiB", "4 MiB")
+        anchor, title = "candidate-range-read-batch", "4 MiB 范围读取的批量大小对照"
+        arms = (("yuanrong_batch16", "mooncake_batch16"), ("yuanrong_batch4096", "mooncake_batch4096"))
+        batching = "两侧每窗使用相同批量，顺序为 16 KiB / 4 MiB / 4 MiB / 16 KiB。"
+        detail = "两档固定同一候选及 8 条空闲连接。4 MiB 批量允许元戎对齐分片直接填目标缓冲。"
+    else:
+        revisions = (HEAD, POOL)
+        report = range_input(root, [HEAD, POOL, POOL, HEAD])
+        names = ("基线", "候选")
+        anchor, title = "candidate-progressive-range-pool", "小批次范围读复用分片缓冲"
+        arms = (("yuanrong_baseline", "mooncake_baseline"), ("yuanrong_pooled", "mooncake_pooled"))
+        batching = "每个 4 MiB 范围按 16 KiB 批次读入目标。"
+        detail = "候选复用 Go 分片缓冲池，保留原有目录租约与 SDK 读取。"
     labels = {"first_wave": "新客户端首波", "reused_context": "同进程复用"}
     stages = (("reader_open_ns", "打开 reader"), ("reader_read_ns", "读取载荷"), ("reader_close_ns", "关闭 reader"))
     data, rows, phase_rows = {}, [], []
@@ -473,17 +492,18 @@ def progressive_report(root):
                      paired(plot["吞吐 p50"]["pairs"][1], True)))
     assert set(data) == set(labels.values())
     decision = ""
-    if all(row["latency_paired_95_ms"]["direct_minus_baseline"]["p95"][0] > 0 for row in report["rows"]):
+    if not by_batch and all(row["latency_paired_95_ms"]["direct_minus_baseline"]["p95"][0] > 0 for row in report["rows"]):
         decision = "<p>两种场景的候选 p95 均高于元戎基线，配对区间均高于零。候选保留独立分支。</p>"
+    baseline, candidate = names
     print(f'''<section aria-labelledby="{anchor}">
-<h4 id="{anchor}">小批次范围读复用分片缓冲</h4>
-<p>每侧 1 个数据实例、12 GiB、8 CPU、24 GiB。目录占 1 CPU，使用通用计划和同步提交，压缩及可选校验关闭。四窗各 48 对，全部 6,144 次读回核对完整字节。每波并发 8，从 64 MiB 输入选取八个对齐范围。每个 4 MiB 范围按 16 KiB 批次读入目标。</p>
-<p>候选复用 Go 分片缓冲池，保留原有目录租约与 SDK 读取。下表记录公共范围读接口，Guest 的 mmap 与恢复时延见<a href="#candidate-guest-admission-overlap">端到端对照</a>。</p>
+<h4 id="{anchor}">{title}</h4>
+<p>每侧 1 个数据实例、12 GiB、8 CPU、24 GiB。目录占 1 CPU，使用通用计划和同步提交，压缩及可选校验关闭。四窗各 48 对，全部 6,144 次读回核对完整字节。每波并发 8，从 64 MiB 输入选取八个对齐范围。{batching}</p>
+<p>{detail}下表记录公共范围读接口，Guest 的 mmap 与恢复时延见<a href="#candidate-guest-admission-overlap">端到端对照</a>。</p>
 {decision}
-{chart(anchor,data,"同进程复用",(HEAD,POOL))}
-{table(("场景","基线 p95（ms）","候选 p50（ms）","候选 p95（ms）","候选减基线 p95 区间","候选减 Mooncake p95 区间","校正 Mooncake 后的 p95 变化区间","候选吞吐 p50（MiB/s）"),rows)}
+{chart(anchor,data,"同进程复用",revisions,names)}
+{table(("场景",f"{baseline} p95（ms）",f"{candidate} p50（ms）",f"{candidate} p95（ms）",f"{candidate}减{baseline} p95 区间",f"{candidate}减 Mooncake p95 区间","校正 Mooncake 后的 p95 变化区间",f"{candidate}吞吐 p50（MiB/s）"),rows)}
 <details><summary>范围读三个阶段</summary>
-{table(("阶段","基线 p95（ms）","候选 p95（ms）"),phase_rows)}
+{table(("阶段",f"{baseline} p95（ms）",f"{candidate} p95（ms）"),phase_rows)}
 <p>读阶段覆盖 SDK 交付和目标缓冲区复制。打开与关闭 reader 覆盖目录租约及适配层工作。各阶段 p95 分开计算。</p>
 </details>
 </section>''')
@@ -602,10 +622,23 @@ def guest_http_input(root):
         row = records[witness["pair"], "yuanrong", "fresh_frontend"]
         assert row["variant"] == arm and witness["ready_sha256"] == row["fresh_ready_sha256"]
         assert any(span["bytes"] >= 4 << 20 for card in witness["shared_memfd_files"] for span in card["overlaps"])
-    tail_context, device = (read(root, name) for name in ("http-tail-context.json", "device-context.json"))
-    assert tail_context["status"] == "PASS" and tail_context["pairs"] == device["pairs"] == count
-    for detail in (tail_context, device):
+    tail_context, device, create, controls = (read(root, name) for name in (
+        "http-tail-context.json", "device-context.json", "cold-create-context.json", "control-phases.json"))
+    assert tail_context["status"] == controls["status"] == create["run_status"] == "PASS"
+    assert tail_context["pairs"] == device["pairs"] == controls["pairs"] == count
+    for detail in (tail_context, device, create):
         assert detail["summary_sha256"] == results["summary_sha256"] and detail["trace_sha256"] == upload["trace_file_sha256"]
+    assert controls["summary_sha256"] == results["summary_sha256"] and controls["source"] == results["source"]
+    assert controls["upload_phases_sha256"] == sha256((root / "upload-phases.json").read_bytes()).hexdigest()
+    assert len(create["cold_creates"]) == 80 and create["variant"] == "borrowed"
+    creates = {(r["pair"], r["provider"]): r for r in create["cold_creates"]}
+    assert len(creates) == 80
+    for (pair, side), row in creates.items():
+        actual = records[pair, side, "written_snapshot_readback"]
+        assert all(row[k] == actual[k] for k in ("variant", "create_ns", "complete_ns"))
+    for side in SIDES:
+        row = creates[create["pair"], side]
+        assert row["variant"] == "borrowed" and all(row[key] == value for key, value in create["rows"][side].items())
     tails = {(r["phase"], r["provider"]): r for r in tail_context["rows"]}
     assert len(tail_context["rows"]) == len(tails) == 6
     devices = {(r["pair"], r["provider"]): r["upload"] for r in device["rows"]}
@@ -614,10 +647,10 @@ def guest_http_input(root):
         sample = devices[r["pair"], r["provider"]]
         assert [sample["start_ns"], sample["end_ns"]] == r["upload_interval_unix_ns"]
         assert sample["duration_ns"] == r["sync_upload_ns"]
-    return results, summary, upload, groups, records, maps["witnesses"], tails, devices
+    return results, summary, upload, groups, records, maps["witnesses"], tails, devices, create, controls
 
 
-def guest_http_report(results, summary, upload, groups, records, witnesses, tail_context, devices):
+def guest_http_report(results, summary, upload, groups, records, witnesses, tail_context, devices, create, controls):
     anchor = "candidate-guest-parallel-warmup"
     data, e2e, phases, tails = {}, [], [], []
     comparisons = {row["case"]: row["cohorts"] for row in results["comparisons"]}
@@ -664,11 +697,22 @@ def guest_http_report(results, summary, upload, groups, records, witnesses, tail
                                f'<code>{escape(name)}</code> · {(interval[1]-interval[0])/1e6:,.2f}', *disk))
     headers = ("串行 p50", "串行 p95", "并行 p50", "并行 p95")
     serial_maps, parallel_maps = (len(witnesses[arm]["shared_memfd_files"]) for arm in ARMS)
+    create_charts, create_rows, _ = cold_create_metrics(create)
+    data.update(create_charts)
+    writes = [controls["cohorts"][arm]["values"] for arm in ARMS]
+    checkpoint_rows = [(label, *(paired([group[side][key][q + "_ns"] / 1e6 for side in SIDES])
+                                  for group in writes for q in ("p50", "p95"))) for key, label in STAGES]
+    snapshot_pair, = [r for r in controls["cohorts"]["borrowed"]["paired"] if r["pair"] == worst]
+    upload_breakdown = [(label, paired([snapshot_pair[side][key] / 1e6 for side in SIDES]))
+                        for key, label in (("total_ns", "快照 API"), *STAGES)]
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">目录并行预热的 Guest 端到端复验</h4>
 <p>天梯共 40 对，每版 20 对。两版均用 8 条空闲连接，每侧 1 个数据实例和 12 GiB 载荷容量。160 次原制品恢复和 80 次空 XFS 缓存的新快照恢复均通过 4 MiB 字节校验。</p>
 {chart(anchor,data,"复用前端恢复至完整读回",(HEAD,PARALLEL_WARMUP))}
 {table(("场景（ms）",*headers,"并行候选 p95 元戎减 Mooncake 95% 区间"),e2e)}
+<details><summary>新快照空缓存恢复的 Create 分段</summary>
+{table(("阶段（ms）",*headers,f"第 {create['pair']} 对 · 元戎 / Mooncake"),create_rows)}
+</details>
 <h5>Guest 文件 HTTP 请求分段</h5>
 <p>响应头等待包含连接、TLS、重试及服务端返回响应头之前的工作。响应体阶段覆盖传输、读取和 SDK 返回。各阶段按试次分别计算 p50、p95。</p>
 {table(("HTTP 阶段（ms）",*headers),phases)}
@@ -677,6 +721,10 @@ def guest_http_report(results, summary, upload, groups, records, witnesses, tail
 <h5>同步上传差值最大的试次</h5>
 <p>并行组第 {worst} 对的最晚完成制品及磁盘状态如下。磁盘值来自该阶段覆盖的 sda 一秒采样。</p>
 {table(("后端","同步上传（ms）","最后完成制品及耗时（ms）","sda 使用率（%）","sda 写入等待（ms）"),upload_details)}
+<details><summary>快照 API 的编排与上传分段</summary>
+{table(("阶段（ms）",*headers),checkpoint_rows)}
+{table((f"第 {worst} 对 · 阶段（ms）","元戎 / Mooncake"),upload_breakdown)}
+</details>
 <p>目录准入、SDK 写入和 WAL 锁等待的精细归因见<a href="#candidate-guest-storage-wal">同次上传分段</a>。</p>
 <p>本轮串行和并行组分别核对了 {serial_maps} 和 {parallel_maps} 个元戎 worker 与编排器 SDK 的共享 memfd，匹配设备号、inode 和偏移区间。部署角色及缓存复制边界见<a href="#candidate-guest-admission-overlap">同节点部署图</a>。</p>
 </section>''')
@@ -684,7 +732,7 @@ def guest_http_report(results, summary, upload, groups, records, witnesses, tail
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "cache", "cache-warmup", "progressive", "warmup"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "cache", "cache-warmup", "progressive", "range-batch", "warmup"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     args = parser.parse_args()
@@ -694,8 +742,8 @@ if __name__ == "__main__":
         guest_http_report(*guest_http_input(args.proof))
     elif args.kind in ("cache", "cache-warmup"):
         cache_report(cache_input(args.proof, parallel=args.kind == "cache-warmup"))
-    elif args.kind == "progressive":
-        progressive_report(args.proof)
+    elif args.kind in ("progressive", "range-batch"):
+        progressive_report(args.proof, by_batch=args.kind == "range-batch")
     elif args.idle_proof is not None:
         warmup_report(args.proof, args.idle_proof)
     else:

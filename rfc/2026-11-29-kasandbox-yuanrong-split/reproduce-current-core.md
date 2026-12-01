@@ -12,6 +12,8 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 ### 当前文件范围
 
+原 #258 的 `31bc202` 以 `7e8d1b8` 为基线，涉及 96 个文件，其中 `packages/` 68 个、`tests/` 16 个、`migrate-tool/` 7 个、`docs/` 1 个和根目录 4 个。#300 按更新后的社区基线保留独立模块、部署和单测入口。编排器的薄接入和性能验证在各自工作区维护。
+
 以社区 `199dcfb` 为基线，用 `git diff --numstat` 统计 PR `54e5d8b`、首分片候选 `f24ce0d` 和并行预热候选 `539af5f`。三版的路径集合完全一致。
 
 | 职责 | 文件数 | PR 增加行 | 首分片候选增加行 | 并行预热候选增加行 |
@@ -31,6 +33,7 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 ```bash
 git ls-remote yche refs/heads/codex/yuanrong-core-kas
+git diff --name-only 7e8d1b8...31bc202
 git diff --name-only 199dcfb...54e5d8b
 git rev-parse 54e5d8b:storage-yr 0b3eaf5:storage-yr 3dbdafa:storage-yr 3bd5a27:storage-yr
 ```
@@ -314,16 +317,23 @@ ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - 
   < scripts/analysis/perf/kas_guest_cold_create_context.py > "$proof/http-tail-context.json"
 ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --profile-prefix gion201" \
   < scripts/analysis/perf/kas_guest174_device_context.py > "$proof/device-context.json"
+ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --profile-prefix gion201" \
+  < scripts/analysis/perf/kas_guest_cold_create_context.py > "$proof/cold-create-context.json"
+python3 -B scripts/analysis/perf/kas_guest_checkpoint_controls.py "$proof/summary.json" "$proof/upload-phases.json" > "$proof/control-phases.json"
 python3 -B scripts/analysis/perf/kas_admission_overlap_report.py guest-http "$proof" > "$proof/guest-http.html"
 ```
 
-HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配。缓存覆盖取 Create 结束至 Delete 开始区间内已记录的范围读和缓存跨度并集。上传分段按同一 Checkpoint RPC 对齐，磁盘指标来自覆盖该次上传的 sda 一秒采样。
+HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配。缓存覆盖取 Create 结束至 Delete 开始区间内已记录的范围读和缓存跨度并集。新快照的 Create 分段另按冷前端的 RPC 和 envd 就绪区间归约。上传分段按同一 Checkpoint RPC 对齐，磁盘指标来自覆盖该次上传的 sda 一秒采样。
+
+201 第 6 对的快照 API 为元戎 / Mooncake 2,163.09 / 1,038.39 ms。逐项归约得到编排器快照准备 974.23 / 452.15 ms、等待 envd 683.22 / 426.74 ms、本地元数据更新 130.61 / 9.29 ms、同步上传 162.94 / 63.17 ms。两侧最后完成的制品均为内存数据体，实际耗时 162.61 / 63.00 ms。同步上传覆盖的一秒内，sda 使用率为 94.9% / 11.1%。这组逐请求数据保留在正式分位数之外单列。
 
 202 在 `/home/worktrees/kas-cache-parallel-warmup202/bench` 等待 201 完成读回、共享映射核对及后端回收，再以 `f24ce0d / 539af5f / 539af5f / f24ce0d` 做缓存四窗。两版都用 8 条空闲连接。沿用 191 的四实例、12 GiB 总载荷、每场景 48 对、相同输入和限定驻留的清理规则。验证 32 KiB C8 整读、4 MiB C1 Put、16 MiB C8 文件写的首波和复用，计划 13,056 次字节校验。脚本清单 SHA-256 为 `21ff60d838f88b9f9f10ad0e16974801921e46b71725cd4fa745ac134862915e`。
 
 202 成功后，在天梯的 `bench` 目录执行 `sha256sum -c scripts.sha256`、`sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`。报告入口为 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py cache-warmup PROOF_DIR`，所用收据为 `bench/{terminal,results.sha256,windows.jsonl,summary.json}` 与 `warmup202-{1,2,3,4}/client-memory-*.json`。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
 
 203 在 `/home/worktrees/kas-range-read-batch203` 等待缓存四窗退出并校验结果。沿用 198 的 4 MiB 对齐范围、一实例、并发 8、64 MiB 固定输入和 8 条目录空闲连接。只变更公共 range reader 的目标切片大小，顺序为 16 / 4,096 / 4,096 / 16 KiB，两侧每窗使用同一读取批量。两侧分别记录 reader 打开、读取、关闭、波次及完整字节校验，按样本核对实际批量和偏移，并核对四窗使用同一个 `539af5f` 验证器产物。输入清单 SHA-256 为 `ac61f78ba1e3e5a22b13ff2dcdbcab1a3d26d55b69125ad933d8632561b5ed35`。这轮计量公共 API 的目标缓冲填充成本，单独保留 Guest 的 XFS mmap、渐进唤醒和实际读回结果。
+
+203 成功后，在天梯运行目录执行 `sha256sum -c inputs.sha256`、`sha256sum -c results.sha256` 和 `python3 -B range194-reduce.py | cmp - summary.json`。将 `terminal`、`results.sha256`、`summary.json` 和 `windows.jsonl` 拷至 `PROOF_DIR`，用 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py range-batch PROOF_DIR` 生成带分段、吞吐和配对区间的图表。
 
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
