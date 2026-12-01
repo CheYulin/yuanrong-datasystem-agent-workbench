@@ -296,6 +296,8 @@ ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - 
 
 198 的网页提交为 `04b38bfa3c9716b102db168544d7ac6a4dd9a40a`，部署文件 SHA-256 为 `8dc120f754f9353bc4a5cce536494ee54a3d8ee520c7d043e414e4201fea75d0`。已核对公网章节正文及交互图表。
 
+PR #300 已补充 198 的首波和复用范围读数据及 6,144 次正确读回。正文从 19,750 增至 19,948 个 UTF-16 单元，保存后重新加载核对了数值和链接。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300)
+
 199 从同一编排器工作树分别链接 `f24ce0d` 和 `539af5f`，核对 Go 模块归属、运行时依赖和实际 ELF，终态为 `verify=0`。构建目录为 `/home/worktrees/kas-guest-parallel-build199`，输入清单 SHA-256 为 `e123ab0101206b9a8cc19205748d410ff04162e576514e84767d941a46b679da`。
 
 Guest 对照沿用 190 的 40 对协议，两版均用 8 条空闲连接，保留 24 个制品和每侧一个数据实例，按试次保留模板缓存介质记录。每次 4 MiB 回读记录请求准备、等待响应头、读取响应体至 SDK 返回，同时检查字节、新快照空缓存回读、清理和共享映射。200 的切换脚本仍引用旧前端名，计时前遇到已监听端口，0 对完成。原前端继续运行，临时后端及 PostgreSQL 退出。200 的日志保存在 `/home/worktrees/kyrmeta29/guest200-catalog-warmup`。
@@ -334,6 +336,8 @@ HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配�
 202 在 `/home/worktrees/kas-cache-parallel-warmup202/bench` 等待 201 完成读回、共享映射核对及后端回收，再以 `f24ce0d / 539af5f / 539af5f / f24ce0d` 做缓存四窗。两版都用 8 条空闲连接。沿用 191 的四实例、12 GiB 总载荷、每场景 48 对、相同输入和限定驻留的清理规则。验证 32 KiB C8 整读、4 MiB C1 Put、16 MiB C8 文件写的首波和复用，计划 13,056 次字节校验。脚本清单 SHA-256 为 `21ff60d838f88b9f9f10ad0e16974801921e46b71725cd4fa745ac134862915e`。
 
 202 成功后，在天梯的 `bench` 目录执行 `sha256sum -c scripts.sha256`、`sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`。报告入口为 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py cache-warmup PROOF_DIR`，所用收据为 `bench/{terminal,results.sha256,windows.jsonl,summary.json}` 与 `warmup202-{1,2,3,4}/client-memory-*.json`。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
+
+201 与 202 都通过后，从同一组完整收据生成 PR 表格。先发布 `guest-http` 与 `cache-warmup` 的网页章节并检查锚点，再使用 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py pr-summary "$guest_proof" --cache-proof "$cache_proof"`。摘要包含五项 Guest 和六项缓存 p50/p95、同窗 p95 配对差值区间及上轮复验链接。
 
 203 在 `/home/worktrees/kas-range-read-batch203` 等待缓存四窗退出并校验结果。沿用 198 的 4 MiB 对齐范围、一实例、并发 8、64 MiB 固定输入和 8 条目录空闲连接。只变更公共 range reader 的目标切片大小，顺序为 16 / 4,096 / 4,096 / 16 KiB，两侧每窗使用同一读取批量。两侧分别记录 reader 打开、读取、关闭、波次及完整字节校验，按样本核对实际批量和偏移，并核对四窗使用同一个 `539af5f` 验证器产物。输入清单 SHA-256 为 `ac61f78ba1e3e5a22b13ff2dcdbcab1a3d26d55b69125ad933d8632561b5ed35`。这轮计量公共 API 的目标缓冲填充成本，单独保留 Guest 的 XFS mmap、渐进唤醒和实际读回结果。
 

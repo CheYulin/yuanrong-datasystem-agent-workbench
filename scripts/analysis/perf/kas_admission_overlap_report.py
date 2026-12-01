@@ -751,11 +751,50 @@ def guest_http_report(results, summary, upload, groups, records, witnesses, tail
 </section>''')
 
 
+def pr_summary(guest_root, cache_root):
+    results, summary, upload, *_ = guest_http_input(guest_root)
+    cache = cache_input(cache_root, parallel=True)
+    comparisons = {r["case"]: r["cohorts"]["borrowed"] for r in results["comparisons"]}
+    effects = guest_p95_effects(summary, upload)
+    lines = [f"#### 并行目录预热候选 `{PARALLEL_WARMUP[:7]}`", "",
+             "天梯 Guest 每侧 1 实例、12 GiB，40 对均通过校验。缓存每侧 4 实例，四窗 13,056 次校验通过。两版均用 8 条空闲目录连接，开启同步提交。", "",
+             "| 场景 | 元戎 p50/p95 ms | Mooncake p50/p95 ms | p95 差 95% 区间 ms |",
+             "| --- | ---: | ---: | ---: |"]
+
+    def add(label, values, interval):
+        lo, hi = interval
+        yr, mc = [f"{p50:.2f}/{p95:.2f}" for p50, p95 in values]
+        lines.append(f"| {label} | {yr} | {mc} | [{lo:+.2f}, {hi:+.2f}] |")
+
+    for label, case, field in GUEST_CASES:
+        stat = comparisons[case][field]
+        gap, lo, hi = effects[label]["candidate"]
+        assert abs(gap - (stat[SIDES[0]]["p95_ms"] - stat[SIDES[1]]["p95_ms"])) < .001
+        add(label, [(stat[side]["p50_ms"], stat[side]["p95_ms"]) for side in SIDES], (lo, hi))
+    cases = {(size, concurrency): label for size, concurrency, label in CACHE_CASES}
+    phases = {"first_wave": "首波", "reused_context": "复用"}
+    actual_cases = {(r["blob_kib"], r["concurrency"], r["phase"]) for r in cache["rows"]}
+    assert len(cache["rows"]) == len(actual_cases) and actual_cases == {(*case, phase) for case in cases for phase in phases}
+    for row in cache["rows"]:
+        label = cases[row["blob_kib"], row["concurrency"]] + " · " + phases[row["phase"]]
+        groups = row["groups"]
+        values = [groups[key]["latency_ms"] for key in ("yuanrong_prewarm", "mooncake_prewarm_windows")]
+        add(label, [(stat["p50"], stat["p95"]) for stat in values],
+            row["call_latency_paired_95_ms"]["direct_minus_concurrent_mooncake"]["p95"])
+    page = "https://yche.me/ops/kasandbox-pr258-split-20261129.html"
+    lines += ["", f"[Guest、分段和共享内存]({page}#candidate-guest-parallel-warmup) · "
+                  f"[缓存与吞吐]({page}#candidate-cache-parallel-warmup) · "
+                  f"[前一候选的 Guest]({page}#candidate-guest-admission-overlap) · "
+                  f"[前一候选的缓存]({page}#candidate-catalog-admission-overlap)"]
+    print("\n".join(lines))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "cache", "cache-warmup", "progressive", "range-batch", "warmup"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "cache", "cache-warmup", "progressive", "range-batch", "warmup", "pr-summary"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
+    parser.add_argument("--cache-proof", type=Path)
     args = parser.parse_args()
     if args.kind == "guest":
         guest_report(*guest_input(args.proof))
@@ -765,6 +804,10 @@ if __name__ == "__main__":
         cache_report(cache_input(args.proof, parallel=args.kind == "cache-warmup"))
     elif args.kind in ("progressive", "range-batch"):
         progressive_report(args.proof, by_batch=args.kind == "range-batch")
+    elif args.kind == "pr-summary":
+        if args.cache_proof is None:
+            parser.error("--cache-proof is required for pr-summary")
+        pr_summary(args.proof, args.cache_proof)
     elif args.idle_proof is not None:
         warmup_report(args.proof, args.idle_proof)
     else:
