@@ -194,6 +194,8 @@ ssh tiantiyun-80c128g "python3 -B - '$run' '$probe' --complete" \
 
 186 的客户端进程已退出，原 cgroup 在退出回收时仍留空，导致 189、190 和 191 的初次等待结束。确认退出收据、`populated 0` 和空进程列表后，只移除该轮空 cgroup 并重启三个依赖项。各范围的 `attempt-01/` 保留首次等待记录。191 将退出记录的安装提前到等待 Guest 之前，输入及计时路径未改。
 
+报告使用 `kas_admission_overlap_report.py guest|cache PROOF_DIR` 读入独立复算的收据。Guest 章节核对版本、80 次空缓存读回和两版共享映射。缓存章节核对四窗哈希及每场景客户端内存收据。两节的表和 ECharts 均以同窗 Mooncake 为参照，标记各场景的 p95，缓存图同时显示吞吐。[报告生成器](../../scripts/analysis/perf/kas_admission_overlap_report.py)
+
 ## 早期归档与薄接入静态复建
 
 本次只做本机实验目录的静态组合，未运行 Go、构建或服务。固定归档与薄补丁得到的源码指纹，与已通过的 consumer-02 / smoke-03 完全一致；这不冒充一次新的“归档组合编译通过”。

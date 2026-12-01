@@ -1,0 +1,221 @@
+"""Render verified Guest190 and cache191 fragments for the KAS review report."""
+
+import argparse
+from hashlib import sha256
+from html import escape
+import json
+from math import ceil
+from pathlib import Path
+from statistics import median
+
+
+BASE = "95078042fb73e32c2ac8e1b2c6b09a27d0c08dff"
+HEAD = "f24ce0d5aea2464662d838c3fed4480e7906f673"
+SIDES = ("yuanrong", "mooncake")
+ARMS = ("baseline", "borrowed")
+GUEST_CASES = (
+    ("前端启动至完整读回", "fresh_frontend", "start_plus_read_ns"),
+    ("复用前端恢复至完整读回", "reused_frontend_new_vm", "complete_ns"),
+    ("快照 API", "snapshot_write", "snapshot_ns"),
+    ("同步上传", "snapshot_write", "upload_ns"),
+    ("新快照空缓存读回", "snapshot_write", "cold_restore_ns"),
+)
+CACHE_CASES = (
+    (32, 8, "32 KiB 整读 · 并发 8"),
+    (4096, 1, "4 MiB 写入 · 并发 1"),
+    (16384, 8, "16 MiB 文件写入 · 并发 8"),
+)
+STAGES = (
+    ("snapshot_prepare_ns", "编排器快照准备"),
+    ("wait_for_envd_ns", "等待 envd"),
+    ("prefetch_read_ns", "读取预取记录"),
+    ("local_metadata_ns", "前端本地元数据更新"),
+    ("sync_upload_ns", "适配层及后端同步上传"),
+    ("upload_finish_ns", "通知上传完成"),
+)
+
+
+def read(root, file):
+    return json.loads((root / file).read_bytes())
+
+
+def verify(root, *receipts):
+    for receipt in receipts:
+        for line in (root / receipt).read_text().splitlines():
+            digest, name = line.split()
+            assert sha256((root / name).read_bytes()).hexdigest() == digest
+
+
+def paired(pair, higher=False):
+    yr, mc = pair
+    color = "" if yr == mc else "split-ok" if (yr > mc) == higher else "split-bad"
+    return f'<span class="{color}">{yr:,.2f}</span> / {mc:,.2f}'
+
+
+def table(columns, rows):
+    heads = "".join(f'<th scope="col">{escape(c)}</th>' for c in columns)
+    body = "".join(f'<tr><th scope="row">{escape(name)}</th>'
+                   + "".join(f"<td>{cell}</td>" for cell in values) + "</tr>" for name, *values in rows)
+    return f'<div class="split-scroll" tabindex="0"><table><thead><tr>{heads}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+def chart(anchor, data, default):
+    options = "".join(f'<option{" selected" if name == default else ""}>{escape(name)}</option>' for name in data)
+    return f'''<div class="split-controls"><label for="{anchor}-case">场景</label><select id="{anchor}-case">{options}</select>
+<label for="{anchor}-metric">指标</label><select id="{anchor}-metric"></select></div>
+<figure><div class="split-chart" id="{anchor}-chart" style="height:320px" role="img" aria-label="元戎与同组 Mooncake 对比"></div>
+<figcaption>元戎较快标绿，较慢标红。配对数和时延见下表。</figcaption></figure>
+<script>
+(() => {{
+  const id={json.dumps(anchor)}, data={json.dumps(data, ensure_ascii=False)};
+  function init() {{
+    const node=document.getElementById(id+'-chart');
+    const scene=document.getElementById(id+'-case'), metric=document.getElementById(id+'-metric');
+    if (!window.echarts) {{ node.textContent='数据见表。'; return; }}
+    const view=echarts.init(node);
+    function draw() {{
+      const {{pairs,unit,higher}}=data[scene.value][metric.value];
+      const series=['元戎','Mooncake'].map((name,i)=>({{name,type:'bar',data:pairs.map(([y,m])=>({{
+        value:i ? m : y,
+        itemStyle:{{color:i ? '#a8b4c4' : y===m ? '#64748b' : (y>m)===higher ? '#15803d' : '#b91c1c'}}
+      }}))}}));
+      view.setOption({{legend:{{}},grid:{{top:45,left:80,right:18,bottom:37}},
+        tooltip:{{trigger:'axis',valueFormatter:v=>v.toFixed(2)+' '+unit}},
+        xAxis:{{type:'category',data:['{BASE[:7]} 基线','{HEAD[:7]} 候选']}},
+        yAxis:{{type:'value',name:unit}},series}},true);
+    }}
+    function choose() {{
+      const labels=Object.keys(data[scene.value]), previous=metric.value;
+      metric.replaceChildren(...labels.map(label=>new Option(label,label)));
+      metric.value=labels.includes(previous) ? previous : 'p95';
+      draw();
+    }}
+    choose(); scene.addEventListener('change',choose); metric.addEventListener('change',draw);
+    if (window.ResizeObserver) new ResizeObserver(()=>view.resize()).observe(node);
+    else window.addEventListener('resize',()=>view.resize());
+  }}
+  if (document.readyState==='complete') init(); else window.addEventListener('load',init,{{once:true}});
+}})();
+</script>'''
+
+
+def series(pairs, unit="ms", higher=False):
+    return {"pairs": pairs, "unit": unit, "higher": higher}
+
+
+def guest_input(root):
+    assert (root / "terminal").read_text().strip() == "bench=0 cleanup=0"
+    assert (root / "controller-terminal").read_text().strip() == "reduce=0"
+    verify(root, "results.sha256", "independent-results.sha256")
+    results, controls, summary, cold, maps, upload = (
+        read(root, name) for name in ("comparison.json", "control-phases.json", "summary.json",
+                                      "cold-replay.json", "shared-memfd-observation.json", "upload-phases.json"))
+    assert results["status"] == controls["status"] == cold["status"] == maps["status"] == "PASS"
+    assert results["source"] == controls["source"] == dict(zip(ARMS, (BASE, HEAD)))
+    assert results["summary_sha256"] == controls["summary_sha256"] == cold["summary_sha256"]
+    assert results["summary_sha256"] == sha256((root / "summary.json").read_bytes()).hexdigest()
+    assert controls["upload_phases_sha256"] == sha256((root / "upload-phases.json").read_bytes()).hexdigest()
+    assert results["pairs"] == controls["pairs"] == 40 and results["restores"] == summary["reclaimed_trial_caches"] == 160
+    assert results["snapshots"] == results["cold_snapshots"] == len(cold["cold_readbacks"]) == 80
+    assert summary["file_bytes"] == 4 << 20 and summary["objects"] == 24 and results["inline_prefetch_reads"] == 0
+    assert set(maps["witnesses"]) == set(ARMS)
+    for arm, witness in maps["witnesses"].items():
+        assert witness["kas"] == results["source"][arm] and witness["shared_memfd_files"]
+        assert witness["elf_sha256"] == summary["orchestrator_sha256_by_variant"][arm]
+    return results, controls, summary, maps, upload
+
+
+def guest_report(results, controls, summary, maps, upload):
+    anchor = "candidate-guest-admission-overlap"
+    by_case = {row["case"]: row for row in results["comparisons"]}
+    data, rows = {}, []
+    for label, case, field in GUEST_CASES:
+        arms = [by_case[case]["cohorts"][arm][field] for arm in ARMS]
+        data[label] = {q: series([[arm[p][q + "_ms"] for p in SIDES] for arm in arms]) for q in ("p50", "p95")}
+        pairs = [paired(data[label][q]["pairs"][i]) for i in range(2) for q in ("p50", "p95")]
+        low, high = arms[1]["paired_ratio_bootstrap_95"]
+        rows.append((label, *pairs, f'{arms[1]["median_paired_ratio"]:.3f} [{low:.3f}, {high:.3f}]'))
+    candidate = controls["cohorts"]["borrowed"]
+    phase_rows = [(label, *(paired([candidate["values"][p][key][q + "_ns"] / 1e6 for p in SIDES])
+                             for q in ("p50", "p95"))) for key, label in STAGES]
+    for key, label in (("create_ns", "复用前端 · 启动 Guest"), ("connect_ns", "复用前端 · 建连"),
+                       ("file_read_ns", "复用前端 · 文件读回")):
+        values = [sorted(r[key] / 1e6 for r in summary["rows"] if r["variant"] == "borrowed"
+                         and r["phase"] == "reused_frontend_new_vm" and r["provider"] == p) for p in SIDES]
+        assert all(len(v) == 20 for v in values)
+        phase_rows.append((label, paired([median(v) for v in values]), paired([v[ceil(.95 * len(v)) - 1] for v in values])))
+    worst = max(candidate["paired"], key=lambda row: row["delta_ns"]["sync_upload_ns"])
+    attempts = {r["provider"]: r for r in upload["rows"] if r["pair"] == worst["pair"]}
+    artifacts = []
+    for provider in SIDES:
+        intervals = attempts[provider]["artifact_intervals_unix_ns"]
+        name, (start, end) = max(intervals.items(), key=lambda item: item[1][1])
+        artifacts.append(f"<code>{escape(name)}</code> {(end-start)/1e6:,.2f} ms")
+    shared = [len(maps["witnesses"][arm]["shared_memfd_files"]) for arm in ARMS]
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">共享缓冲区预填充的 Guest 对照</h4>
+<p>天梯同节点 ABBA 40 对。每侧 12 GiB，元戎 1 worker、1 Coordinator、1 PostgreSQL，Mooncake 1 pool、1 Master。固定 24 份制品和 XFS 缓存。目录使用同步提交、FD0、两条空闲连接和通用计划，inline 预取元数据关闭。</p>
+<p>160 次恢复与 80 次独立前端空缓存回读均校验 4 MiB。两个元戎版本分别确认 {shared[0]} 和 {shared[1]} 个共享 memfd 文件。候选将首个完整分片直接读进未发布的 SDK 缓冲区，收到目录提交确认后才发布。Guest VMM 和目标文件读回的时延单独统计。</p>
+{chart(anchor,data,"快照 API")}
+{table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选配对比中位数及 95% 区间"),rows)}
+<details><summary>候选读写分段和慢上传样本</summary>
+{table(("阶段","元戎 / Mooncake p50（ms）","元戎 / Mooncake p95（ms）"),phase_rows)}
+<p>上传差值最大的候选试次为第 {worst["pair"]} 对，同步上传 {paired([worst[p]["sync_upload_ns"]/1e6 for p in SIDES])} ms。最后完成的制品为元戎 {artifacts[0]}、Mooncake {artifacts[1]}。制品跨度含本地取数、适配层及后端，底层 WAL 与 SDK 的独立测量见<a href="#candidate-guest-storage-wal">前次分段诊断</a>。各阶段分位数独立计算。</p>
+</details>
+</section>''')
+
+
+def cache_input(root):
+    bench = root / "bench"
+    assert (bench / "terminal").read_text().strip() == "verify=0"
+    verify(bench, "results.sha256")
+    report = read(bench, "summary.json")
+    assert report["status"] == "PASS" and report["samples"] == 13056 and report["windows"] == 4
+    assert report["source"] == {"baseline": BASE, "prewarm": HEAD}
+    assert report["pool_min_idle_by_variant"] == {"baseline": 2, "prewarm": 2}
+    assert report["windows_sha256"] == sha256((bench / "windows.jsonl").read_bytes()).hexdigest()
+    for window in range(1, 5):
+        for size, _, _ in CACHE_CASES:
+            mem = read(root / f"overlap191-{window}", f"client-memory-{size}.json")
+            assert mem["oom_kill"] == 0 and mem["limit_bytes"] == (20 if size == 16384 else 8) << 30
+    return report
+
+
+def cache_report(report):
+    anchor = "candidate-catalog-admission-overlap"
+    reports = {(r["blob_kib"], r["concurrency"], r["phase"]): r for r in report["rows"]}
+    assert len(reports) == 6
+    groups = (("yuanrong_baseline", "mooncake_baseline_windows"), ("yuanrong_prewarm", "mooncake_prewarm_windows"))
+    rows, data = [], {}
+    for size, concurrency, name in CACHE_CASES:
+        for phase, label in (("first_wave", "首波"), ("reused_context", "复用")):
+            row = reports[size, concurrency, phase]
+            stats = row["groups"]
+            assert all(stats[g]["latency_ms"]["n"] == 96 * concurrency and
+                       stats[g]["throughput_mib_s"]["n"] == 96 for pair in groups for g in pair)
+            scene = f"{name} · {label}"
+            data[scene] = {q: series([[stats[g]["latency_ms"][q] for g in group] for group in groups])
+                           for q in ("p50", "p95", "p99")}
+            throughputs = [[stats[g]["throughput_mib_s"]["p50"] for g in group] for group in groups]
+            data[scene]["吞吐 p50"] = series(throughputs, "MiB/s", True)
+            low, high = row["call_latency_paired_95_ms"]["direct_minus_concurrent_mooncake"]["p95"]
+            rows.append((scene, paired(data[scene]["p95"]["pairs"][0]), paired(data[scene]["p50"]["pairs"][1]),
+                         paired(data[scene]["p95"]["pairs"][1]), f"[{low:+.2f}, {high:+.2f}]", paired(throughputs[1], True)))
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">共享缓冲区预填充的缓存四窗结果</h4>
+<p>两版各两窗，每窗每场景 48 对，共 13,056 次字节校验。两侧各 4 数据实例、12 GiB、8 CPU、24 GiB，元戎另有 Coordinator 和目录，目录占 2 CPU。压缩、可选载荷校验和 FD 预热均关闭，目录保留同步提交和通用计划。</p>
+<p>16 MiB 用例每 8 对试次读回完成后，两侧同样清理该批写入，清理不计入 API 时延。每批每侧新增 2 GiB 逻辑数据。接近容量上限时的分配失败另行记录。</p>
+{chart(anchor,data,"16 MiB 文件写入 · 并发 8 · 首波")}
+{table(("场景","基线 p95（ms）","候选 p50（ms）","候选 p95（ms）","候选减同窗 Mooncake p95 差值 95% 区间（ms）","候选吞吐 p50（MiB/s）"),rows)}
+</section>''')
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("kind", choices=("guest", "cache"))
+    parser.add_argument("proof", type=Path)
+    args = parser.parse_args()
+    if args.kind == "guest":
+        guest_report(*guest_input(args.proof))
+    else:
+        cache_report(cache_input(args.proof))
