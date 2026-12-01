@@ -77,7 +77,7 @@ python3 -B scripts/analysis/perf/kas_guest_request_phases.py "$proof" > "$proof/
 shasum -a 256 "$proof/"{upload-phases,request-phases}.json
 ```
 
-制品跨度归约 SHA-256 为 `28c4cec6de271607583396cb726914de55ffcffd25003cab7972d8cc3b893325`，逐请求阶段归约为 `e9aad8053b731e65df25d3329c80f648556625e600d89b6cbc2b4b70ae3da7be`。[同步上传补测](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-upload-spans)
+复算固定 JSON 字段顺序。制品跨度 SHA-256 为 `aac6c31bb4e593ce74f6024718d6275a27f100085c331c1f2313a3206ae48fd6`，逐请求阶段归约为 `c18d9b1071473c46f11e6130575c308bf71923844c88d912f09ec4c532f8af70`。两次独立复算逐字节一致，与发布前归约的时序和统计相同。[同步上传补测](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-upload-spans)
 
 ## 早期归档与薄接入静态复建
 
