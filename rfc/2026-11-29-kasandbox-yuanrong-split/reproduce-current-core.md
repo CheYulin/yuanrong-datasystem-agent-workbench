@@ -345,6 +345,10 @@ HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配�
 
 天梯用 Go overlay 在精确运行时源码上通过两层代理回环、25 ms 已知服务端延迟、文件字节与非文件请求测试。收据在 `/home/tmp/kas-file-proxy-timing-proof.duYIAw`，清单 SHA-256 为 `2ac5f0c8856d4b8a939fd2b2321e3cafbc27b9e1417238a134fef998f0ecfbf1`。E2B 2.50.0 回环测试同时验证了已知响应头和响应体延迟、八项计时解析、缺失和重复指标的拒绝，以及 SDK hook 回收。完整 Guest 复验需要实际部署这组诊断二进制。
 
+诊断 runtime `dda8376420d9e7230221ed565b73b618fcb5d0db` 补充了流量架构及探针配置，并将 envd 提升到 `0.8.1`。天梯在 `/home/worktrees/kas-guest-http-timing207.IJxl5R` 排队构建，原 Guest 源树和 199 产物由 Go overlay 只读复用。输入清单已通过预检，SHA-256 为 `238f8d42632fd5ac02278444715048f9db400950af9c10a4ca31ff680b182155`。构建等待现有 Guest、缓存、范围读和 Firecracker 控制器退出，完成时检查 `terminal=verify=0`、`artifacts.sha256`、元戎 Go 模块归属和三个诊断 ELF。
+
+现有模板内的 envd 为 `0.8.0`。单独替换前端二进制不会更新恢复出来的 Guest。诊断配置应同时设置 `HOST_ENVD_PATH` 为已校验的 `products/envd` 和 `ENVD_UPGRADE_TARGET=promoted`，用真实 Guest 的八项 `Server-Timing` 及 envd 升级日志确认成功。此复验应在 Create 结束后采集同样的 4 MiB 文件请求。两边使用相同的诊断 ELF 和升级设置，正式恢复分位数沿用无升级的对照。
+
 202 在 `/home/worktrees/kas-cache-parallel-warmup202/bench` 等待 201 完成读回、共享映射核对及后端回收，再以 `f24ce0d / 539af5f / 539af5f / f24ce0d` 做缓存四窗。两版都用 8 条空闲连接。沿用 191 的四实例、12 GiB 总载荷、每场景 48 对、相同输入和限定驻留的清理规则。验证 32 KiB C8 整读、4 MiB C1 Put、16 MiB C8 文件写的首波和复用，计划 13,056 次字节校验。脚本清单 SHA-256 为 `21ff60d838f88b9f9f10ad0e16974801921e46b71725cd4fa745ac134862915e`。
 
 202 成功后，在天梯的 `bench` 目录执行 `sha256sum -c scripts.sha256`、`sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`。报告入口为 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py cache-warmup PROOF_DIR`，所用收据为 `bench/{terminal,results.sha256,windows.jsonl,summary.json}` 与 `warmup202-{1,2,3,4}/client-memory-*.json`。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
