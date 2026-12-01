@@ -158,6 +158,8 @@ ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - 
 
 第 6 对从同一请求的原始跨度复核，两侧同步上传为元戎 267.15 ms、Mooncake 125.93 ms。元戎内存数据体最后完成，耗时 266.80 ms。准入 117.19 ms 中 WAL 锁等待 109.44 ms，和另一 PostgreSQL 进程的 `fdatasync` 重叠 109.13 ms。发布 54.92 ms 中，41.29 ms 在等待 WAL 锁，9.95 ms 在本连接执行 `fdatasync`。这些是带探针的逐请求时间。天梯根卷与 `/home` 由同一块 `sda` 提供空间。
 
+178 完成 16 对。64 次原制品恢复、32 次新快照空缓存回读和 64 个试次缓存回收通过，两版元戎共享 memfd 通过。全部 32 次快照均有关键跨度，WAL 探针覆盖后 13 对。第 11 对同步上传为元戎 / Mooncake 434.62 / 70.07 ms。元戎内存体准入 262.97 ms，其中 WAL 锁等待 254.44 ms、SQL 执行 2.22 ms。发布段另等 WAL 锁 45.07 ms。独立复算的存储分段 SHA-256 为 `6efdf6d1d45efa6dffe0ca957634b20142358131edc28bb2a743b94888e65864`，WAL 分段为 `1598fe68260da0813ddd273308bd6676319d4cea0d1e36399fea26356f0c8138`。[逐试次图表与分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-storage-wal)
+
 ```bash
 run=/home/worktrees/kyrmeta29/guest178-storage-boundaries
 probe=/home/worktrees/kyrmeta29/guest178-pg-wal
@@ -170,11 +172,13 @@ ssh tiantiyun-80c128g "python3 -B - '$run' '$probe' --complete" \
 
 候选 `f24ce0d` 基于已测 `9507804`，单独保留 `ebe843b` 的首分片优化。目录同步登记意图时，文件上传可将首个完整的 4 MiB 分片读进共享 SDK 缓冲区。只有收到目录提交确认后才发布数据。变更涉及当前 PR 内的 4 个已有文件，PR 路径总数仍为 29。候选已推送独立分支。[候选源码](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-admission-overlap)
 
-天梯 `/home/worktrees/kas-admission-overlap179` 核对源码清单并运行模块 race、真实 PostgreSQL 与实际 SDK 标签验证。输入清单 SHA-256 为 `5277f9cd6740763956528efc0992d937039e3aabdf98da32d57faa8af41729a8`。
+天梯 `/home/worktrees/kas-admission-overlap179` 核对源码清单，模块 race、真实 PostgreSQL 与实际 SDK 标签验证均通过。首分片专项验证覆盖正常发布、提交应答丢失与缓冲不可用时回退。终态为 `verify=0 cleanup=0`。输入清单 SHA-256 为 `5277f9cd6740763956528efc0992d937039e3aabdf98da32d57faa8af41729a8`，结果清单为 `4bc189a6ab2a78bd059cefae64323921eb3b817c9db7169da72b63cda331cb8e`。
 
-`/home/worktrees/kas-admission-overlap180/bench` 依次执行 `9507804 / f24ce0d / f24ce0d / 9507804`，每窗同资源部署 4 个数据实例并使用 `/home` XFS。每窗每场景 48 对，覆盖 32 KiB C8 整读、4 MiB C1 Put 和 16 MiB C8 文件写的首波与复用，预计校验 13,056 次。压缩和可选载荷校验关闭，目录保持同步提交、`fdatasync`、通用计划及两条空闲连接。清单 SHA-256 为 `dc118619e5eb4b3224244f50625d6470d6e8cd2fb57c1c1058683a2ce175e371`。
+初轮 `/home/worktrees/kas-admission-overlap180/bench` 首窗整读和 Put 共 1,728 次读回通过。16 MiB 文件用例同时把 Blob 参数设为 16 MiB，驱动在入口校验中拒绝。保留 `window_1=1` 和后端退出收据。后续未构建的 181 和 182 保留前置校验的终态。
 
-矩阵后运行 `/home/worktrees/kyrmeta29/guest182-admission-overlap` 的 40 对端到端复验，基线和候选各 20 对。两版共用一份消费者覆盖配置，本地预取元数据更新均开启。每侧一个数据实例与 12 GiB。每次新快照分别换独立前端和空 XFS 缓存恢复，附带本节点 `memfd` 映射收据。构建输入清单 SHA-256 为 `bba01f6a799d8bdefe1af3f9c033cdb6d03c4b4bda9fe939120209a237a59397`，运行清单为 `2fa3d299cd2b33a485c8a0119f13a7d26548032ca304e5c7fd83cde14feab3c7`。
+修正轮 `/home/worktrees/kas-admission-overlap183/bench` 用 `--data-mib 16` 控制文件大小，把独立的 Blob 参数保持在 4 MiB 上限内。完整重跑 `9507804 / f24ce0d / f24ce0d / 9507804`，每窗同资源部署 4 个数据实例并使用 `/home` XFS。每窗每场景 48 对，覆盖 32 KiB C8 整读、4 MiB C1 Put 和 16 MiB C8 文件写的首波与复用，预计校验 13,056 次。两侧关闭压缩和可选载荷校验，目录保持同步提交、`fdatasync`、通用计划及两条空闲连接。清单 SHA-256 为 `4acd95eaffb3c10b9af948f453442b375e564f154a1e9b38eb0a9e503572e97a`。
+
+矩阵后运行 `/home/worktrees/kyrmeta29/guest185-admission-overlap` 的 40 对端到端复验，基线和候选各 20 对。两版共用一份消费者覆盖配置，本地预取元数据更新均开启。每侧一个数据实例与 12 GiB。每次新快照分别换独立前端和空 XFS 缓存恢复，附带本节点 `memfd` 映射收据。构建输入清单 SHA-256 为 `7085681e00c55714f08b669a54179e9d0deb46f03a04d7bd7bb6d9f851c7941f`，运行清单为 `686ae5817c3449e80997a75f0190a6b3bebd02b2a27c4806cca32e7cb884ff5a`。
 
 ## 早期归档与薄接入静态复建
 
