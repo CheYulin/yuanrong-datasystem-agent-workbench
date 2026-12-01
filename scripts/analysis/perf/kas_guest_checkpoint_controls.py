@@ -25,6 +25,8 @@ def partition(write, trace):
         "envd_upgrade_ns": controls["envd_upgrade_ns"],
         "local_metadata_ns": controls["local_metadata_ns"] or 0,
     }
+    if "inline_metadata_ns" in controls:
+        preupload["inline_metadata_ns"] = controls["inline_metadata_ns"] or 0
     stages = {
         "total_ns": base["total_ns"],
         "outside_handler_ns": base["outside_handler_ns"],
@@ -56,15 +58,40 @@ def potential_metadata_overlap_savings(trace):
     return sequential - overlap
 
 
+def cold_readbacks(writes, traces, restore_ready):
+    ready = {row["cold_ready_sha256"] for row in writes}
+    assert len(ready) == len(writes) and ready.isdisjoint(restore_ready)
+    readbacks = {}
+    for row in writes:
+        key = row["pair"], row["provider"]
+        controls = traces[key]["control_phases"]
+        inline = controls["inline_metadata_ns"] is not None
+        local = controls["local_metadata_ns"] is not None
+        fetched = row["fetched_metadata"]
+        assert len(fetched["sha256"]) == 64 and len(bytes.fromhex(fetched["sha256"])) == 32
+        assert row["cold_restore_ns"] > 0 and fetched["version"] > 1 and fetched["bytes"] > 0
+        assert fetched["prefetch_blocks"] >= 0
+        path = "local" if local else "no_hint"
+        if inline:
+            assert row["variant"] == "borrowed"
+            path = "fallback" if local else "inline"
+            if not local:
+                assert fetched["prefetch_blocks"] > 0
+        readbacks[key] = {"elapsed_ns": row["cold_restore_ns"], "metadata_path": path, **fetched}
+    return readbacks
+
+
 def report(summary_file, trace_file, completed_prefix):
     summary_raw, trace_raw = summary_file.read_bytes(), trace_file.read_bytes()
     summary, traces = map(json.loads, (summary_raw, trace_raw))
     rows = traces["rows"]
     count = len(rows) // 2
     assert len(rows) == 2 * count and 0 < count <= summary["pairs_complete"]
+    cold = "inline_metadata_ns" in rows[0]["control_phases"]
+    assert all(("inline_metadata_ns" in row["control_phases"]) == cold for row in rows)
     if not completed_prefix:
         assert count == summary["pairs_complete"] == summary["pairs_planned"] and summary["status"] == "PASS"
-        assert summary["reclaimed_trial_caches"] == 2 * count and not summary["cache_reclaim_errors"]
+        assert summary["reclaimed_trial_caches"] == (4 if cold else 2) * count and not summary["cache_reclaim_errors"]
         assert summary["original_config_preserved"] and summary["original_provider_idle"]
     expected = {(pair, side) for pair in range(1, count + 1) for side in PROVIDERS}
     trace_by_request = index(rows, expected, lambda row: row)
@@ -77,6 +104,8 @@ def report(summary_file, trace_file, completed_prefix):
         row["correct"] and row["cleanup"] and row["bytes"] == summary["file_bytes"]
         and row["sha256"] == summary["file_sha256"] for row in checked_restores
     )
+    if cold:
+        readbacks = cold_readbacks(writes, trace_by_request, {row["fresh_ready_sha256"] for row in checked_restores})
     stages = index(writes, expected, lambda row: partition(row, trace_by_request[row["pair"], row["provider"]]))
     modes = {pair: summary["variant_by_pair"][str(pair)] for pair in range(1, count + 1)}
     cohorts = {}
@@ -92,6 +121,12 @@ def report(summary_file, trace_file, completed_prefix):
         }
         for row in cohort["paired"]:
             row["potential_overlap_savings_ns"] = {p: trial_savings[p][row["pair"]] for p in PROVIDERS}
+            if cold:
+                row["cold_readback"] = {p: readbacks[row["pair"], p] for p in PROVIDERS}
+        if cold:
+            cohort["cold_readback_latency"] = {
+                p: latency([readbacks[pair, p]["elapsed_ns"] for pair in pairs]) for p in PROVIDERS
+            }
         cohorts[mode] = cohort
     return {
         "pairs": count,

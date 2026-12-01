@@ -96,6 +96,22 @@ ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - 
 
 逐请求分段区分快照准备、恢复至 envd 就绪、本地元数据更新、同步上传及通知。整盘 `sda` 计数按实际时间重叠加权，分辨率为 1 秒。局部重写与非元数据制品并行的节省量是沿用实测时长的模型，元数据制品仍须等待本地更新。
 
+### 复算预取元数据冷回读候选
+
+两版都绑定 `9507804`。唯一开关控制同步写快照时把预取提示直接交给上传逻辑。每版 8 对，任一后端的最近秩 p95 取本版该后端的最大值。实验说明使用中位数、原始配对及分段判断性能，32 次冷回读用于验证结果正确性。
+
+```bash
+run=/home/worktrees/kyrmeta29/guest176-prefetch-cold
+proof=$(mktemp -d)
+ssh tiantiyun-80c128g '/usr/bin/bash -s' \
+  < scripts/analysis/perf/kas_guest176_cold_replay.sh > "$proof/cold-replay.json"
+scp "tiantiyun-80c128g:$run/summary.json" "tiantiyun-80c128g:$run/upload-phases.json" "$proof/"
+python3 -B scripts/analysis/perf/kas_guest_checkpoint_controls.py "$proof/summary.json" "$proof/upload-phases.json" > "$proof/control-phases.json"
+shasum -a 256 "$proof/"{cold-replay,control-phases}.json
+```
+
+复算要求双后端退出和编排器恢复收据齐全、两版元戎的共享内存观察通过。每次快照用独立 XFS 空缓存就绪收据与对应的回收记录核对作用域，再把快照写入的 4 MiB 文件与实际恢复 SHA-256 核对。汇总单列冷回读时延，区分本地元数据更新、直接上传和回退。直接路径还要求从后端取回非空的预取块映射。
+
 ## 早期归档与薄接入静态复建
 
 本次只做本机实验目录的静态组合，未运行 Go、构建或服务。固定归档与薄补丁得到的源码指纹，与已通过的 consumer-02 / smoke-03 完全一致；这不冒充一次新的“归档组合编译通过”。
