@@ -299,6 +299,8 @@ Guest 对照沿用 190 的 40 对协议，两版均用 8 条空闲连接，保�
 
 201 复用 199 已校验的产物，在预检和切换流程使用同一个已验证的当前前端标识。控制器在 `/home/worktrees/kyrmeta29/guest201-catalog-warmup` 启动，脚本清单 SHA-256 为 `db03ed962069161bea0ec267d019f6534ce46e78015c4306ddc5920a217e9c91`，共享映射观察器清单为 `e040b1f58713ae5a79cc0463ed835fa171f15b681b1082f67db362187ae80208`。
 
+201 的实时共享映射收据已为 `PASS`。串行版第 4 对和并行版第 2 对均匹配到 16 个元戎 worker 与编排器 SDK 的 memfd。记录同时核对实际运行 ELF、设备号、inode 及重叠范围。
+
 201 结束后，按下列入口复算分段报告。汇总按三种恢复方式检查 240 次读回的文件内容、四项 HTTP 时长、按试次发布的快照对应关系，以及两版实际运行 ELF 与 memfd 共享范围。对每组先独立计算分位数，对长尾再在同一试次内拆解三段差值。端到端 p95 的区间按完整四对块重抽样。
 
 ```bash
@@ -309,6 +311,10 @@ ssh tiantiyun-80c128g "cd '$run' && tar -cf - terminal controller-terminal resul
   | tar -xf - -C "$proof"
 python3 -B scripts/analysis/perf/kas_admission_overlap_report.py guest-http "$proof" > "$proof/guest-http.html"
 ```
+
+202 在 `/home/worktrees/kas-cache-parallel-warmup202/bench` 等待 201 完成读回、共享映射核对及后端回收，再以 `f24ce0d / 539af5f / 539af5f / f24ce0d` 做缓存四窗。两版都用 8 条空闲连接。沿用 191 的四实例、12 GiB 总载荷、每场景 48 对、相同输入和限定驻留的清理规则。验证 32 KiB C8 整读、4 MiB C1 Put、16 MiB C8 文件写的首波和复用，计划 13,056 次字节校验。脚本清单 SHA-256 为 `21ff60d838f88b9f9f10ad0e16974801921e46b71725cd4fa745ac134862915e`。
+
+202 成功后，在天梯的 `bench` 目录执行 `sha256sum -c scripts.sha256`、`sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`。报告入口为 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py cache-warmup PROOF_DIR`，所用收据为 `bench/{terminal,results.sha256,windows.jsonl,summary.json}` 与 `warmup202-{1,2,3,4}/client-memory-*.json`。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
 
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 

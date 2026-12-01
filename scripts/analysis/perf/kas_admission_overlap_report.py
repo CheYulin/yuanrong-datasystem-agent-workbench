@@ -385,24 +385,31 @@ def guest_report(results, controls, summary, maps, upload, config, device, cold_
 </section>''')
 
 
-def cache_input(root):
+def cache_input(root, parallel=False):
     bench = root / "bench"
     assert (bench / "terminal").read_text().strip() == "verify=0"
     verify(bench, "results.sha256")
     report = read(bench, "summary.json")
     assert report["status"] == "PASS" and report["samples"] == 13056 and report["windows"] == 4
-    assert report["source"] == {"baseline": BASE, "prewarm": HEAD}
-    assert report["pool_min_idle_by_variant"] == {"baseline": 2, "prewarm": 2}
+    baseline, candidate = (HEAD, PARALLEL_WARMUP) if parallel else (BASE, HEAD)
+    assert report["source"] == {"baseline": baseline, "prewarm": candidate}
+    min_idle = 8 if parallel else 2
+    assert report["pool_min_idle_by_variant"] == {"baseline": min_idle, "prewarm": min_idle}
     assert report["windows_sha256"] == sha256((bench / "windows.jsonl").read_bytes()).hexdigest()
+    prefix = "warmup202" if parallel else "overlap191"
     for window in range(1, 5):
         for size, _, _ in CACHE_CASES:
-            mem = read(root / f"overlap191-{window}", f"client-memory-{size}.json")
+            mem = read(root / f"{prefix}-{window}", f"client-memory-{size}.json")
             assert mem["oom_kill"] == 0 and mem["limit_bytes"] == (20 if size == 16384 else 8) << 30
     return report
 
 
 def cache_report(report):
-    anchor = "candidate-catalog-admission-overlap"
+    sources = report["source"]
+    parallel = sources["prewarm"] == PARALLEL_WARMUP
+    anchor = "candidate-cache-parallel-warmup" if parallel else "candidate-catalog-admission-overlap"
+    title = "目录并行预热的缓存四窗结果" if parallel else "共享缓冲区预填充的缓存四窗结果"
+    warmup = "<p>两版都固定 8 条空闲连接，对照串行和并行准备目录计划。</p>\n" if parallel else ""
     reports = {(r["blob_kib"], r["concurrency"], r["phase"]): r for r in report["rows"]}
     assert len(reports) == 6
     groups = (("yuanrong_baseline", "mooncake_baseline_windows"), ("yuanrong_prewarm", "mooncake_prewarm_windows"))
@@ -422,10 +429,10 @@ def cache_report(report):
             rows.append((scene, paired(data[scene]["p95"]["pairs"][0]), paired(data[scene]["p50"]["pairs"][1]),
                          paired(data[scene]["p95"]["pairs"][1]), f"[{low:+.2f}, {high:+.2f}]", paired(throughputs[1], True)))
     print(f'''<section aria-labelledby="{anchor}">
-<h4 id="{anchor}">共享缓冲区预填充的缓存四窗结果</h4>
+<h4 id="{anchor}">{title}</h4>
 <p>两版各两窗，每窗每场景 48 对，共 13,056 次字节校验。两侧各 4 数据实例、12 GiB、8 CPU、24 GiB，元戎另有 Coordinator 和目录，目录占 2 CPU。压缩、可选载荷校验和 FD 预热均关闭，目录保留同步提交和通用计划。</p>
-<p>16 MiB 用例每 8 对试次读回完成后，两侧同样清理该批写入，清理不计入 API 时延。每批每侧新增 2 GiB 逻辑数据。接近容量上限时的分配失败另行记录。</p>
-{chart(anchor,data,"16 MiB 文件写入 · 并发 8 · 首波")}
+{warmup}<p>16 MiB 用例每 8 对试次读回完成后，两侧同样清理该批写入，清理不计入 API 时延。每批每侧新增 2 GiB 逻辑数据。接近容量上限时的分配失败另行记录。</p>
+{chart(anchor,data,"16 MiB 文件写入 · 并发 8 · 首波",(sources["baseline"],sources["prewarm"]))}
 {table(("场景","基线 p95（ms）","候选 p50（ms）","候选 p95（ms）","候选减同窗 Mooncake p95 差值 95% 区间（ms）","候选吞吐 p50（MiB/s）"),rows)}
 </section>''')
 
@@ -646,7 +653,7 @@ def guest_http_report(results, summary, upload, groups, records, witnesses):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "cache", "progressive", "warmup"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "cache", "cache-warmup", "progressive", "warmup"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     args = parser.parse_args()
@@ -654,8 +661,8 @@ if __name__ == "__main__":
         guest_report(*guest_input(args.proof))
     elif args.kind == "guest-http":
         guest_http_report(*guest_http_input(args.proof))
-    elif args.kind == "cache":
-        cache_report(cache_input(args.proof))
+    elif args.kind in ("cache", "cache-warmup"):
+        cache_report(cache_input(args.proof, parallel=args.kind == "cache-warmup"))
     elif args.kind == "progressive":
         progressive_report(args.proof)
     elif args.idle_proof is not None:
