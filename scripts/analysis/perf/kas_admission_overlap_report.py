@@ -120,22 +120,26 @@ def series(pairs, unit="ms", higher=False):
     return {"pairs": pairs, "unit": unit, "higher": higher}
 
 
-def guest_p95_gaps(summary, upload, draws=10000):
+def guest_p95_effects(summary, upload, draws=10000):
     count = summary["pairs_complete"]
     assert count >= 4 and count % 4 == 0
     order = [summary["variant_by_pair"][str(i)] for i in range(1, count + 1)]
     assert order == ["baseline", "borrowed", "borrowed", "baseline"] * (count // 4)
-    blocks = [(i+2, i+3) for i in range(0, count, 4)]
+    blocks = [tuple(range(i+1, i+5)) for i in range(0, count, 4)]
     rng = Random(190)
     resampled = [rng.choices(blocks, k=len(blocks)) for _ in range(draws)]
 
     def rank(values, percentile):
         return sorted(values)[ceil(percentile * len(values)) - 1]
 
-    def delta(indexed, block_order):
-        ids = [pair for block in block_order for pair in block]
-        yr, mc = (rank([indexed[pair, side] for pair in ids], .95) for side in SIDES)
-        return (yr-mc)/1e6
+    def effects(indexed, block_order):
+        gaps = []
+        for positions in ((0, 3), (1, 2)):
+            ids = [block[position] for block in block_order for position in positions]
+            yr, mc = (rank([indexed[pair, side] for pair in ids], .95) for side in SIDES)
+            gaps.append((yr-mc)/1e6)
+        baseline, candidate = gaps
+        return candidate, candidate - baseline
 
     results = {}
     for label, case, field in GUEST_CASES:
@@ -147,8 +151,10 @@ def guest_p95_gaps(summary, upload, draws=10000):
             source = [row for row in summary["rows"] if row["phase"] == case]
         indexed = {(r["pair"], r["provider"]): r[field] for r in source if r["pair"] <= count}
         assert len(indexed) == 2 * count
-        distribution = [delta(indexed, sample) for sample in resampled]
-        results[label] = (delta(indexed, blocks), rank(distribution, .025), rank(distribution, .975))
+        observed = effects(indexed, blocks)
+        distributions = zip(*(effects(indexed, sample) for sample in resampled))
+        results[label] = {name: (point, rank(values, .025), rank(values, .975))
+                          for name, point, values in zip(("candidate", "change"), observed, distributions)}
     return results
 
 
@@ -242,16 +248,18 @@ def guest_report(results, controls, summary, maps, upload, config, device, cold_
     anchor = "candidate-guest-admission-overlap"
     by_case = {row["case"]: row for row in results["comparisons"]}
     data, rows = {}, []
-    p95_gaps = guest_p95_gaps(summary, upload)
+    p95_effects = guest_p95_effects(summary, upload)
     for label, case, field in GUEST_CASES:
         arms = [by_case[case]["cohorts"][arm][field] for arm in ARMS]
         data[label] = {q: series([[arm[p][q + "_ms"] for p in SIDES] for arm in arms]) for q in ("p50", "p95")}
         pairs = [paired(data[label][q]["pairs"][i]) for i in range(2) for q in ("p50", "p95")]
         low, high = arms[1]["paired_ratio_bootstrap_95"]
-        diff, low95, high95 = p95_gaps[label]
+        diff, low95, high95 = p95_effects[label]["candidate"]
+        change, change_low, change_high = p95_effects[label]["change"]
         assert abs(diff - (data[label]["p95"]["pairs"][1][0] - data[label]["p95"]["pairs"][1][1])) < .001
+        assert abs(change - diff + (data[label]["p95"]["pairs"][0][0] - data[label]["p95"]["pairs"][0][1])) < .001
         rows.append((label, *pairs, f'{arms[1]["median_paired_ratio"]:.3f} [{low:.3f}, {high:.3f}]',
-                     f"[{low95:+,.2f}, {high95:+,.2f}]"))
+                     f"[{low95:+,.2f}, {high95:+,.2f}]", f"{change:+,.2f} [{change_low:+,.2f}, {change_high:+,.2f}]"))
     candidate = controls["cohorts"]["borrowed"]
     phase_rows = [(label, *(paired([candidate["values"][p][key][q + "_ns"] / 1e6 for p in SIDES])
                              for q in ("p50", "p95"))) for key, label in STAGES]
@@ -326,8 +334,8 @@ def guest_report(results, controls, summary, maps, upload, config, device, cold_
 </details>
 <details><summary>运行时对照配置</summary>{table(("配置","实测值"),configuration)}</details>
 {chart(anchor,data,"快照 API")}
-{table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选配对比中位数及 95% 区间","候选 p95 差值 95% 区间（ms）"),rows)}
-<p>p95 差值为候选元戎减同窗 Mooncake。区间按完整 ABBA 块重抽样，保留同一对请求与两侧先后顺序。区间跨零时，本轮尾部差异仍不确定。</p>
+{table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选配对比中位数及 95% 区间","候选 p95 差值 95% 区间（ms）","p95 差值变化及 95% 区间（ms）"),rows)}
+<p>p95 差值为各版元戎减同窗 Mooncake。差值变化为候选差值减基线差值。区间按完整 ABBA 块重抽样，保留请求配对及两侧顺序。区间跨零时，本轮尾部差异仍不确定。</p>
 <details><summary>候选读写分段和慢上传样本</summary>
 {table(("阶段","元戎 / Mooncake p50（ms）","元戎 / Mooncake p95（ms）"),phase_rows)}
 <p>候选的快照 API 差值在第 {slow_request["pair"]} 对最大，整体耗时 {paired([slow_request[p]["total_ns"]/1e6 for p in SIDES])} ms。表内按同一对请求的阶段差值排序。</p>
