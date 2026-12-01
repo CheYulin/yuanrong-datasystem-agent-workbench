@@ -12,6 +12,7 @@ from statistics import median
 
 BASE = "95078042fb73e32c2ac8e1b2c6b09a27d0c08dff"
 HEAD = "f24ce0d5aea2464662d838c3fed4480e7906f673"
+POOL = "11f6f36de8968cc1b332d7b4d28c745b87764f83"
 SIDES = ("yuanrong", "mooncake")
 ARMS = ("baseline", "borrowed")
 GUEST_CASES = (
@@ -63,8 +64,9 @@ def table(columns, rows):
     return f'<div class="split-scroll" tabindex="0"><table><thead><tr>{heads}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
-def chart(anchor, data, default):
+def chart(anchor, data, default, revisions=(BASE, HEAD)):
     options = "".join(f'<option{" selected" if name == default else ""}>{escape(name)}</option>' for name in data)
+    categories = json.dumps([f"{r[:7]} {name}" for r, name in zip(revisions, ("基线", "候选"))], ensure_ascii=False)
     return f'''<div class="split-controls"><label for="{anchor}-case">场景</label><select id="{anchor}-case">{options}</select>
 <label for="{anchor}-metric">指标</label><select id="{anchor}-metric"></select></div>
 <figure><div class="split-chart" id="{anchor}-chart" style="height:320px" role="img" aria-label="元戎与同组 Mooncake 对比"></div>
@@ -85,7 +87,7 @@ def chart(anchor, data, default):
       }}))}}));
       view.setOption({{legend:{{}},grid:{{top:45,left:80,right:18,bottom:37}},
         tooltip:{{trigger:'axis',valueFormatter:v=>v.toFixed(2)+' '+unit}},
-        xAxis:{{type:'category',data:['{BASE[:7]} 基线','{HEAD[:7]} 候选']}},
+        xAxis:{{type:'category',data:{categories}}},
         yAxis:{{type:'value',name:unit}},series}},true);
     }}
     function choose() {{
@@ -328,12 +330,56 @@ def cache_report(report):
 </section>''')
 
 
+def progressive_report(root):
+    assert (root / "terminal").read_text().strip() == "verify=0"
+    verify(root, "results.sha256")
+    report = read(root, "summary.json")
+    assert report["status"] == "PASS" and report["samples"] == 6144
+    assert (report["instances"], report["global_concurrency"], report["range_kib"], report["read_batch_kib"]) == (1, 8, 4096, 16)
+    windows = [json.loads(line) for line in (root / "windows.jsonl").read_bytes().splitlines()]
+    assert windows == report["windows"] and [w["revision"] for w in windows] == [HEAD, POOL, POOL, HEAD]
+    anchor = "candidate-progressive-range-pool"
+    arms = (("yuanrong_baseline", "mooncake_baseline"), ("yuanrong_pooled", "mooncake_pooled"))
+    labels = {"first_wave": "新客户端首波", "reused_context": "同进程复用"}
+    stages = (("reader_open_ns", "打开 reader"), ("reader_read_ns", "读取载荷"), ("reader_close_ns", "关闭 reader"))
+    data, rows, phase_rows = {}, [], []
+    for row in report["rows"]:
+        label, groups = labels[row["phase"]], row["groups"]
+        assert all(groups[g]["operation_ms"]["n"] == 768 for pair in arms for g in pair)
+        plot = {q: series([[groups[g]["operation_ms"][q] for g in pair] for pair in arms]) for q in ("p50", "p95", "p99")}
+        plot["吞吐 p50"] = series([[groups[g]["throughput_mib_s"]["p50"] for g in pair] for pair in arms], "MiB/s", True)
+        for field, name in stages:
+            plot[f"{name} p95"] = series([[groups[g]["stages_ms"][field]["p95"] for g in pair] for pair in arms])
+            phase_rows.append((f"{label} · {name}", paired(plot[f"{name} p95"]["pairs"][0]),
+                               paired(plot[f"{name} p95"]["pairs"][1])))
+        data[label] = plot
+        effects = row["latency_paired_95_ms"]
+        intervals = [effects[k]["p95"] for k in ("direct_minus_baseline", "direct_minus_concurrent_mooncake")]
+        rows.append((label, paired(plot["p95"]["pairs"][0]), paired(plot["p50"]["pairs"][1]),
+                     paired(plot["p95"]["pairs"][1]), *(f"[{lo:+.2f}, {hi:+.2f}]" for lo, hi in intervals),
+                     paired(plot["吞吐 p50"]["pairs"][1], True)))
+    assert set(data) == set(labels.values())
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">小批次范围读复用分片缓冲</h4>
+<p>每侧 1 个数据实例、12 GiB、8 CPU、24 GiB。目录占 1 CPU，使用通用计划和同步提交，压缩及可选校验关闭。四窗各 48 对，全部 6,144 次读回核对完整字节。每波并发 8，从 64 MiB 输入选取八个对齐范围。每个 4 MiB 范围按 16 KiB 批次读入目标。</p>
+<p>候选复用 Go 分片缓冲池，保留原有目录租约与 SDK 读取。下表记录公共范围读接口，Guest 的 mmap 与恢复时延见<a href="#candidate-guest-admission-overlap">端到端对照</a>。</p>
+{chart(anchor,data,"同进程复用",(HEAD,POOL))}
+{table(("场景","基线 p95（ms）","候选 p50（ms）","候选 p95（ms）","候选减基线 p95 区间","候选减 Mooncake p95 区间","候选吞吐 p50（MiB/s）"),rows)}
+<details><summary>范围读三个阶段</summary>
+{table(("阶段","基线 p95（ms）","候选 p95（ms）"),phase_rows)}
+<p>读阶段覆盖 SDK 交付和目标缓冲区复制。打开与关闭 reader 覆盖目录租约及适配层工作。各阶段 p95 分开计算。</p>
+</details>
+</section>''')
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "cache"))
+    parser.add_argument("kind", choices=("guest", "cache", "progressive"))
     parser.add_argument("proof", type=Path)
     args = parser.parse_args()
     if args.kind == "guest":
         guest_report(*guest_input(args.proof))
-    else:
+    elif args.kind == "cache":
         cache_report(cache_input(args.proof))
+    else:
+        progressive_report(args.proof)
