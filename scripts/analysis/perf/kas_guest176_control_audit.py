@@ -24,9 +24,9 @@ def audit(scope, runtime):
     trace_digest = sha256()
     with (scope / "spans.jsonl").open("rb") as traces:
         for line in traces:
+            trace_digest.update(line)
             if not line.endswith(b"\n"):
                 break
-            trace_digest.update(line)
             if any(label in line for label in labels):
                 row = json.loads(line)
                 if row["name"] in wanted:
@@ -78,6 +78,7 @@ def audit(scope, runtime):
 
 def complete_report(scope, audit_report):
     assert (scope / "terminal").read_text().strip() == "bench=0 cleanup=0"
+    assert (scope / "controller-terminal").read_text().strip().startswith("reduce=")
     summary_raw = (scope / "summary.json").read_bytes()
     assert sha256(summary_raw).hexdigest() == audit_report["summary_sha256"]
     summary = json.loads(summary_raw)

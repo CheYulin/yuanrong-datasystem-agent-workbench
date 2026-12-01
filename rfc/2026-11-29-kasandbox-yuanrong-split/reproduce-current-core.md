@@ -136,6 +136,10 @@ ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - 
   < scripts/analysis/perf/kas_guest176_control_audit.py > "$proof/e2e-with-trace-coverage.json"
 ```
 
+176 完成 16 对、64 次原制品恢复、32 次空缓存回读、64 个试次缓存回收。两版共享 memfd 收据通过。终态为 `bench=0 cleanup=0`，原分段归约记录 `reduce=1`。独立归约复算了全部端到端时延，接收器共保留 26 个 Checkpoint 根。冷回读收据 SHA-256 为 `9ee657493869ea4d949da8fce2d631e3855e60024441a1b42ec56d831156b9da`，端到端与覆盖率为 `e76ef89458ce72af93e03b7ba1df4487796d38715caf5ea65a20563a9da7902f`。
+
+直传组的元戎 / 同组 Mooncake 快照 API p50 为 1,399.41 / 1,145.34 ms，空缓存回读 p50 为 1,073.88 / 1,012.14 ms。收到的元戎元数据阶段中位数由本地更新 10.983 ms（5 次）降至直传 0.704 ms（7 次）。快照 API 配对中位数比之比为 1.112，95% 区间 [0.761, 1.227]。[冷回读实验与分段覆盖](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-prefetch-inline-cold)
+
 后续试次在写入请求发起前记下 `spans.jsonl` 的字节偏移。快照 API 返回并写出快照收据后，调用 `scripts/analysis/perf/kas_guest_wait_checkpoint.py`，传入接收文件、该试次编排器日志、快照写入收据和偏移。它按源 sandbox 及 RPC 时间窗等候 14 个同 trace 的关键跨度，再切换到冷前端。等待在快照 API 和冷读取的计时区间之外。第 2 对两个后端的真实记录通过此核对，第 1 对元戎缺失的记录触发超时。第 2 对两侧都走直传并回读了 4 MiB，元戎和 Mooncake 分别取回 3,466 和 3,516 个预取块。
 
 ### 同次上传的文件、目录与 SDK 时延
