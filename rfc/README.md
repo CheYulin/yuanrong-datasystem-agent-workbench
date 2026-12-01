@@ -29,7 +29,7 @@
 
 | 日期 | RFC | Status | 落地位置（datasystem） |
 |------|-----|--------|-----------------------|
-| 2026-11-29 | [2026-11-29-kasandbox-yuanrong-split/](2026-11-29-kasandbox-yuanrong-split/README.md) | **In-Progress** | KAS #300 独立核心、runtime 薄接入与可复现 Mooncake 对照；Guest 功能 116/116，通过一次 worker ↔ SDK 共享内存取证，继续补齐公平配对性能 |
+| 2026-11-29 | [2026-11-29-kasandbox-yuanrong-split/](2026-11-29-kasandbox-yuanrong-split/README.md) | **In-Progress** | KAS #300 独立核心、runtime 薄接入与 Mooncake 对照。Guest 功能 116/116，基线和候选均通过共享内存取证，候选 Guest 快照写入仍有阶段性长尾 |
 | 2026-10-20 | [2026-10-20-kvc-tool-modularization/](2026-10-20-kvc-tool-modularization/README.md) | **In-Progress** | KVC 工具模块化：P1 回执/完整工具包已验收，后续构建、运行、观测、收集、报告及新实验结果待完成 |
 | 2026-10-20 | [2026-10-20-kvc-fair-comparison/](2026-10-20-kvc-fair-comparison/README.md) | **In-Progress** | DataSystem rc44 / Mooncake / LMCache 发布源码构建、双服务 CPU 实验、公共脚本与 ECharts 报告 |
 | 2026-09-13 | [2026-09-13-urma-wr-outstanding-token/](2026-09-13-urma-wr-outstanding-token/README.md) | **In-Progress** | PR !2422：进程级 capacity=100，准入预算 5000us、WR 退役阈值 5000ms；2026-10-09 当前设计与验证见 [detailed-design](2026-09-13-urma-wr-outstanding-token/detailed-design.md)、[validation-report](2026-09-13-urma-wr-outstanding-token/validation-report.md) |

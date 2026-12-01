@@ -26,6 +26,7 @@ git rev-parse 54e5d8b:storage-yr 0b3eaf5:storage-yr 3dbdafa:storage-yr 3bd5a27:s
 | Guest 功能 116/116、资源回收 53/53 | `3bd5a27` | 天梯 `/var/tmp/kas-full-guest137` |
 | 冷读/冷写扩大样本候选 | `54e5d8b`、`5ac7deb` | 天梯 `/var/tmp/kas-idle-target164/bench` |
 | 目录解锁预生成候选 | `5ac7deb`、`f624235` | 天梯 `/home/worktrees/kas-warm-unlock166/bench` |
+| 目录解锁候选 Guest | `54e5d8b`、`f624235` | 天梯 `/home/worktrees/kyrmeta29/guest168-catalog-unlock` |
 
 正式四实例缓存对照中，并发 8 复用的 4 MiB Put p95 元戎 / Mooncake 为 15.82 / 22.73 ms，4 MiB 整读为 14.42 / 32.42 ms，16 MiB 文件写为 36.40 / 107.63 ms。正式 Guest 复用编排器恢复 p95 为 1,452.45 / 1,463.93 ms，快照 API 为 1,755.74 / 1,824.90 ms，同步上传为 212.91 / 102.00 ms。冷写、复用结果与候选阶段划分见 [缓存正式矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-rebased-cache-n124) 和 [Guest 正式配对](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-borrowed-blob)。
 
@@ -45,6 +46,24 @@ REMOTE
 ```
 
 重新采样使用新的运行目录与两个同资源后端。扩大样本窗用已固定的验证入口 `b2accdd5da8089286258a155acec013a9d1edd07` 和现有固定 driver 包装器，以每窗 48 对、种子 258、16 MiB 校验输入跑 `blob_write_to` 的 32 KiB / C8 与 `blob_put` 的 4 MiB / C1。每侧配置 4 个数据实例、12 GiB 载荷容量和 8 CPU / 24 GiB 额度，元戎目录占 2 CPU。采用两条空闲目录连接、通用计划、`cache_statement` 和同步持久化，FD 预扩容为 0，关闭压缩与可选载荷校验。各窗的端点、二进制、样本参数和回收收据从该试次 `window.json`、两个结果目录的 `build.json` 与 `config.json` 核对。每个窗都记录首波 API、客户端启动加首波和连接复用。完整步骤与数据见 [扩大样本对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-idle-targeted-parity) 和 [验证记录](provider-bench/README.md)。
+
+## 复算 Guest 端到端分段
+
+本轮每侧一个数据实例及 12 GiB 载荷容量，以 `54e5d8b / f624235 / f624235 / 54e5d8b` 为一块，重复四块，交替两个存储后端的先后。固定 24 个输入制品与 4 MiB Guest 校验文件，元戎同步提交开启、2 条空闲目录连接、`force_generic_plan`、`cache_statement`、客户端 FD 预扩容 0。两版使用同一消费端，外置 modfile 绑定各自的 KAS 模块。裸构建采集了通用跨度，原上传归约收据为 `reduce=1`。从工作台根目录运行独立归约，直接读取天梯上的原始数据。
+
+```bash
+run=/home/worktrees/kyrmeta29/guest168-catalog-unlock
+logs=/home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime/data
+proof=$(mktemp -d)
+ssh tiantiyun-80c128g "cd '$run' && sha256sum -c scripts.sha256"
+ssh tiantiyun-80c128g "python3 -B - '$run' '$logs'" \
+  < scripts/analysis/perf/kas_guest168_checkpoint_comparison.py > "$proof/checkpoint-comparison.json"
+scp "tiantiyun-80c128g:$run/summary.json" "$proof/"
+python3 -B scripts/analysis/perf/kas_guest_request_phases.py --checkpoint-only "$proof" > "$proof/request-phases.json"
+shasum -a 256 "$proof/"{checkpoint-comparison,request-phases}.json
+```
+
+归约产物 SHA-256 分别应为 `b99e2dcbd48ad16987ee1691537c03f0325cdef705a141f739231ba147ed6e6d` 与 `618303ec6d16ad4d043b9d48b2e2ef6610a962c27cf3fb3cadbf46279881a3dc`。按组号和后端匹配，校验同一请求的阶段加总。envd 就绪至 handler 返回覆盖上传及前端控制流程。配置、校验范围和读写数据见 [Guest 独立复验](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-unlock-plans)。
 
 ## 早期归档与薄接入静态复建
 
@@ -142,7 +161,7 @@ PYOWNER
 
 公开 API bench 的既有入口也可使用归档目录，命令见 [provider-bench](provider-bench/README.md)：--kas-root 指向 WORK_ROOT/kas，--output 为另一新外部目录。归档没有 .git，build.json 的 git_head / diff 可以为 null；用已校验 archive SHA + module_source_sha256 记录来源，不伪造 HEAD。它已有 require/replace/Replace.Dir 与只读检查，无需往 runtime 拷测试代码。
 
-## 随 KAS #300 关联审查
+## 早期 24 路径提案的关联审查记录
 
 保留 #300 的 24 文件核心范围。在描述中关联固定 SHA 的 18 路径薄补丁、本文复建命令和脱敏收据即可先让社区审查调用关系；薄补丁应作为可公开下载的审阅附件或已发布的配套提交，不能只给私有 /tmp 路径。当前还缺这个公开附件以及将固定 KAS archive 作为包仓 Source 明确预置的发布步骤，尚未宣称完成 RPM 发布。本轮不另开 PR，不把核心复制回 runtime，也不变更现有历史草稿。
 
