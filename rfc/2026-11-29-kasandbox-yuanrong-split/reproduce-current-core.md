@@ -196,6 +196,8 @@ ssh tiantiyun-80c128g "python3 -B - '$run' '$probe' --complete" \
 
 报告使用 `kas_admission_overlap_report.py guest|cache PROOF_DIR` 读入独立复算的收据。Guest 章节核对版本、80 次空缓存读回和两版共享映射。缓存章节核对四窗哈希及每场景客户端内存收据。两节的表和 ECharts 均以同窗 Mooncake 为参照，标记各场景的 p95，缓存图同时显示吞吐。[报告生成器](../../scripts/analysis/perf/kas_admission_overlap_report.py)
 
+192 排在 191 之后，使用独立的一实例服务和候选 `f24ce0d` 的原生 SDK 调用。探针记录写入回调收到的 4 MiB 实际地址对应的 memfd 设备号、inode 及文件偏移，核对该区间出现在 worker 的共享映射中，再从另一个 SDK 客户端检验发布前不可读、取消后不可读、提交后读回的地址指向同一区间且整块 SHA-256 一致。它只验证原生 SDK 交界处。输入清单 SHA-256 为 `f1d81261f6802f1d67d2ae944d904317cd6266cbac33f9901ef687f02dacdfc5`，运行目录 `/home/worktrees/kas-native-shm192`；当前等待正式性能实验完成。[原生共享缓冲区探针](../../scripts/analysis/perf/kas_native_shared_buffer_probe.go)
+
 ## 早期归档与薄接入静态复建
 
 本次只做本机实验目录的静态组合，未运行 Go、构建或服务。固定归档与薄补丁得到的源码指纹，与已通过的 consumer-02 / smoke-03 完全一致；这不冒充一次新的“归档组合编译通过”。
