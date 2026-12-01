@@ -211,9 +211,22 @@ Guest190 运行中核对了两侧服务 cgroup、有效配置和 PostgreSQL 设�
 
 191 在 Guest190 完成后重跑全部四窗，保持实例数、容量、输入、校验和 13,056 次样本目标。仅在 16 MiB 用例的每 8 对试次后，两侧都通过公共接口清理本批已完成读回的 `writes/` 前缀，保留预置读取对象。单批新写入为每侧 2 GiB 逻辑数据。原有 Go 驱动、两个客户端波次和写入计时边界延续使用，清理由归约器核对在上一批验证完成后和下一批计时开始前执行。清单 SHA-256 为 `b2efcc671d1ffdfd0f2429434c0a6700b03ce591fed45271df6951fd9a39d3e3`，范围在 `/home/worktrees/kas-admission-overlap191/bench`。[配对清理控制脚本](../../scripts/analysis/perf/kas_bounded_file_bench.py)
 
+191 的控制器在开始计时前检查 Guest190 和候选单测退出收据、两个 KAS worktree 的提交及干净状态、此前矩阵的退出收据和本轮输入哈希。完整跑次退出后，可复用固定入口从原始样本逐窗复算。
+
+```bash
+ssh tiantiyun-80c128g 'bash -s' <<'REMOTE'
+set -euo pipefail
+cd /home/worktrees/kas-admission-overlap191/bench
+test "$(cat terminal)" = verify=0
+sha256sum -c scripts.sha256
+sha256sum -c results.sha256
+python3 -B reduce.py | cmp - summary.json
+REMOTE
+```
+
 186 的客户端进程已退出，原 cgroup 在退出回收时仍留空，导致 189、190 和 191 的初次等待结束。确认退出收据、`populated 0` 和空进程列表后，只移除该轮空 cgroup 并重启三个依赖项。各范围的 `attempt-01/` 保留首次等待记录。191 将退出记录的安装提前到等待 Guest 之前，输入及计时路径未改。
 
-报告使用 `kas_admission_overlap_report.py guest|cache PROOF_DIR` 读入独立复算的收据。Guest 章节核对版本、80 次空缓存读回和两版共享映射。缓存章节核对四窗哈希及每场景客户端内存收据。两节的表和 ECharts 均以同窗 Mooncake 为参照，标记各场景的 p95，缓存图同时显示吞吐。[报告生成器](../../scripts/analysis/perf/kas_admission_overlap_report.py)
+报告使用 `kas_admission_overlap_report.py guest|cache PROOF_DIR` 读入独立复算的收据。Guest 章节核对版本、80 次空缓存读回、部署角色和两版共享映射，并在部署图下说明 SDK 共享内存与 Guest mmap 之间的复制边界。缓存章节核对四窗哈希及每场景客户端内存收据。两节的表和 ECharts 均以同窗 Mooncake 为参照，标记各场景的 p95，缓存图同时显示吞吐。[报告生成器](../../scripts/analysis/perf/kas_admission_overlap_report.py)
 
 冷恢复复算通过已校验 Guest 标识匹配每个 Create RPC，并用不重叠的 RPC 窗口归属跨度。候选第 10 对中，MMDS 设置完成至 envd 就绪为元戎 / Mooncake 609 / 251 ms。该区间内的分块读取跨度并集为 282.29 / 54.79 ms，完整 Create RPC 内为 478.42 / 107.10 ms。正式发布时分别统计两版的 p50、p95 和观测到覆盖的请求数，同时展示候选冷恢复差值最大的一对。分块读取跨度包含本地 mmap 缓存、适配层和后端范围读取，并可与等待 envd 重叠。
 

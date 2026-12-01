@@ -223,6 +223,21 @@ def cold_create_metrics(create):
     return charts, table_rows, coverage
 
 
+def guest_topology(config, shared):
+    yr, mc = (config["deployment"][side] for side in ("yr", "mc"))
+    assert set(yr["roles"]) == {"coordinator", "worker-0"} and set(mc["roles"]) == {"master", "pool-0"}
+    assert yr["capacity_bytes"] == mc["capacity_bytes"] == 12 << 30
+    return f'''<figure aria-label="天梯同节点 Guest 读写部署">
+<div class="split-layers">
+<div class="split-layer"><strong>Guest ×1</strong>Firecracker 恢复虚机，envd 读回 4 MiB 校验文件。</div>
+<div class="split-layer"><strong>编排器 ×1</strong>写入快照制品。恢复时从对应后端按范围读取，填入该前端的 XFS mmap 缓存。</div>
+<div class="split-layer"><strong>元戎 worker ×1</strong>编排器 SDK 经本机 UDS 使用共享缓冲区。Coordinator ×1 管理数据路由，PostgreSQL ×1 持久化目录。</div>
+<div class="split-layer"><strong>Mooncake pool ×1</strong>同台主机上使用 Store TCP 路径。Master ×1 管理载荷位置。</div>
+</div>
+<figcaption>天梯裸机各后端轮流运行，每侧载荷容量 12 GiB。元戎基线与候选分别观察到 {shared[0]} 和 {shared[1]} 个设备号、inode 及偏移区间匹配的 memfd 映射。</figcaption>
+</figure>'''
+
+
 def guest_report(results, controls, summary, maps, upload, config, device, cold_rows, create):
     anchor = "candidate-guest-admission-overlap"
     by_case = {row["case"]: row for row in results["comparisons"]}
@@ -303,8 +318,12 @@ def guest_report(results, controls, summary, maps, upload, config, device, cold_
     ]
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">共享缓冲区预填充的 Guest 对照</h4>
-<p>天梯同节点 ABBA 40 对。每侧 12 GiB，元戎 1 worker、1 Coordinator、1 PostgreSQL，Mooncake 1 pool、1 Master。固定 24 份制品和 XFS 缓存。目录使用同步提交、FD0、两条空闲连接和通用计划，inline 预取元数据关闭。</p>
-<p>160 次恢复与 80 次独立前端空缓存回读均校验 4 MiB。两个元戎版本分别确认 {shared[0]} 和 {shared[1]} 个共享 memfd 文件。候选将首个完整分片直接读进未发布的 SDK 缓冲区，收到目录提交确认后才发布。Guest VMM 和目标文件读回的时延单独统计。</p>
+<p>ABBA 40 对，固定 24 份制品。160 次恢复与 80 次独立前端空缓存回读均通过 4 MiB 内容校验。目录采用两条空闲连接和通用计划，FD 预扩容及 inline 预取元数据关闭。</p>
+{guest_topology(config, shared)}
+<details><summary>主路径上的复制边界</summary>
+<p>文件写入的完整分片走 SDK 缓冲区时，文件数据直接读到 worker 共享映射，省去 Go 中转复制。候选在目录登记意图期间准备首分片，提交确认后才发布。小分片及缓冲不可用时可回退。<a href="#candidate-direct-file-shm">文件直写地址取证</a>。</p>
+<p>读取可以在同步回调中消费 SDK 共享视图。Guest 渐进恢复仍将数据写入自己的 mmap，按 16 KiB 消费时适配层也可保留 4 MiB 分片中转缓冲区。Guest 的文件读回时间单列。</p>
+</details>
 <details><summary>运行时对照配置</summary>{table(("配置","实测值"),configuration)}</details>
 {chart(anchor,data,"快照 API")}
 {table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选配对比中位数及 95% 区间","候选 p95 差值 95% 区间（ms）"),rows)}
