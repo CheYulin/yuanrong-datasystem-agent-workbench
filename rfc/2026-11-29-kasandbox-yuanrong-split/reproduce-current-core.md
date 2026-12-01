@@ -347,6 +347,8 @@ HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配�
 
 天梯 `/home/worktrees/kas-c1-put-phases.73efYE` 已为精确 `539af5f` 生成外部 Go overlay。其目录探针同时覆盖 pgx 批量准入和普通发布、解锁，并保留 SDK 共享缓冲准备、载荷发布及 Mooncake 写入阶段。原 KAS 工作树保持干净。普通和 SDK 标签的模块编译通过。独立 PostgreSQL 烟测实测同一后端 PID 对应一次准入 batch、一次发布和一次解锁，并成功解析已发布 generation，数据库已退出。overlay 清单 SHA-256 为 `d211ce7873872d835de31f2353a2853f3e321de9edf48b51f10ec9e61c0d9375`，烟测日志为 `2f7b01658548bab2c56ba95907fe5b7feb9dc44415d4d166baab20fe9be2404f`。当前候选的逐请求时延需在同资源完整 Put 场景下采集。
 
+209 在该目录通过精确 KAS/验证器源码与哈希预检，PostgreSQL 跟踪程序通过 `bpftrace --dry-run`。控制器等待现有正式跑次及诊断构建退出，再测每侧四实例、8 条空闲目录连接、`/home` XFS、同步提交和 fdatasync 下的 48 对单并发 4 MiB Put。首波与复用共计划 192 次写后字节校验。归约按同一请求的 PostgreSQL PID 匹配准入、发布、解锁及 WAL flush 内的同线程同步调用，同期记录 SDK 缓冲准备、载荷和 manifest 发布。输入清单 SHA-256 为 `bcbd1a38bb3110350385101017fa0ce0862f481abcdd8aae5defe8263759d4d2`。本轮分段用于归因，缓存性能对照使用 202 的无插桩数据。
+
 202 成功后复用同一入口。它检查四窗哈希，复算统计，并收集每窗口和场景的内存限额及 OOM 收据。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
 
 ```bash
