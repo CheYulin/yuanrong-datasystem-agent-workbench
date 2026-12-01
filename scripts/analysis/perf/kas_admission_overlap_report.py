@@ -645,7 +645,9 @@ def guest_http_input(root):
     tails = {(r["phase"], r["provider"]): r for r in tail_context["rows"]}
     assert len(tail_context["rows"]) == len(tails) == 6
     devices = {(r["pair"], r["provider"]): r for r in device["rows"]}
+    snapshots = {(r["pair"], r["provider"]): r["snapshot_ns"] for r in summary["snapshot_write"]}
     assert len(device["rows"]) == len(devices) == len(upload["rows"]) == 80
+    assert {key: row["snapshot_ns"] for key, row in devices.items()} == snapshots
     for r in upload["rows"]:
         device_row = devices[r["pair"], r["provider"]]
         sample = device_row["upload"]
@@ -654,7 +656,48 @@ def guest_http_input(root):
         timeline = device_row["preparation_timeline"]
         prep = sum(s["duration_ns"] + s["prior_gap_ns"] for s in timeline["stages"].values())
         assert prep + timeline["after_rootfs_export_ns"] == device_row["preparation"]["duration_ns"] == r["snapshot_preparation_ns"]
+        dirty = timeline.get("firecracker_dirty_memory_ns")
+        assert dirty is None or 0 < dirty <= timeline["stages"]["memory"]["prior_gap_ns"]
     return results, summary, upload, groups, records, maps["witnesses"], tails, devices, create, controls
+
+
+def prepare_rows(devices, pair):
+    samples = [devices[pair, side] for side in SIDES]
+    timelines = [sample["preparation_timeline"] for sample in samples]
+    rows = []
+    for key, caption in (("create_fc", "Firecracker 创建快照"), ("memory", "导出内存差量"), ("export_rootfs", "导出 rootfs 差量")):
+        stages = [item["stages"][key] for item in timelines]
+        rows.append((caption, paired([item["duration_ns"] / 1e6 for item in stages]),
+                     paired([item["prior_gap_ns"] / 1e6 for item in stages])))
+    rows.append(("rootfs 导出后至准备结束", paired([item["after_rootfs_export_ns"] / 1e6 for item in timelines]), "—"))
+    dirty = [item.get("firecracker_dirty_memory_ns") for item in timelines]
+    if any(value is not None for value in dirty):
+        duration = (" / ".join("—" if value is None else f"{value/1e6:,.2f}" for value in dirty)
+                    if None in dirty else paired([value / 1e6 for value in dirty]))
+        rows.insert(1, ("Firecracker 读取脏页（计入内存导出前间隔）", duration, "—"))
+    return rows
+
+
+def dirty_tail_rows(devices, candidate, snapshot_tail):
+    rows = []
+    gaps = {}
+    for pair in candidate:
+        samples = [devices[pair, side] for side in SIDES]
+        dirty = [sample["preparation_timeline"].get("firecracker_dirty_memory_ns") for sample in samples]
+        if None not in dirty:
+            gaps[pair] = dirty[0] - dirty[1]
+    dirty_tail = max(gaps, key=gaps.get) if gaps else snapshot_tail
+    pairs = (snapshot_tail, dirty_tail) if dirty_tail != snapshot_tail and gaps[dirty_tail] > 0 else (snapshot_tail,)
+    for pair in pairs:
+        samples = [devices[pair, side] for side in SIDES]
+        dirty = [sample["preparation_timeline"].get("firecracker_dirty_memory_ns") for sample in samples]
+        disk = " / ".join(f'{sample["preparation"]["util_pct"]:.1f}' if sample["preparation"]["coverage"] == 1 else "—"
+                          for sample in samples)
+        rows.append((f"第 {pair} 对", paired([sample["snapshot_ns"] / 1e6 for sample in samples]),
+                     paired([sample["preparation"]["duration_ns"] / 1e6 for sample in samples]),
+                     paired([sample["upload"]["duration_ns"] / 1e6 for sample in samples]),
+                     paired([value / 1e6 for value in dirty]) if None not in dirty else "—", disk))
+    return rows
 
 
 def guest_http_report(results, summary, upload, groups, records, witnesses, tail_context, devices, create, controls):
@@ -714,19 +757,8 @@ def guest_http_report(results, summary, upload, groups, records, witnesses, tail
                         for key, label in (("total_ns", "快照 API"), *STAGES)]
     checkpoint_tail = max(controls["cohorts"]["borrowed"]["paired"], key=lambda r: r["delta_ns"]["total_ns"])
     tail_pair = checkpoint_tail["pair"]
-    preparation = [devices[tail_pair, side]["preparation_timeline"] for side in SIDES]
-    prepare_detail = []
-    for key, caption in (("create_fc", "Firecracker 创建快照"), ("memory", "导出内存差量"), ("export_rootfs", "导出 rootfs 差量")):
-        stages = [item["stages"][key] for item in preparation]
-        prepare_detail.append((caption, paired([item["duration_ns"] / 1e6 for item in stages]),
-                               paired([item["prior_gap_ns"] / 1e6 for item in stages])))
-    after = paired([item["after_rootfs_export_ns"] / 1e6 for item in preparation])
-    prepare_detail.append(("rootfs 导出后至准备结束", after, "—"))
-    dirty = [item.get("firecracker_dirty_memory_ns") for item in preparation]
-    if any(v is not None for v in dirty):
-        duration = (paired([v / 1e6 for v in dirty]) if all(v is not None for v in dirty)
-                    else " / ".join("—" if v is None else f"{v/1e6:,.2f}" for v in dirty))
-        prepare_detail.insert(1, ("Firecracker 读取脏页（计入内存导出前间隔）", duration, "—"))
+    prepare_detail = prepare_rows(devices, tail_pair)
+    tail_details = dirty_tail_rows(devices, candidate, tail_pair)
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">目录并行预热的 Guest 端到端复验</h4>
 <p>天梯共 40 对，每版 20 对。两版均用 8 条空闲连接，每侧 1 个数据实例和 12 GiB 载荷容量。160 次原制品恢复和 80 次空 XFS 缓存的新快照恢复均通过 4 MiB 字节校验。</p>
@@ -748,6 +780,8 @@ def guest_http_report(results, summary, upload, groups, records, witnesses, tail
 {table((f"第 {worst} 对 · 阶段（ms）","元戎 / Mooncake"),upload_breakdown)}
 <p>并行组快照 API 差值最大的是第 {tail_pair} 对。准备阶段按 Firecracker、内存、rootfs 三个跨度拆解。间隔表示前一跨度结束至当前跨度开始，第一项从快照准备开始计时。</p>
 {table((f"第 {tail_pair} 对 · 快照准备（ms）","阶段耗时（元戎 / Mooncake）","阶段前间隔（元戎 / Mooncake）"),prepare_detail)}
+<p>下表列出快照 API 差值最大的一对。如果脏页读取元戎慢于 Mooncake 且差值最大的是另一对，也一并列出。设备使用率来自快照准备区间内的一秒采样。脏页读取已计入准备阶段。数值按元戎 / Mooncake 排列。</p>
+{table(("试次","快照 API（ms）","快照准备（ms）","同步上传（ms）","Firecracker 读取脏页（ms）","准备阶段 sda 使用率（%）"),tail_details)}
 </details>
 <p>目录准入、SDK 写入和 WAL 锁等待的精细归因见<a href="#candidate-guest-storage-wal">同次上传分段</a>。</p>
 <p>本轮串行和并行组分别核对了 {serial_maps} 和 {parallel_maps} 个元戎 worker 与编排器 SDK 的共享 memfd，匹配设备号、inode 和偏移区间。部署角色及缓存复制边界见<a href="#candidate-guest-admission-overlap">同节点部署图</a>。</p>

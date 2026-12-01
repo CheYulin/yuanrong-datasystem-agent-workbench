@@ -333,6 +333,12 @@ HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配�
 
 在第 11 对的内存导出前间隔内，实际 `get dirty memory` VMM 调用为元戎 / Mooncake 350.041 / 106.394 ms。归约在相同 Checkpoint 中匹配输出并核对时间边界，前 13 对的 26 个请求均能匹配。部署中的 Firecracker 源树 `80183d8` 按 `mincore` 的驻留位逐页调用 `pread`，并且 `MemBackendConfig` 会拒绝未知字段，尚不支持 `use_sync_wp`。
 
+将运行中汇总固定在第 26 对后，52 次 Checkpoint 都匹配到脏页读取日志和准备阶段边界。串行组第 12 对快照 API 为元戎 / Mooncake 3,766.35 / 1,239.00 ms，准备 1,721.00 / 461.47 ms，同步上传 254.51 / 74.42 ms。其中 Firecracker 创建快照 832.60 / 95.40 ms，脏页读取 116.77 / 116.19 ms。第 24 对的快照准备为 1,298.22 / 427.37 ms，rootfs 导出为 460.65 / 117.83 ms，脏页读取为 115.63 / 107.00 ms。准备阶段的一秒设备采样中，sda 使用率在这两对分别为 91.8% / 2.8% 和 96.0% / 8.7%。这些逐请求差异覆盖不同阶段，需用 206 的同后端 A/B 核对批量读取能降低的端到端时延。
+
+并行组第 10 对的新快照冷读回为 1,737.23 / 1,070.12 ms，Create 仅为 423.65 / 424.84 ms。文件 HTTP 请求为 1,307.36 / 639.37 ms，其中等待响应头相差 +531.97 ms，响应体至 SDK 返回相差 +136.00 ms。对应 Create 结束至 Delete 开始窗口内，已采集的缓存与范围读取跨度并集为 68.10 / 0.00 ms。该覆盖仅统计已记录的跨度。现有探针把连接、TLS、重试和 envd 响应头前处理合计计时，下一步应在此边界内测量，才能区分代理转发和 Guest 文件处理。
+
+运行中诊断输入固定在天梯 `/home/tmp/kas201-prefix-diag.0YaSF8`。汇总、设备关联、HTTP 长尾和第 10 对冷 Create 收据的 SHA-256 分别为 `5780117091ea928b842e1ea23e8267f000df850663363e2be3c220062ec9429a`、`a5cc4a57f5f00712a8ffe88534284a97a3d37e5542bd80f01ee7c9a599cf05da`、`d46d9c15a0c0c29d632f34b8a44ca4341ad64bc159ae7b792b8f5bd1abf4fa4d` 和 `2e55883248d6f96564e7236f4a7b6aee204446b267940cace8f34efef2b9b461`。正式结果依赖 201 的完整终态收据。
+
 202 在 `/home/worktrees/kas-cache-parallel-warmup202/bench` 等待 201 完成读回、共享映射核对及后端回收，再以 `f24ce0d / 539af5f / 539af5f / f24ce0d` 做缓存四窗。两版都用 8 条空闲连接。沿用 191 的四实例、12 GiB 总载荷、每场景 48 对、相同输入和限定驻留的清理规则。验证 32 KiB C8 整读、4 MiB C1 Put、16 MiB C8 文件写的首波和复用，计划 13,056 次字节校验。脚本清单 SHA-256 为 `21ff60d838f88b9f9f10ad0e16974801921e46b71725cd4fa745ac134862915e`。
 
 202 成功后，在天梯的 `bench` 目录执行 `sha256sum -c scripts.sha256`、`sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`。报告入口为 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py cache-warmup PROOF_DIR`，所用收据为 `bench/{terminal,results.sha256,windows.jsonl,summary.json}` 与 `warmup202-{1,2,3,4}/client-memory-*.json`。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
