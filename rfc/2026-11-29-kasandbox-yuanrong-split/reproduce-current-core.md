@@ -65,6 +65,20 @@ shasum -a 256 "$proof/"{checkpoint-comparison,request-phases}.json
 
 归约产物 SHA-256 分别应为 `b99e2dcbd48ad16987ee1691537c03f0325cdef705a141f739231ba147ed6e6d` 与 `618303ec6d16ad4d043b9d48b2e2ef6610a962c27cf3fb3cadbf46279881a3dc`。按组号和后端匹配，校验同一请求的阶段加总。envd 就绪至 handler 返回覆盖上传及前端控制流程。配置、校验范围和读写数据见 [Guest 独立复验](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-unlock-plans)。
 
+同步上传补测使用相同的两版 KAS 模块和同一套编排器上传跨度。每版 4 对，统计按版本和后端分组。采集器保留同步上传和六个制品的名称，省略了单独完成通知的名称。复算保留顺序、读回、范围、原始跨度及唯一 Checkpoint 匹配校验。
+
+```bash
+run=/home/worktrees/kyrmeta29/guest170-upload-spans
+proof=$(mktemp -d)
+ssh tiantiyun-80c128g '/usr/bin/bash -s' \
+  < scripts/analysis/perf/kas_guest170_upload_replay.sh > "$proof/upload-phases.json"
+scp "tiantiyun-80c128g:$run/summary.json" "$proof/"
+python3 -B scripts/analysis/perf/kas_guest_request_phases.py "$proof" > "$proof/request-phases.json"
+shasum -a 256 "$proof/"{upload-phases,request-phases}.json
+```
+
+制品跨度归约 SHA-256 为 `28c4cec6de271607583396cb726914de55ffcffd25003cab7972d8cc3b893325`，逐请求阶段归约为 `e9aad8053b731e65df25d3329c80f648556625e600d89b6cbc2b4b70ae3da7be`。[同步上传补测](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-upload-spans)
+
 ## 早期归档与薄接入静态复建
 
 本次只做本机实验目录的静态组合，未运行 Go、构建或服务。固定归档与薄补丁得到的源码指纹，与已通过的 consumer-02 / smoke-03 完全一致；这不冒充一次新的“归档组合编译通过”。
