@@ -248,6 +248,8 @@ REMOTE
 
 复用前端的文件读回差值最大的两对是第 14 和第 34 对。第 14 对为元戎 1,031.56 ms、Mooncake 617.15 ms。在对应 Guest 的 Create 结束至 Delete 开始窗口，两侧均无已上报的缓存读取跨度。第 34 对的读回是 832.47 / 592.62 ms，窗口内缓存及范围读取时间并集为 45.11 / 0 ms。该窗口还包含 Guest 文件请求和传输，当前日志没有单独区分这些阶段。带 `--reused-file` 的复算按 Guest 标识匹配 RPC，读取前后 Checkpoint 偏移之间的跨度以包含延迟上报。复算 SHA-256 为 `92dc59752645ad33f6271419b2ea354d15d4661c696f2b2d77cfaae599d7f80e`。
 
+Guest 文件 HTTP 探针在正常的 `sandbox.files.read(..., format="bytes")` 上临时加入两条 HTTPX hook，分别记请求准备、等待响应头和收到响应头后至 SDK 返回。实际 E2B 2.50.0 使用 HTTPX 0.29.0 和 Pyqwest 0.10.0，保留原连接池、重试和完整字节校验。连接、TLS、重试及 envd 端处理仍合计在响应头等待内。天梯回环夹具用独立的响应头和响应体延迟核对边界、三段加总、4 KiB 字节一致及 404 异常后的 hook 回收，收据 SHA-256 为 `df80b6dffb5fd99cf2966e284c66a769f5abb9fb49058531e909779e221a33cb`。诊断副本在每条读回收据中附带 `file_http`，原 Guest 正式结果沿用 190 的无该探针样本。[HTTP 阶段探针](../../scripts/analysis/perf/kas_guest_file_http_phases.py)
+
 ```bash
 run=/home/worktrees/kyrmeta29/guest190-admission-overlap
 logs=/home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime/data
