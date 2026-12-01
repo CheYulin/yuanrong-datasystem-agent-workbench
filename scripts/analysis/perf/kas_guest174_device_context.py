@@ -76,12 +76,13 @@ def main():
     parser.add_argument('--prefix', action='store_true')
     parser.add_argument('--profile-prefix', default='gion174')
     parser.add_argument('--firecracker-dirty', action='store_true', help='match VMM dirty-memory logs to the snapshot preparation interval')
+    parser.add_argument('--expected-pairs', type=int, default=40)
     args = parser.parse_args()
     summary_raw = (args.run / 'summary.json').read_bytes()
     summary = json.loads(summary_raw)
     count = summary['pairs_complete']
     if not args.prefix:
-        assert summary['status'] == 'PASS' and count == summary['pairs_planned'] == 40
+        assert summary['status'] == 'PASS' and count == summary['pairs_planned'] == args.expected_pairs
     assert count > 0
     selected = [r for r in summary['snapshot_write'] if r['pair'] <= count]
     assert len(selected) == count * 2 and all(r['byte_correct'] and r['snapshot_cleanup'] for r in selected)

@@ -343,6 +343,10 @@ HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配�
 
 205 在社区基线的独立 worktree 提交 `8b5f3e1`，变更 Firecracker 的两个已有文件。保持驻留页、present 和 write-protected 判断，连续驻留页每次最多读取 512 个 pagemap 项，较大 guest 页仍逐页检查首个 host 页。天梯 CPU 79 上对同一 64 MiB 映射做 12 次交替读，逐次核对完整位图。16,384 个连续驻留页的标量 / 批量中位数为 87.5603 / 0.3963 ms，间隔驻留的 964 页为 3.2993 / 3.1437 ms。Rust 回归覆盖批量边界、稀疏页与跨 host 页步长。探针清单位于 `/home/worktrees/kas-fc-batched-pagemap205/probe/receipts.sha256`，SHA-256 为 `c1c722143809fbdd2d59d4292babb6574e44e480dee58329a98897b4ce42488f`。完整 Firecracker 离线构建及库测试在 204 结束后启动，输入清单 SHA-256 为 `028ddcfca8a5a8d5d889114fda5109aaeab074108091404fe775ff50e136812f`。微基准只计页表扫描，真实 Guest 仍需同配置 A/B。
 
+206 已在 `/home/worktrees/kyrmeta29/guest206-fc-pagemap` 等待 205 构建验收。按原版、批量版、批量版、原版的顺序重复四组，共 16 对，复用 201 的 24 个输入制品、XFS、每侧一个 12 GiB 数据后端和目录 8 条空闲连接。两侧都使用同一个 `539af5f` 编排器 ELF，同一对切换相同 Firecracker 版本。快照前和文件回读计时后，按 Guest API socket、宿主机 PID/startTicks、设备号及 inode 验证实际 Firecracker，计划覆盖 32 次快照和 96 次文件读回。该取证已在当前天梯运行中的原版 Guest 上命中。归约单列 Firecracker 读脏页、编排器快照准备、同步上传与冷恢复，并检查两档元戎共享 memfd。候选 `8b5f3e1` 已推至个人 fork 并回读分支 SHA。[Firecracker 候选分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/firecracker-batch-dirty-pagemap)
+
+206 脚本清单 SHA-256 为 `be8af83fab32e0e1172008f45784850cecf7ed3a52aad1ebddff7eea0c976273`，共享映射观察器清单为 `754eebe1a9ffd283d9fdf0200f769f9d4e9f4a5d1924819cf745f2a4d5732b6c`。结束后检查 `controller-terminal` 为 `reduce=0`，执行 `sha256sum -c results.sha256`。在运行目录使用 `PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B compare-dirty.py | cmp - dirty-phases.json` 重算阶段对照，`comparison.json` 保留端到端配对结果。
+
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
 ## 早期归档与薄接入静态复建
