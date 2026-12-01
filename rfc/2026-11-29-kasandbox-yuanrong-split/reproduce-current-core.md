@@ -337,7 +337,16 @@ HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配�
 
 202 成功后，在天梯的 `bench` 目录执行 `sha256sum -c scripts.sha256`、`sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`。报告入口为 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py cache-warmup PROOF_DIR`，所用收据为 `bench/{terminal,results.sha256,windows.jsonl,summary.json}` 与 `warmup202-{1,2,3,4}/client-memory-*.json`。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
 
-201 与 202 都通过后，从同一组完整收据生成 PR 表格。先发布 `guest-http` 与 `cache-warmup` 的网页章节并检查锚点，再使用 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py pr-summary "$guest_proof" --cache-proof "$cache_proof"`。摘要包含五项 Guest 和六项缓存 p50/p95、同窗 p95 配对差值区间及上轮复验链接。
+201 与 202 都通过后，用同一组完整收据生成网页和 PR 表格。先在 `xqyun-32c32g` 的 `/home/worktrees/kas-yr-split-report-20261129` 核对工作树干净，以及 `ops/kasandbox-pr258-split-20261129.html` 与线上文件逐字节相同。
+
+```bash
+scp xqyun-32c32g:/home/worktrees/kas-yr-split-report-20261129/ops/kasandbox-pr258-split-20261129.html "$guest_proof/site-current.html"
+report=scripts/analysis/perf/kas_admission_overlap_report.py
+python3 -B "$report" warmup-page "$guest_proof" --cache-proof "$cache_proof" --site-page "$guest_proof/site-current.html" > "$guest_proof/site-preview.html"
+python3 -B "$report" pr-summary "$guest_proof" --cache-proof "$cache_proof" > "$guest_proof/pr-summary.md"
+```
+
+按 `wb-html-publish` 流程从同一站点工作树发布 `site-preview.html`。确认线上文件与预览哈希一致，`candidate-guest-parallel-warmup` 与 `candidate-cache-parallel-warmup` 可定位且 ECharts 可切换指标后，再把 `pr-summary.md` 中五项 Guest 和六项缓存 p50/p95、同窗 p95 配对差值区间及上轮复验链接写入 PR 描述。
 
 203 在 `/home/worktrees/kas-range-read-batch203` 等待缓存四窗退出并校验结果。沿用 198 的 4 MiB 对齐范围、一实例、并发 8、64 MiB 固定输入和 8 条目录空闲连接。只变更公共 range reader 的目标切片大小，顺序为 16 / 4,096 / 4,096 / 16 KiB，两侧每窗使用同一读取批量。两侧分别记录 reader 打开、读取、关闭、波次及完整字节校验，按样本核对实际批量和偏移，并核对四窗使用同一个 `539af5f` 验证器产物。输入清单 SHA-256 为 `ac61f78ba1e3e5a22b13ff2dcdbcab1a3d26d55b69125ad933d8632561b5ed35`。这轮计量公共 API 的目标缓冲填充成本，单独保留 Guest 的 XFS mmap、渐进唤醒和实际读回结果。
 
