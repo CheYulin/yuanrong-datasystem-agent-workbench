@@ -13,6 +13,7 @@ from statistics import median
 BASE = "95078042fb73e32c2ac8e1b2c6b09a27d0c08dff"
 HEAD = "f24ce0d5aea2464662d838c3fed4480e7906f673"
 POOL = "11f6f36de8968cc1b332d7b4d28c745b87764f83"
+PARALLEL_WARMUP = "539af5ff2ebff829fbacb951d95f195946b178c0"
 SIDES = ("yuanrong", "mooncake")
 ARMS = ("baseline", "borrowed")
 GUEST_CASES = (
@@ -418,14 +419,19 @@ def cache_report(report):
 </section>''')
 
 
-def progressive_report(root):
+def range_input(root, revisions):
     assert (root / "terminal").read_text().strip() == "verify=0"
     verify(root, "results.sha256")
     report = read(root, "summary.json")
     assert report["status"] == "PASS" and report["samples"] == 6144
     assert (report["instances"], report["global_concurrency"], report["range_kib"], report["read_batch_kib"]) == (1, 8, 4096, 16)
     windows = [json.loads(line) for line in (root / "windows.jsonl").read_bytes().splitlines()]
-    assert windows == report["windows"] and [w["revision"] for w in windows] == [HEAD, POOL, POOL, HEAD]
+    assert windows == report["windows"] and [w["revision"] for w in windows] == revisions
+    return report
+
+
+def progressive_report(root):
+    report = range_input(root, [HEAD, POOL, POOL, HEAD])
     anchor = "candidate-progressive-range-pool"
     arms = (("yuanrong_baseline", "mooncake_baseline"), ("yuanrong_pooled", "mooncake_pooled"))
     labels = {"first_wave": "新客户端首波", "reused_context": "同进程复用"}
@@ -465,14 +471,80 @@ def progressive_report(root):
 </section>''')
 
 
+def warmup_report(root, idle_root):
+    idle = range_input(idle_root, [HEAD] * 4)
+    parallel = range_input(root, [HEAD, PARALLEL_WARMUP, PARALLEL_WARMUP, HEAD])
+    assert [w["pool_min_idle_conns"] for w in idle["windows"]] == [2, 8, 8, 2]
+    assert all(w["pool_min_idle_conns"] == 8 for w in parallel["windows"])
+    groups = ((("yuanrong_idle2", "mooncake_idle2"), ("yuanrong_idle8", "mooncake_idle8")),
+              (("yuanrong_serial", "mooncake_serial"), ("yuanrong_parallel", "mooncake_parallel")))
+    anchor = "candidate-catalog-parallel-warmup"
+    data, tables = {}, []
+    for report, arms in zip((idle, parallel), groups):
+        waves = {r["phase"]: r for r in report["rows"]}
+        first, reused = (waves[p] for p in ("first_wave", "reused_context"))
+        fields = (
+            ("客户端启动", first, "startup_ms"),
+            ("首波打开 reader", first, "reader_open_ns"),
+            ("首波 API", first, "operation_ms"),
+            ("客户端启动加首波", first, "startup_plus_first_wave_ms"),
+            ("复用 API", reused, "operation_ms"),
+        )
+        rows = []
+        for label, wave, field in fields:
+            target = wave["groups"]
+            if field == "reader_open_ns":
+                values = [[target[g]["stages_ms"][field] for g in side] for side in arms]
+            else:
+                values = [[target[g][field] for g in side] for side in arms]
+            assert all(x["n"] == (96 if field.startswith("startup") else 768) for arm in values for x in arm)
+            measures = {q: series([[x[q] for x in arm] for arm in values]) for q in ("p50", "p95")}
+            if report is parallel:
+                data[label] = measures
+            confidence_key = {"operation_ms": "latency_paired_95_ms",
+                              "startup_plus_first_wave_ms": "startup_plus_first_wave_paired_95_ms"}.get(field)
+            intervals = []
+            for key in ("direct_minus_baseline", "direct_minus_concurrent_mooncake"):
+                if confidence_key:
+                    lo, hi = wave[confidence_key][key]["p95"]
+                    intervals.append(f"[{lo:+.2f}, {hi:+.2f}]")
+                else:
+                    intervals.append("—")
+            rows.append((label, *(paired(pair) for pair in measures["p95"]["pairs"]), *intervals))
+        tables.append(rows)
+
+    interval_headers = ("候选减元戎基线 95% 区间", "候选减同窗 Mooncake 95% 区间")
+    serial_p50, parallel_p50 = (point[0] for point in data["客户端启动加首波"]["p50"]["pairs"])
+    first = next(r for r in parallel["rows"] if r["phase"] == "first_wave")
+    low, high = first["startup_plus_first_wave_paired_95_ms"]["direct_minus_baseline"]["p50"]
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">目录连接预热与首波读回</h4>
+<p>天梯每侧 1 个数据实例、12 GiB、8 CPU、24 GiB。目录占 1 CPU，连接上限为 16。4 MiB 对齐范围按 16 KiB 批次读取，每波并发 8。每组四窗均有 6,144 次字节校验通过。</p>
+<h5>2 条与 8 条空闲连接</h5>
+<p>两版固定同一 <code>{HEAD[:7]}</code>，Mooncake 使用同一配置随窗运行。</p>
+{table(("阶段 · p95（ms）","2 条 · 元戎 / Mooncake","8 条 · 元戎 / Mooncake",*interval_headers),tables[0])}
+<h5>串行与并行准备目录计划</h5>
+<p>两版均使用 8 条空闲连接。候选每条连接独立准备计划，最多并行 8 条。</p>
+<p>元戎启动加首波的 p50 为串行 {serial_p50:,.2f} ms、并行 {parallel_p50:,.2f} ms，配对差值 95% 区间 [{low:+.2f}, {high:+.2f}] ms。</p>
+{chart(anchor,data,"客户端启动加首波",(HEAD,PARALLEL_WARMUP))}
+{table(("阶段 · p95（ms）","串行 · 元戎 / Mooncake","并行 · 元戎 / Mooncake",*interval_headers),tables[1])}
+<p>客户端启动加首波在每次试次内求和后统计分位数。Guest 的前端启动、虚机及文件读回见<a href="#candidate-guest-admission-overlap">端到端对照</a>。</p>
+</section>''')
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "cache", "progressive"))
+    parser.add_argument("kind", choices=("guest", "cache", "progressive", "warmup"))
     parser.add_argument("proof", type=Path)
+    parser.add_argument("--idle-proof", type=Path)
     args = parser.parse_args()
     if args.kind == "guest":
         guest_report(*guest_input(args.proof))
     elif args.kind == "cache":
         cache_report(cache_input(args.proof))
-    else:
+    elif args.kind == "progressive":
         progressive_report(args.proof)
+    elif args.idle_proof is not None:
+        warmup_report(args.proof, args.idle_proof)
+    else:
+        parser.error("--idle-proof is required for warmup")

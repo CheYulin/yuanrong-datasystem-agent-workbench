@@ -289,6 +289,16 @@ ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - 
 
 候选 `539af5f` 只改两个已有目录文件。每条连接独立准备计划，最多 8 条同时准备，等全部准备完成才归还连接。197 在真实 PostgreSQL 和 native SDK 下通过仓库及 race 套件，专项核对 8 条连接各自的通用计划、锁与空目录。终态为 `verify=0 cleanup=0`，结果清单 SHA-256 `7a2b97a08c9dfdb3d69ba5208081b16d51cdf6d2cc400b7466e4f94c1bdbd002`。198 用 8 条空闲连接对照两版串行和并行准备，记录启动与首波。运行目录 `/home/worktrees/kas-range-parallel-warmup198`，脚本清单 SHA-256 为 `2b5aba8b715a249bbfa264c9b35afc279ac7887efd0166b77e5a01327ec678e4`。
 
+198 四窗 `verify=0`，6,144 次字节校验通过。启动加首波的元戎 p50 为串行 638.71 ms、并行 612.05 ms，差值 95% 区间 [−32.58, −20.93] ms。p95 为 677.86 / 691.36 ms，差值区间 [−306.78, +277.89] ms。并行候选的首波 API p95 为 17.46 ms、同窗 Mooncake 32.04 ms，复用 API p95 为 9.90 / 24.78 ms，启动加首波 p95 为 691.36 / 980.24 ms。主汇总 SHA-256 为 `f2ae2e166bc3c49713f7f47cd233d5bf87d58c88fa82ad04a50081f92e9637c2`。[目录预热与首波读回](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-parallel-warmup)
+
+198 的网页提交为 `04b38bfa3c9716b102db168544d7ac6a4dd9a40a`，部署文件 SHA-256 为 `8dc120f754f9353bc4a5cce536494ee54a3d8ee520c7d043e414e4201fea75d0`。已核对公网章节正文及交互图表。
+
+199 从同一编排器工作树分别链接 `f24ce0d` 和 `539af5f`，核对 Go 模块归属、运行时依赖和实际 ELF，终态为 `verify=0`。构建目录为 `/home/worktrees/kas-guest-parallel-build199`，输入清单 SHA-256 为 `e123ab0101206b9a8cc19205748d410ff04162e576514e84767d941a46b679da`。
+
+Guest 对照沿用 190 的 40 对协议，两版均用 8 条空闲连接，保留 24 个制品和每侧一个数据实例，按试次保留模板缓存介质记录。每次 4 MiB 回读记录请求准备、等待响应头、读取响应体至 SDK 返回，同时检查字节、新快照空缓存回读、清理和共享映射。200 的切换脚本仍引用旧前端名，计时前遇到已监听端口，0 对完成。原前端继续运行，临时后端及 PostgreSQL 退出。200 的日志保存在 `/home/worktrees/kyrmeta29/guest200-catalog-warmup`。
+
+201 复用 199 已校验的产物，在预检和切换流程使用同一个已验证的当前前端标识。控制器在 `/home/worktrees/kyrmeta29/guest201-catalog-warmup` 启动，脚本清单 SHA-256 为 `db03ed962069161bea0ec267d019f6534ce46e78015c4306ddc5920a217e9c91`，共享映射观察器清单为 `e040b1f58713ae5a79cc0463ed835fa171f15b681b1082f67db362187ae80208`。
+
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
 ## 早期归档与薄接入静态复建
