@@ -28,6 +28,7 @@ git rev-parse 54e5d8b:storage-yr 0b3eaf5:storage-yr 3dbdafa:storage-yr 3bd5a27:s
 | 目录解锁预生成候选 | `5ac7deb`、`f624235` | 天梯 `/home/worktrees/kas-warm-unlock166/bench` |
 | 目录解锁候选 Guest | `54e5d8b`、`f624235` | 天梯 `/home/worktrees/kyrmeta29/guest168-catalog-unlock` |
 | 写入准入合批缓存四窗 | `f624235`、`9507804` | 天梯 `/home/worktrees/kas-catalog-admission172/bench` |
+| 写入准入合批 Guest 40 对 | `f624235`、`9507804` | 天梯 `/home/worktrees/kyrmeta29/guest174-batched-admission` |
 
 正式四实例缓存对照中，并发 8 复用的 4 MiB Put p95 元戎 / Mooncake 为 15.82 / 22.73 ms，4 MiB 整读为 14.42 / 32.42 ms，16 MiB 文件写为 36.40 / 107.63 ms。正式 Guest 复用编排器恢复 p95 为 1,452.45 / 1,463.93 ms，快照 API 为 1,755.74 / 1,824.90 ms，同步上传为 212.91 / 102.00 ms。冷写、复用结果与候选阶段划分见 [缓存正式矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-rebased-cache-n124) 和 [Guest 正式配对](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-borrowed-blob)。
 
@@ -82,23 +83,36 @@ shasum -a 256 "$proof/"{upload-phases,request-phases}.json
 
 复算固定 JSON 字段顺序。制品跨度 SHA-256 为 `aac6c31bb4e593ce74f6024718d6275a27f100085c331c1f2313a3206ae48fd6`，逐请求阶段归约为 `c18d9b1071473c46f11e6130575c308bf71923844c88d912f09ec4c532f8af70`。两次独立复算逐字节一致，与发布前归约的时序和统计相同。[同步上传补测](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-upload-spans)
 
-准入合批的 Guest 分段可按已完成请求复算。下列命令从工作台根目录执行。整轮终态后，使用原验证入口的 `results.sha256`，去除两处前缀选项，并让汇总和上传分段都来自同一次完整收据。
+准入合批的 40 对 Guest 全部完成，`f624235` 和 `9507804` 分别 20 对。每侧 1 个数据实例和 12 GiB，固定 24 个制品及 XFS 缓存。160 次恢复、80 次新快照回读、80 个试次缓存回收均通过，两版元戎的共享 memfd 映射均通过。下列命令从工作台根目录执行，两个主归约的输出应逐字节一致。
 
 ```bash
 run=/home/worktrees/kyrmeta29/guest174-batched-admission
 logs=/home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime/data
 proof=$(mktemp -d)
-ssh tiantiyun-80c128g "cd '$run' && PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B trace_upload.py . '$logs' spans.jsonl --allow-completed-prefix" > "$proof/upload-phases.json"
-scp "tiantiyun-80c128g:$run/summary.json" "$proof/"
-python3 -B scripts/analysis/perf/kas_guest_checkpoint_controls.py --completed-prefix "$proof/summary.json" "$proof/upload-phases.json"
-ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --prefix" < scripts/analysis/perf/kas_guest174_device_context.py
+ssh tiantiyun-80c128g "cd '$run' && /usr/bin/bash -s -- '$logs'" <<'REMOTE'
+set -euo pipefail
+export PYTHONPATH=/home/worktrees/kyrmeta29/gpair6
+test "$(cat terminal)" = 'bench=0 cleanup=0'
+test "$(cat controller-terminal)" = reduce=0
+sha256sum -c scripts.sha256
+sha256sum -c results.sha256
+sha256sum -c observer.sha256
+python3 -B trace_upload.py . "$1" spans.jsonl | cmp - upload-phases.json
+python3 -B compare-core.py | cmp - comparison.json
+REMOTE
+scp "tiantiyun-80c128g:$run/summary.json" "tiantiyun-80c128g:$run/upload-phases.json" "$proof/"
+python3 -B scripts/analysis/perf/kas_guest_checkpoint_controls.py "$proof/summary.json" "$proof/upload-phases.json" > "$proof/control-phases.json"
+ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs'" < scripts/analysis/perf/kas_guest174_device_context.py > "$proof/device-context.json"
+shasum -a 256 "$proof/"{control-phases,device-context}.json
 ```
 
-逐请求分段区分快照准备、恢复至 envd 就绪、本地元数据更新、同步上传及通知。整盘 `sda` 计数按实际时间重叠加权，分辨率为 1 秒。局部重写与非元数据制品并行的节省量是沿用实测时长的模型，元数据制品仍须等待本地更新。
+独立阶段收据 SHA-256 为 `fc582a96d7e548584c21772dbd5567651adf5ebac871ff0e9e86f6a6ba92b93e`，设备上下文为 `37ca5cbed3b0de1b0f5d221abef424b86e0747906639d830d8f17dfbc628ccd0`。`9507804` 与同期 Mooncake 的 p95（ms）为复用前端读回 1,541.81 / 1,639.17，快照 API 4,495.28 / 5,948.59，同步上传 376.42 / 210.59。上传 p50 为 49.16 / 88.42 ms。两版快照 API 的配对中位数比之比 1.017，95% 区间为 [0.754, 1.404]。
+
+第 10 对中，元戎快照 API 多 3,403.82 ms，其中快照准备多 1,495.70 ms，本地元数据更新多 1,280.92 ms，同步上传多 284.05 ms。第 18 对是候选两侧上传 p95，元戎最后完成内存数据体，Mooncake 最后完成根文件系统数据体。整盘 `sda` 计数按实际时间重叠加权，分辨率为 1 秒。[部署、配对数据与分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-batched-admission)
 
 ### 复算预取元数据冷回读候选
 
-两版都绑定 `9507804`。唯一开关控制同步写快照时把预取提示直接交给上传逻辑。每版 8 对，任一后端的最近秩 p95 取本版该后端的最大值。实验说明使用中位数、原始配对及分段判断性能，32 次冷回读用于验证结果正确性。
+两版都绑定 `9507804`。唯一开关控制同步写快照时把预取提示直接交给上传逻辑。两条路径使用相同的对象 key、写入选项和 `Blob.Put` 入口。直接路径将序列化结果交给 `Blob.Put`，原路径从本地元数据文件读取后再落同一入口。每版 8 对，任一后端的最近秩 p95 取本版该后端的最大值。实验使用中位数、原始配对及分段判断性能，32 次冷回读用于验证结果正确性。
 
 ```bash
 run=/home/worktrees/kyrmeta29/guest176-prefetch-cold
