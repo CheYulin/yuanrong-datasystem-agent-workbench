@@ -306,24 +306,16 @@ Guest 对照沿用 190 的 40 对协议，两版均用 8 条空闲连接，保�
 
 201 的实时共享映射收据已为 `PASS`。串行版第 4 对和并行版第 2 对均匹配到 16 个元戎 worker 与编排器 SDK 的 memfd。记录同时核对实际运行 ELF、设备号、inode 及重叠范围。
 
-201 结束后，按下列入口复算分段报告。汇总按三种恢复方式检查 240 次读回的文件内容、四项 HTTP 时长、按试次发布的快照对应关系，以及两版实际运行 ELF 与 memfd 共享范围。对每组先独立计算分位数，对长尾再在同一试次内拆解三段差值。端到端 p95 的区间按完整四对块重抽样。
+201 结束后，在天梯复算分段报告。汇总按三种恢复方式检查 240 次读回的文件内容、四项 HTTP 时长、按试次发布的快照对应关系，以及两版实际运行 ELF 与 memfd 共享范围。对每组先独立计算分位数，对长尾再在同一试次内拆解三段差值。端到端 p95 的区间按完整四对块重抽样。
 
 ```bash
-run=/home/worktrees/kyrmeta29/guest201-catalog-warmup
-logs=/home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime/data
-proof=$(mktemp -d)
-ssh tiantiyun-80c128g "cd '$run' && test \"\$(cat controller-terminal)\" = reduce=0 && sha256sum -c results.sha256"
-ssh tiantiyun-80c128g "cd '$run' && tar -cf - terminal controller-terminal results.sha256 summary.json comparison.json upload-phases.json backend-exit.json http-phases.json shared-memfd-observation.json gion201-*-write-verify.json" \
-  | tar -xf - -C "$proof"
-ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --http-tails" \
-  < scripts/analysis/perf/kas_guest_cold_create_context.py > "$proof/http-tail-context.json"
-ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --profile-prefix gion201 --firecracker-dirty" \
-  < scripts/analysis/perf/kas_guest174_device_context.py > "$proof/device-context.json"
-ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --profile-prefix gion201" \
-  < scripts/analysis/perf/kas_guest_cold_create_context.py > "$proof/cold-create-context.json"
-python3 -B scripts/analysis/perf/kas_guest_checkpoint_controls.py "$proof/summary.json" "$proof/upload-phases.json" > "$proof/control-phases.json"
-python3 -B scripts/analysis/perf/kas_admission_overlap_report.py guest-http "$proof" > "$proof/guest-http.html"
+host=tiantiyun-80c128g
+proof_root=$(ssh "$host" 'mktemp -d /home/worktrees/kas-collect-parallel-warmup.XXXXXX')
+scp scripts/analysis/perf/kas_{collect_parallel_warmup.sh,guest_cold_create_context.py,guest174_device_context.py,guest_checkpoint_controls.py,guest_request_phases.py,admission_overlap_report.py} "$host:$proof_root/"
+ssh "$host" "nice -n 19 ionice -c3 bash '$proof_root/kas_collect_parallel_warmup.sh' guest /home/worktrees/kyrmeta29/guest201-catalog-warmup '$proof_root/guest'"
 ```
+
+入口校验终态和文件清单，复算对照和 HTTP 汇总，再生成四份阶段收据及 HTML。成功后目录才会出现，`proof.sha256` 可用于传输后核对。
 
 HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配。缓存覆盖取 Create 结束至 Delete 开始区间内已记录的范围读和缓存跨度并集。新快照的 Create 分段另按冷前端的 RPC 和 envd 就绪区间归约。上传分段按同一 Checkpoint RPC 对齐，磁盘指标来自覆盖该次上传的 sda 一秒采样。
 
@@ -351,16 +343,24 @@ HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配�
 
 202 在 `/home/worktrees/kas-cache-parallel-warmup202/bench` 等待 201 完成读回、共享映射核对及后端回收，再以 `f24ce0d / 539af5f / 539af5f / f24ce0d` 做缓存四窗。两版都用 8 条空闲连接。沿用 191 的四实例、12 GiB 总载荷、每场景 48 对、相同输入和限定驻留的清理规则。验证 32 KiB C8 整读、4 MiB C1 Put、16 MiB C8 文件写的首波和复用，计划 13,056 次字节校验。脚本清单 SHA-256 为 `21ff60d838f88b9f9f10ad0e16974801921e46b71725cd4fa745ac134862915e`。
 
-202 成功后，在天梯的 `bench` 目录执行 `sha256sum -c scripts.sha256`、`sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`。报告入口为 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py cache-warmup PROOF_DIR`，所用收据为 `bench/{terminal,results.sha256,windows.jsonl,summary.json}` 与 `warmup202-{1,2,3,4}/client-memory-*.json`。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
+202 成功后复用同一入口。它检查四窗哈希，复算统计，并收集每窗口和场景的内存限额及 OOM 收据。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
+
+```bash
+ssh "$host" "nice -n 19 ionice -c3 bash '$proof_root/kas_collect_parallel_warmup.sh' cache /home/worktrees/kas-cache-parallel-warmup202 '$proof_root/cache'"
+```
 
 201 与 202 都通过后，用同一组完整收据生成网页和 PR 表格。先在 `xqyun-32c32g` 的 `/home/worktrees/kas-yr-split-report-20261129` 核对工作树干净，以及 `ops/kasandbox-pr258-split-20261129.html` 与线上文件逐字节相同。
 
 ```bash
-scp xqyun-32c32g:/home/worktrees/kas-yr-split-report-20261129/ops/kasandbox-pr258-split-20261129.html "$guest_proof/site-current.html"
-report=scripts/analysis/perf/kas_admission_overlap_report.py
-python3 -B "$report" warmup-page "$guest_proof" --cache-proof "$cache_proof" --site-page "$guest_proof/site-current.html" > "$guest_proof/site-preview.html"
-python3 -B "$report" pr-summary "$guest_proof" --cache-proof "$cache_proof" > "$guest_proof/pr-summary.md"
+scp -3 xqyun-32c32g:/home/worktrees/kas-yr-split-report-20261129/ops/kasandbox-pr258-split-20261129.html "$host:$proof_root/site-current.html"
+ssh "$host" "cd '$proof_root' && (cd guest && sha256sum -c proof.sha256) && (cd cache && sha256sum -c proof.sha256) &&
+  python3 -B kas_admission_overlap_report.py warmup-page guest --cache-proof cache --site-page site-current.html > site-preview.tmp &&
+  mv site-preview.tmp site-preview.html &&
+  python3 -B kas_admission_overlap_report.py pr-summary guest --cache-proof cache > pr-summary.tmp &&
+  mv pr-summary.tmp pr-summary.md"
 ```
+
+实际收据控制器在天梯 `/home/worktrees/kas-collect-parallel-warmup.aqNE5C`。它等待两组控制器分别退出，生成 `guest/`、`cache/` 和 `pr-summary.md`。脚本清单 SHA-256 为 `bd064de0a3c9f89e6d97fa7907adf0f7957235fe2973f58d138a8ebcea7e4188`。复用这一目录时，先等待 `terminal` 为 `verify=0` 并核对 `results.sha256`，再预览网页。
 
 按 `wb-html-publish` 流程从同一站点工作树发布 `site-preview.html`。确认线上文件与预览哈希一致，`candidate-guest-parallel-warmup` 与 `candidate-cache-parallel-warmup` 可定位且 ECharts 可切换指标后，再把 `pr-summary.md` 中五项 Guest 和六项缓存 p50/p95、同窗 p95 配对差值区间及上轮复验链接写入 PR 描述。
 
