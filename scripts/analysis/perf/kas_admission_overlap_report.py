@@ -35,6 +35,17 @@ STAGES = (
     ("sync_upload_ns", "适配层及后端同步上传"),
     ("upload_finish_ns", "通知上传完成"),
 )
+CREATE_STAGES = (
+    ("complete_ns", "空缓存恢复总耗时"),
+    ("rpc_ns", "编排器 Create RPC"),
+    ("rootfs_path_ns", "取得 NBD rootfs 路径"),
+    ("load_snapshot_ns", "Firecracker 载入快照"),
+    ("ready_after_mmds_ns", "MMDS 设置完成至 envd 就绪"),
+)
+READINESS_SPANS = (
+    ("chunk.fetch", "就绪前的分块读取覆盖"),
+    ("read", "就绪前的缓存读取覆盖"),
+)
 PHASE_NAMES = dict(STAGES, outside_handler_ns="Checkpoint handler 外", resume_before_or_after_wait_ns="恢复其他流程",
                    envd_upgrade_ns="envd 升级", inline_metadata_ns="内联预取记录更新",
                    preupload_other_ns="上传前其余流程", postupload_other_ns="上传后其余流程")
@@ -172,10 +183,44 @@ def guest_input(root):
     create = read(root, "cold-create-context.json")
     assert create["run_status"] == "PASS" and create["variant"] == "borrowed"
     assert create["summary_sha256"] == results["summary_sha256"] and create["trace_sha256"] == upload["trace_file_sha256"]
-    same_pair = [row for row in cold_rows if row["pair"] == create["pair"]]
-    assert len(same_pair) == 2 and {row["provider"] for row in same_pair} == set(SIDES)
-    assert all(create["rows"][row["provider"]]["complete_ns"] == row["elapsed_ns"] for row in same_pair)
+    creates = {(r["pair"], r["provider"]): r for r in create["cold_creates"]}
+    assert len(create["cold_creates"]) == len(creates) == len(cold_rows)
+    for receipt in cold_rows:
+        row = creates[receipt["pair"], receipt["provider"]]
+        assert row["variant"] == receipt["variant"] and row["complete_ns"] == receipt["elapsed_ns"]
+        assert row["create_ns"] == receipt["stages_ns"]["create_ns"]
+    for side in SIDES:
+        row = creates[create["pair"], side]
+        assert row["variant"] == create["variant"]
+        assert all(row[key] == value for key, value in create["rows"][side].items())
     return results, controls, summary, maps, upload, config, device, cold_rows, create
+
+
+def cold_create_metrics(create):
+    outlier = [create["rows"][side] for side in SIDES]
+    records = [[[row for row in create["cold_creates"] if row["variant"] == arm and row["provider"] == side]
+                for side in SIDES] for arm in ARMS]
+    assert all(len(rows) == 20 for group in records for rows in group)
+    charts, table_rows, coverage = {}, [], []
+    span_fields = dict(READINESS_SPANS)
+    for field, label in CREATE_STAGES + READINESS_SPANS:
+        is_span = field in span_fields
+
+        def milliseconds(row):
+            value = row["spans"].get(field, {}).get("in_readiness_ns", 0) if is_span else row[field]
+            return value / 1e6
+
+        groups = [[sorted(map(milliseconds, rows)) for rows in group] for group in records]
+        metrics = {"p50": series([[median(v) for v in group] for group in groups]),
+                   "p95": series([[v[ceil(.95 * len(v)) - 1] for v in group] for group in groups])}
+        if field != "complete_ns":
+            charts[f"空缓存 · {label}"] = metrics
+        table_rows.append((label, *(paired(metrics[q]["pairs"][i]) for i in range(2) for q in ("p50", "p95")),
+                           paired(list(map(milliseconds, outlier)))))
+        if is_span:
+            coverage.append((label, *(" / ".join(str(sum(v > 0 for v in samples)) for samples in group)
+                                      for group in groups)))
+    return charts, table_rows, coverage
 
 
 def guest_report(results, controls, summary, maps, upload, config, device, cold_rows, create):
@@ -229,14 +274,8 @@ def guest_report(results, controls, summary, maps, upload, config, device, cold_
         intervals = attempts[provider]["artifact_intervals_unix_ns"]
         name, (start, end) = max(intervals.items(), key=lambda item: item[1][1])
         artifacts.append(f"<code>{escape(name)}</code> {(end-start)/1e6:,.2f} ms")
-    slow_create = [create["rows"][side] for side in SIDES]
-    create_table = [(label, paired([r[key]/1e6 for r in slow_create])) for key, label in (
-        ("complete_ns", "空缓存恢复总耗时"), ("rpc_ns", "编排器 Create RPC"),
-        ("rootfs_path_ns", "取得 NBD rootfs 路径"), ("load_snapshot_ns", "Firecracker 载入快照"),
-        ("ready_after_mmds_ns", "MMDS 设置完成至 envd 就绪"))]
-    for name, label in (("chunk.fetch", "该就绪区间内的分块读取覆盖"), ("read", "该就绪区间内的缓存读取覆盖")):
-        spans = [row["spans"].get(name, {}).get("in_readiness_ns") for row in slow_create]
-        create_table.append((label, paired([value/1e6 for value in spans]) if all(v is not None for v in spans) else "—"))
+    create_charts, create_table, coverage = cold_create_metrics(create)
+    data.update(create_charts)
     shared = [len(maps["witnesses"][arm]["shared_memfd_files"]) for arm in ARMS]
     yr, mc = (config["deployment"][side] for side in ("yr", "mc"))
     y, m = yr["settings"], mc["settings"]
@@ -278,9 +317,10 @@ def guest_report(results, controls, summary, maps, upload, config, device, cold_
 {table(("阶段","整盘利用率 · 元戎 / Mooncake","整盘写等待 · 元戎 / Mooncake"),device_table)}
 <p>整盘指标来自 {escape(device["sampling"])}，按采样区间与阶段的重叠时长加权。它反映该阶段的磁盘负载，适配层与 WAL 的归因依据独立的请求跨度。</p>
 </details>
-<details><summary>冷恢复差值最大的第 {create["pair"]} 对</summary>
-{table(("阶段","元戎 / Mooncake（ms）"),create_table)}
-<p>分块读取包含本地 mmap 缓存、适配层和后端范围读取。读取覆盖按并行跨度取时间并集，与等待 envd 的阶段重叠。</p>
+<details><summary>空缓存恢复分段与第 {create["pair"]} 对慢样本</summary>
+{table(("阶段（元戎 / Mooncake，ms）","基线 p50","基线 p95","候选 p50","候选 p95","差值最大的一对"),create_table)}
+<p>覆盖按就绪区间内成功跨度的时间并集计算，无匹配跨度时该次覆盖记为 0。分块读取包含本地 mmap 缓存、适配层和后端范围读取，与等待 envd 的阶段重叠；各行分位数独立计算。</p>
+{table(("观测到覆盖的次数（元戎 / Mooncake）","基线，每侧 20 次","候选，每侧 20 次"),coverage)}
 </details>
 </section>''')
 

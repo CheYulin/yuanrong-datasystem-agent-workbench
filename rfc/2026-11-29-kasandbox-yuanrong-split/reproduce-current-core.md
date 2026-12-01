@@ -215,7 +215,17 @@ Guest190 运行中核对了两侧服务 cgroup、有效配置和 PostgreSQL 设�
 
 报告使用 `kas_admission_overlap_report.py guest|cache PROOF_DIR` 读入独立复算的收据。Guest 章节核对版本、80 次空缓存读回和两版共享映射。缓存章节核对四窗哈希及每场景客户端内存收据。两节的表和 ECharts 均以同窗 Mooncake 为参照，标记各场景的 p95，缓存图同时显示吞吐。[报告生成器](../../scripts/analysis/perf/kas_admission_overlap_report.py)
 
-冷恢复复算先通过已校验 Guest 的标识匹配单次 Create RPC，再结合该 RPC 的日志和跨度。候选第 10 对中，MMDS 设置完成至 envd 就绪为元戎 / Mooncake 609 / 251 ms。该区间内的分块读取跨度并集为 282.29 / 54.79 ms，完整 Create RPC 内为 478.42 / 107.10 ms。跨度包含缓存和范围读取流程，允许并行和重叠。完整发布时自动选候选冷恢复差值最大的一对。[Create 和分块读取复算](../../scripts/analysis/perf/kas_guest_cold_create_context.py)
+冷恢复复算通过已校验 Guest 标识匹配每个 Create RPC，并用不重叠的 RPC 窗口归属跨度。候选第 10 对中，MMDS 设置完成至 envd 就绪为元戎 / Mooncake 609 / 251 ms。该区间内的分块读取跨度并集为 282.29 / 54.79 ms，完整 Create RPC 内为 478.42 / 107.10 ms。正式发布时分别统计两版的 p50、p95 和观测到覆盖的请求数，同时展示候选冷恢复差值最大的一对。分块读取跨度包含本地 mmap 缓存、适配层和后端范围读取，并可与等待 envd 重叠。
+
+190 结束后，从工作台根目录读取天梯收据并独立复算全部 80 条冷恢复。归约后的 `summary_sha256` 和 `trace_sha256` 分别与主汇总和上传跨度清单核对。
+
+```bash
+run=/home/worktrees/kyrmeta29/guest190-admission-overlap
+logs=/home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime/data
+ssh tiantiyun-80c128g "cd '$run' && test \"\$(cat controller-terminal)\" = reduce=0 && sha256sum -c results.sha256"
+ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs'" \
+  < scripts/analysis/perf/kas_guest_cold_create_context.py > cold-create-context.json
+```
 
 192 排在 191 之后，使用独立的一实例服务和候选 `f24ce0d` 的原生 SDK 调用。探针记录写入回调收到的 4 MiB 实际地址对应的 memfd 设备号、inode 及文件偏移，核对该区间出现在 worker 的共享映射中，再从另一个 SDK 客户端检验发布前不可读、取消后不可读、提交后读回的地址指向同一区间且整块 SHA-256 一致。它只验证原生 SDK 交界处。输入清单 SHA-256 为 `f1d81261f6802f1d67d2ae944d904317cd6266cbac33f9901ef687f02dacdfc5`，运行目录 `/home/worktrees/kas-native-shm192`；当前等待正式性能实验完成。[原生共享缓冲区探针](../../scripts/analysis/perf/kas_native_shared_buffer_probe.go)
 
