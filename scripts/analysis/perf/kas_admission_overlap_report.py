@@ -165,10 +165,12 @@ def guest_input(root):
     device = read(root, "device-context.json")
     assert device["pairs"] == 40 and len(device["rows"]) == 80
     assert device["summary_sha256"] == results["summary_sha256"] and device["trace_sha256"] == upload["trace_file_sha256"]
-    return results, controls, summary, maps, upload, config, device
+    cold_rows = cold["cold_readbacks"]
+    assert all(sum(row["stages_ns"].values()) == row["elapsed_ns"] for row in cold_rows)
+    return results, controls, summary, maps, upload, config, device, cold_rows
 
 
-def guest_report(results, controls, summary, maps, upload, config, device):
+def guest_report(results, controls, summary, maps, upload, config, device, cold_rows):
     anchor = "candidate-guest-admission-overlap"
     by_case = {row["case"]: row for row in results["comparisons"]}
     data, rows = {}, []
@@ -185,12 +187,15 @@ def guest_report(results, controls, summary, maps, upload, config, device):
     candidate = controls["cohorts"]["borrowed"]
     phase_rows = [(label, *(paired([candidate["values"][p][key][q + "_ns"] / 1e6 for p in SIDES])
                              for q in ("p50", "p95"))) for key, label in STAGES]
-    for key, label in (("create_ns", "复用前端 · 启动 Guest"), ("connect_ns", "复用前端 · 建连"),
-                       ("file_read_ns", "复用前端 · 文件读回")):
-        values = [sorted(r[key] / 1e6 for r in summary["rows"] if r["variant"] == "borrowed"
-                         and r["phase"] == "reused_frontend_new_vm" and r["provider"] == p) for p in SIDES]
-        assert all(len(v) == 20 for v in values)
-        phase_rows.append((label, paired([median(v) for v in values]), paired([v[ceil(.95 * len(v)) - 1] for v in values])))
+    reused = [r for r in summary["rows"] if r["phase"] == "reused_frontend_new_vm"]
+    restored = [{**r, **r["stages_ns"]} for r in cold_rows]
+    for prefix, readings in (("复用前端", reused), ("新快照空缓存", restored)):
+        for key, label in (("create_ns", "启动 Guest"), ("connect_ns", "建连"), ("file_read_ns", "文件读回")):
+            values = [sorted(r[key] / 1e6 for r in readings if r["variant"] == "borrowed"
+                             and r["provider"] == p) for p in SIDES]
+            assert all(len(v) == 20 for v in values)
+            phase_rows.append((f"{prefix} · {label}", paired([median(v) for v in values]),
+                               paired([v[ceil(.95 * len(v)) - 1] for v in values])))
     slow_request = max(candidate["paired"], key=lambda row: row["delta_ns"]["total_ns"])
     slow_stages = sorted(PHASE_NAMES.keys() & slow_request["delta_ns"].keys(),
                          key=lambda key: (-slow_request["delta_ns"][key], key))[:3]

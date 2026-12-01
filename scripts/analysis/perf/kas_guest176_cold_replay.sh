@@ -6,6 +6,8 @@ export PYTHONPATH=/home/worktrees/kyrmeta29/gpair6
 runtime=/home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime
 mode=${1:-full}
 [[ "$mode" == full || "$mode" == --correctness-only ]]
+read_stages=${2:-}
+[[ -z "$read_stages" || "$read_stages" == --include-read-stages ]]
 test "$(cat terminal)" = 'bench=0 cleanup=0'
 sha256sum --status -c scripts.sha256
 sha256sum --status -c observer.sha256
@@ -16,7 +18,7 @@ if [[ "$mode" == full ]]; then
     python3 -B compare-core.py | cmp - comparison.json
 fi
 
-python3 -B - "$runtime/state" <<'PY'
+python3 -B - "$runtime/state" "$read_stages" <<'PY'
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -24,6 +26,7 @@ import sys
 
 
 state = Path(sys.argv[1])
+read_stages = sys.argv[2] == "--include-read-stages"
 raw = Path("summary.json").read_bytes()
 summary = json.loads(raw)
 count = summary["pairs_complete"]
@@ -74,6 +77,8 @@ for row in summary["snapshot_write"]:
                      "ready_sha256": row["cold_ready_sha256"], "file_sha256": restored["sha256"],
                      "bytes": restored["bytes"], "elapsed_ns": restored["complete_ns"],
                      "fetched_metadata": row["fetched_metadata"]})
+    if read_stages:
+        receipts[-1]["stages_ns"] = {stage: restored[stage] for stage in ("create_ns", "connect_ns", "file_read_ns")}
 
 assert len(scopes) == len(receipts) == 2 * count
 print(json.dumps({"status": "PASS", "summary_sha256": sha256(raw).hexdigest(),
