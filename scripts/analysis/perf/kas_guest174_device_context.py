@@ -24,6 +24,7 @@ PREPARATION_SPANS = {
     'memory': 'process-memory',
     'export_rootfs': 'cow-export',
 }
+FC_DIRTY_MEMORY = re.compile(r"'get dirty memory' VMM action took (\d+) us\.")
 
 
 def read_device(raw):
@@ -74,6 +75,7 @@ def main():
     parser.add_argument('logs', type=Path)
     parser.add_argument('--prefix', action='store_true')
     parser.add_argument('--profile-prefix', default='gion174')
+    parser.add_argument('--firecracker-dirty', action='store_true', help='match VMM dirty-memory logs to the snapshot preparation interval')
     args = parser.parse_args()
     summary_raw = (args.run / 'summary.json').read_bytes()
     summary = json.loads(summary_raw)
@@ -131,6 +133,12 @@ def main():
         post_export = preparation['end_ns']-previous
         assert sum(s['duration_ns']+s['prior_gap_ns'] for s in stages.values())+post_export==preparation['duration_ns']
         row['preparation_timeline'] = dict(stages=stages, after_rootfs_export_ns=post_export)
+        if args.firecracker_dirty:
+            start, end = stages['create_fc']['end_ns'], stages['memory']['start_ns']
+            calls = [int(match[1]) * 1000 for line in block if (match := FC_DIRTY_MEMORY.search(line))
+                     and start <= time_ns(line) <= end]
+            assert len(calls) <= 1 and all(0 < elapsed <= end - start for elapsed in calls)
+            row['preparation_timeline']['firecracker_dirty_memory_ns'] = calls[0] if calls else None
         rows.append(row)
     paired = defaultdict(dict)
     for row in rows:

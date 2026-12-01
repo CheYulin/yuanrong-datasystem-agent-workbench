@@ -315,7 +315,7 @@ ssh tiantiyun-80c128g "cd '$run' && tar -cf - terminal controller-terminal resul
   | tar -xf - -C "$proof"
 ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --http-tails" \
   < scripts/analysis/perf/kas_guest_cold_create_context.py > "$proof/http-tail-context.json"
-ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --profile-prefix gion201" \
+ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --profile-prefix gion201 --firecracker-dirty" \
   < scripts/analysis/perf/kas_guest174_device_context.py > "$proof/device-context.json"
 ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --profile-prefix gion201" \
   < scripts/analysis/perf/kas_guest_cold_create_context.py > "$proof/cold-create-context.json"
@@ -329,6 +329,8 @@ HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配�
 
 第 11 对再次出现上传前长尾。快照 API 多耗时 991.78 ms，其中快照准备多出 901.37 ms、同步上传多出 75.64 ms。快照准备内，Firecracker 创建快照为元戎 / Mooncake 193.55 / 106.07 ms，内存差量导出 247.27 / 85.16 ms，rootfs 差量导出 295.04 / 117.57 ms。此外 Firecracker 创建返回至内存导出开始多出 252.94 ms，rootfs 导出结束至准备返回多出 217.68 ms。快照准备覆盖的 sda 使用率为 89.8% / 43.3%，数据来自一秒设备采样。
 
+在第 11 对的内存导出前间隔内，实际 `get dirty memory` VMM 调用为元戎 / Mooncake 350.041 / 106.394 ms。归约在相同 Checkpoint 中匹配输出并核对时间边界，前 13 对的 26 个请求均能匹配。部署中的 Firecracker 源树 `80183d8` 按 `mincore` 的驻留位逐页调用 `pread`，并且 `MemBackendConfig` 会拒绝未知字段，尚不支持 `use_sync_wp`。
+
 202 在 `/home/worktrees/kas-cache-parallel-warmup202/bench` 等待 201 完成读回、共享映射核对及后端回收，再以 `f24ce0d / 539af5f / 539af5f / f24ce0d` 做缓存四窗。两版都用 8 条空闲连接。沿用 191 的四实例、12 GiB 总载荷、每场景 48 对、相同输入和限定驻留的清理规则。验证 32 KiB C8 整读、4 MiB C1 Put、16 MiB C8 文件写的首波和复用，计划 13,056 次字节校验。脚本清单 SHA-256 为 `21ff60d838f88b9f9f10ad0e16974801921e46b71725cd4fa745ac134862915e`。
 
 202 成功后，在天梯的 `bench` 目录执行 `sha256sum -c scripts.sha256`、`sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`。报告入口为 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py cache-warmup PROOF_DIR`，所用收据为 `bench/{terminal,results.sha256,windows.jsonl,summary.json}` 与 `warmup202-{1,2,3,4}/client-memory-*.json`。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
@@ -338,6 +340,8 @@ HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配�
 203 成功后，在天梯运行目录执行 `sha256sum -c inputs.sha256`、`sha256sum -c results.sha256` 和 `python3 -B range194-reduce.py | cmp - summary.json`。将 `terminal`、`results.sha256`、`summary.json` 和 `windows.jsonl` 拷至 `PROOF_DIR`，用 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py range-batch PROOF_DIR` 生成带分段、吞吐和配对区间的图表。
 
 204 在 `/home/worktrees/kas-full-guest204` 等待性能控制器退出并核对后端资源回收。沿用 137 的官方 `start.sh test-e2e --all`、E2B SDK 2.50.0 和验证器 `3bd5a27`，编排器则固定为 build199 的 `539af5f`，存储树为 `e3f4f3260ab279fef5a3acf79eecd4d10876c20d`，ELF SHA-256 为 `962935202027636058eba9d5941488f1c7369a6bfef04b6b0f88ba5a0a68120f`。新启一个元戎 worker、一个 Coordinator 和独立 PostgreSQL，使用 12 GiB 载荷额度、8 条目录空闲连接、同步提交和本机共享内存。核对 116 项用例、真实 Firecracker 与内核、实际共享 memfd、资源清理、配额和原前端恢复。输入清单 SHA-256 为 `9f6745bb9896d7ed6cbc22e0155028f981cf28e957224ddea494563227d27c46`。终态以 `terminal`、`evidence.sha256` 和 `backend-exit.json` 为准。
+
+205 在社区基线的独立 worktree 提交 `8b5f3e1`，变更 Firecracker 的两个已有文件。保持驻留页、present 和 write-protected 判断，连续驻留页每次最多读取 512 个 pagemap 项，较大 guest 页仍逐页检查首个 host 页。天梯 CPU 79 上对同一 64 MiB 映射做 12 次交替读，逐次核对完整位图。16,384 个连续驻留页的标量 / 批量中位数为 87.5603 / 0.3963 ms，间隔驻留的 964 页为 3.2993 / 3.1437 ms。Rust 回归覆盖批量边界、稀疏页与跨 host 页步长。探针清单位于 `/home/worktrees/kas-fc-batched-pagemap205/probe/receipts.sha256`，SHA-256 为 `c1c722143809fbdd2d59d4292babb6574e44e480dee58329a98897b4ce42488f`。完整 Firecracker 离线构建及库测试在 204 结束后启动，输入清单 SHA-256 为 `028ddcfca8a5a8d5d889114fda5109aaeab074108091404fe775ff50e136812f`。微基准只计页表扫描，真实 Guest 仍需同配置 A/B。
 
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 

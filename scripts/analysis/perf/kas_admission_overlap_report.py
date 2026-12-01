@@ -719,6 +719,11 @@ def guest_http_report(results, summary, upload, groups, records, witnesses, tail
                                paired([item["prior_gap_ns"] / 1e6 for item in stages])))
     after = paired([item["after_rootfs_export_ns"] / 1e6 for item in preparation])
     prepare_detail.append(("rootfs 导出后至准备结束", after, "—"))
+    dirty = [item.get("firecracker_dirty_memory_ns") for item in preparation]
+    if any(v is not None for v in dirty):
+        duration = (paired([v / 1e6 for v in dirty]) if all(v is not None for v in dirty)
+                    else " / ".join("—" if v is None else f"{v/1e6:,.2f}" for v in dirty))
+        prepare_detail.insert(1, ("Firecracker 读取脏页（计入内存导出前间隔）", duration, "—"))
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">目录并行预热的 Guest 端到端复验</h4>
 <p>天梯共 40 对，每版 20 对。两版均用 8 条空闲连接，每侧 1 个数据实例和 12 GiB 载荷容量。160 次原制品恢复和 80 次空 XFS 缓存的新快照恢复均通过 4 MiB 字节校验。</p>
