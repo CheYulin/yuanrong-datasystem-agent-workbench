@@ -176,9 +176,11 @@ ssh tiantiyun-80c128g "python3 -B - '$run' '$probe' --complete" \
 
 初轮 `/home/worktrees/kas-admission-overlap180/bench` 首窗整读和 Put 共 1,728 次读回通过。16 MiB 文件用例同时把 Blob 参数设为 16 MiB，驱动在入口校验中拒绝。保留 `window_1=1` 和后端退出收据。后续未构建的 181 和 182 保留前置校验的终态。
 
-修正轮 `/home/worktrees/kas-admission-overlap183/bench` 用 `--data-mib 16` 控制文件大小，把独立的 Blob 参数保持在 4 MiB 上限内。完整重跑 `9507804 / f24ce0d / f24ce0d / 9507804`，每窗同资源部署 4 个数据实例并使用 `/home` XFS。每窗每场景 48 对，覆盖 32 KiB C8 整读、4 MiB C1 Put 和 16 MiB C8 文件写的首波与复用，预计校验 13,056 次。两侧关闭压缩和可选载荷校验，目录保持同步提交、`fdatasync`、通用计划及两条空闲连接。清单 SHA-256 为 `4acd95eaffb3c10b9af948f453442b375e564f154a1e9b38eb0a9e503572e97a`。
+修正轮 `/home/worktrees/kas-admission-overlap183/bench` 用 `--data-mib 16` 控制文件大小，把独立的 Blob 参数保持在 4 MiB 上限内。实际 16 MiB 文件请求进入计时后，两侧客户端均在 8 GiB 客户端 cgroup 触发 OOM。回收收据通过，`client-memory-16384.json` 记录 `oom_kill=88`，保留该轮 `window_1=1` 和原始样本，后续 184 和 185 停在依赖校验。
 
-矩阵后运行 `/home/worktrees/kyrmeta29/guest185-admission-overlap` 的 40 对端到端复验，基线和候选各 20 对。两版共用一份消费者覆盖配置，本地预取元数据更新均开启。每侧一个数据实例与 12 GiB。每次新快照分别换独立前端和空 XFS 缓存恢复，附带本节点 `memfd` 映射收据。构建输入清单 SHA-256 为 `7085681e00c55714f08b669a54179e9d0deb46f03a04d7bd7bb6d9f851c7941f`，运行清单为 `686ae5817c3449e80997a75f0190a6b3bebd02b2a27c4806cca32e7cb884ff5a`。
+`/home/worktrees/kas-admission-overlap186/bench` 对两侧文件用例统一给 20 GiB 客户端额度，其余两个用例仍为 8 GiB。复算逐场景校验额度和 OOM 计数。完整重跑 `9507804 / f24ce0d / f24ce0d / 9507804`，每窗同资源部署 4 个数据实例并使用 `/home` XFS。每窗每场景 48 对，覆盖 32 KiB C8 整读、4 MiB C1 Put 和 16 MiB C8 文件写的首波与复用，预计校验 13,056 次。两侧关闭压缩和可选载荷校验，目录保持同步提交、`fdatasync`、通用计划及两条空闲连接。清单 SHA-256 为 `ba72fd4013a54a24e45d3308b262dbf40aa1e3b37537ad90ec979da9997e87eb`。
+
+矩阵后运行 `/home/worktrees/kyrmeta29/guest188-admission-overlap` 的 40 对端到端复验，基线和候选各 20 对。两版共用一份消费者覆盖配置，本地预取元数据更新均开启。每侧一个数据实例与 12 GiB。每次新快照分别换独立前端和空 XFS 缓存恢复，附带本节点 `memfd` 映射收据。构建输入清单 SHA-256 为 `e070c0e7d56819432ddc33be70b851d635c5c5466fc15e41b97fa6879e7f0029`，运行清单为 `6bdce9ffedd363e7f6b515aa8c835b2dc4dfa51e92892dbf8f8c5046e7beb8f1`。
 
 ## 早期归档与薄接入静态复建
 
