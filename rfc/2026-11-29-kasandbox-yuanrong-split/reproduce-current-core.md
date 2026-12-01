@@ -281,9 +281,13 @@ ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - 
 
 元戎读取阶段 p95 首波由 6.74 升至 11.37 ms，复用由 8.34 升至 11.88 ms。首波打开 reader 的 p95 为基线 29.98 ms、候选 32.68 ms、候选同窗 Mooncake 21.75 ms。单独看 API 子阶段，打开是首波的主要耗时。缓冲复用候选继续保留独立分支，后续定位冷启动的目录和元数据路径。[范围读分段与吞吐](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-progressive-range-pool)
 
-范围读章节已发布至网站提交 `910615c`。部署文件 SHA-256 为 `388695f5dd4182acc3e2759c733268a0f02b7df42768eb91f4501ecd2fd1e23e`，公网章节与发布文件一致。
+范围读章节已发布至网站提交 `910615c`。部署文件 SHA-256 为 `388695f5dd4182acc3e2759c733268a0f02b7df42768eb91f4501ecd2fd1e23e`，公网章节与发布文件一致。浏览器已核对首波及读取阶段切换，PR #300 描述已同步四窗结果。
 
 196 在同一台天梯重新部署四窗，两版均使用 `f24ce0d`，元戎目录空闲连接按 `2 / 8 / 8 / 2`，上限 16。沿用 195 的单实例并发 8、64 MiB 输入及 4 MiB 对齐偏移，读取批次仍为 16 KiB。Mooncake 两组使用同一配置。除了分段 API 时延，还独立统计客户端启动和从发送首波到全部 API 返回的等待时间，并计算两者之和。试验路径 `/home/worktrees/kas-range-catalog-idle196`，输入清单 SHA-256 为 `7cb67d1fd19fdb75718aeb29149af68ce571a8f93e25148d83af045236129828`。
+
+196 四窗 `verify=0`，6,144 次读回全部通过，主汇总 SHA-256 为 `03ff4be73125579f1094874cfe074de106f1b0bcc9e376bab144e1ad760684ee`。2 → 8 条空闲连接让元戎首波 API p95 从 35.56 降至 17.45 ms，打开 reader 从 29.62 降至 8.04 ms，8 条连接同窗 Mooncake 的 API p95 为 31.68 ms。元戎首波候选减基线 p95 差值区间 [−20.50, −14.42] ms。复用 API p95 为 10.26 → 10.32 ms。客户端启动加首波 p95 为 873.02 → 939.77 ms，差值区间 [−265.20, +348.58] ms。完整 Guest 的启动与读回仍由端到端跑次计量。
+
+候选 `539af5f` 只改两个已有目录文件。每条连接独立准备计划，最多 8 条同时准备，等全部准备完成才归还连接。197 在真实 PostgreSQL 和 native SDK 下通过仓库及 race 套件，专项核对 8 条连接各自的通用计划、锁与空目录。终态为 `verify=0 cleanup=0`，结果清单 SHA-256 `7a2b97a08c9dfdb3d69ba5208081b16d51cdf6d2cc400b7466e4f94c1bdbd002`。198 用 8 条空闲连接对照两版串行和并行准备，记录启动与首波。运行目录 `/home/worktrees/kas-range-parallel-warmup198`，脚本清单 SHA-256 为 `2b5aba8b715a249bbfa264c9b35afc279ac7887efd0166b77e5a01327ec678e4`。
 
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
