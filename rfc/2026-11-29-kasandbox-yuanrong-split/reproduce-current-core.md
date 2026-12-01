@@ -177,6 +177,8 @@ ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - 
 
 178 完成 16 对。64 次原制品恢复、32 次新快照空缓存回读和 64 个试次缓存回收通过，两版元戎共享 memfd 通过。全部 32 次快照均有关键跨度，WAL 探针覆盖后 13 对。第 11 对同步上传为元戎 / Mooncake 434.62 / 70.07 ms。元戎内存体准入 262.97 ms，其中 WAL 锁等待 254.44 ms、SQL 执行 2.22 ms。发布段另等 WAL 锁 45.07 ms。独立复算的存储分段 SHA-256 为 `6efdf6d1d45efa6dffe0ca957634b20142358131edc28bb2a743b94888e65864`，WAL 分段为 `1598fe68260da0813ddd273308bd6676319d4cea0d1e36399fea26356f0c8138`。[逐试次图表与分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-storage-wal)
 
+复算 `9507804` 的 8 对时，以 `storage-phases.json` 中元戎最后完成的制品取 `stage_union_ns["kas-sdk-put"]`。该值包含这个制品的全部 SDK Put，按墙钟并集统计，中位数 9.90 ms。将其从同对同步上传差值扣除，仍有 4 对元戎较慢。第 11 对从 +364.55 ms 降为 +349.83 ms，而同一制品的准入和发布共等待 WAL 锁 299.51 ms。这是固定其余区间的估算。针对 manifest Put 做并行化的潜在收益小于该试次的目录等待。
+
 ```bash
 run=/home/worktrees/kyrmeta29/guest178-storage-boundaries
 probe=/home/worktrees/kyrmeta29/guest178-pg-wal
