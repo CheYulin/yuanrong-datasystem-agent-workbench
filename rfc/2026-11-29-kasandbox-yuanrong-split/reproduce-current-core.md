@@ -221,6 +221,8 @@ Guest190 运行中核对了两侧服务 cgroup、有效配置和 PostgreSQL 设�
 
 冷恢复在消费端渐进填充 4 MiB mmap 缓存分块，读取批次的默认下限是 16 KiB。两侧读取小批次时均可保留整分片中转缓冲。被测 Mooncake 用池复用，`f24ce0d` 为每个元戎范围 reader 分配。独立候选 `11f6f36` 复用已有的 Go 分片池，完整分片缓冲区在 reader 结束时归还，尾分片继续按需分配。两份已有文件包含实现和关闭生命周期验证，整个 PR 路径数仍为 29。目录租约和 SDK 数据复制边界保持不变。天梯 `/home/worktrees/kas-range-part-pool193` 待 192 完成后执行仓库、PostgreSQL 和原生 SDK race，输入清单 SHA-256 为 `40e88a39387120d82e41488fa8779eb6c5fd5a2005b5257185394c219ee2c02a`。[独立候选](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-range-part-pool)
 
+194 在 193 回归通过后，以同一公共 `OpenRangeReader` 入口对照 `f24ce0d / 11f6f36 / 11f6f36 / f24ce0d`。每侧每窗一个数据实例、12 GiB 容量、8 CPU 和 24 GiB 内存，元戎目录占 1 CPU。每波从同一 64 MiB 输入选八个不同对齐位置，每个 4 MiB 范围分 16 KiB 读入目标，保留首波和进程内复用两种样本。四窗各 48 对，预计通过 6,144 次完整字节核对。分别记录打开 reader、读取、关闭以及波次吞吐，输入清单 SHA-256 为 `4e88157f92b0f767eaa1df2d0d66dc4ddf8f8865600439bb209fedb1114f7828`。这是分块范围读的控制实验，Guest 的 mmap 缓存和恢复路径由 190 单独测量。
+
 ## 早期归档与薄接入静态复建
 
 本次只做本机实验目录的静态组合，未运行 Go、构建或服务。固定归档与薄补丁得到的源码指纹，与已通过的 consumer-02 / smoke-03 完全一致；这不冒充一次新的“归档组合编译通过”。
