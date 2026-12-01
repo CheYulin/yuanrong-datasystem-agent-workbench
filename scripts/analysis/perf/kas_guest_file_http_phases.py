@@ -1,11 +1,31 @@
 """Time a normal E2B file read through its installed HTTP transport."""
 
+import re
 from time import perf_counter_ns
 
 from e2b.sandbox_sync.filesystem.filesystem import ENVD_API_FILES_ROUTE
 
 
-def measure_file_read(filesystem, path):
+LAB_PHASES = {f"kas_{role}_{phase}" for role in ("client", "sandbox") for phase in ("acquire", "write", "upstream_headers")}
+LAB_PHASES.update(("kas_envd_before_open", "kas_envd_open"))
+LAB_METRIC = re.compile(r"(kas_[a-z_]+);dur=(\d+)\.(\d{3})")
+
+
+def lab_server_timing(header_values):
+    timings = {}
+    for entry in ",".join(header_values).split(","):
+        metric = LAB_METRIC.fullmatch(entry.strip())
+        if metric and metric[1] in LAB_PHASES:
+            name, ms, us = metric.groups()
+            if name in timings:
+                raise ValueError(f"duplicate Server-Timing metric for {name}")
+            timings[name] = int(ms) * 1_000_000 + int(us) * 1_000
+    if timings.keys() != LAB_PHASES:
+        raise ValueError(f"incomplete Server-Timing metrics: {', '.join(sorted(LAB_PHASES - timings.keys()))}")
+    return timings
+
+
+def measure_file_read(filesystem, path, *, include_proxy_timing=False):
     """Return the SDK's file contents and timing measurements without changing its transport."""
     client = filesystem._envd_api
     requests = []
@@ -17,7 +37,9 @@ def measure_file_read(filesystem, path):
 
     def headers(response):
         if requests and response.request is requests[-1][0]:
-            responses.append((response.request, perf_counter_ns()))
+            received = perf_counter_ns()
+            timings = response.headers.get_list("server-timing") if include_proxy_timing else ()
+            responses.append((response.request, received, timings))
 
     client.event_hooks["request"].append(started)
     client.event_hooks["response"].append(headers)
@@ -30,11 +52,14 @@ def measure_file_read(filesystem, path):
         client.event_hooks["response"].remove(headers)
 
     (request, sent), = requests
-    (answered, received), = responses
+    (answered, received, timing_headers), = responses
     assert request is answered and begin <= sent <= received <= end
-    return data, {
+    measurements = {
         "file_read_ns": end - begin,
         "request_setup_ns": sent - begin,
         "response_header_wait_ns": received - sent,
         "response_body_and_sdk_return_ns": end - received,
     }
+    if include_proxy_timing:
+        measurements["proxy_timing_ns"] = lab_server_timing(timing_headers)
+    return data, measurements

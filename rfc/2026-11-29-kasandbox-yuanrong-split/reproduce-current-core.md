@@ -339,6 +339,12 @@ HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配�
 
 运行中诊断输入固定在天梯 `/home/tmp/kas201-prefix-diag.0YaSF8`。汇总、设备关联、HTTP 长尾和第 10 对冷 Create 收据的 SHA-256 分别为 `5780117091ea928b842e1ea23e8267f000df850663363e2be3c220062ec9429a`、`a5cc4a57f5f00712a8ffe88534284a97a3d37e5542bd80f01ee7c9a599cf05da`、`d46d9c15a0c0c29d632f34b8a44ca4341ad64bc159ae7b792b8f5bd1abf4fa4d` 和 `2e55883248d6f96564e7236f4a7b6aee204446b267940cace8f34efef2b9b461`。正式结果依赖 201 的完整终态收据。
 
+为复验第 10 对的 HTTP 长尾，独立 runtime 提交 `5c24b334f56f3ca9e113469574dae9a9d1cd1d15` 从 199 的 `e9ae55e` 增加了可选 `Server-Timing`。在隔离部署的客户端代理和编排器代理上分别设 `KAS_LAB_FILE_PROXY_TIMING=client` 和 `KAS_LAB_FILE_PROXY_TIMING=sandbox`。envd 诊断二进制用 `-ldflags='-X github.com/e2b-dev/infra/packages/envd/internal/api.labFileReadTiming=1'` 构建。两侧用同一组诊断二进制、相同的并行预热配置和 4 MiB 新快照，SDK 调用 `measure_file_read(filesystem, path, include_proxy_timing=True)` 并校验完整字节。
+
+探针只对 envd 的 `GET /files` 记录每层代理取连接、发送请求及收到上游首字节的耗时。envd 分别记录进入处理函数至调用 `os.Open`，以及打开文件的耗时。外层上游等待包含内层阶段，统计时分别列出。envd 打开文件后的响应准备和 Guest 读页可能继续占用内层上游等待。探针校验八项指标齐全且唯一，原四项 SDK 计时保持原口径。
+
+天梯用 Go overlay 在精确运行时源码上通过两层代理回环、25 ms 已知服务端延迟、文件字节与非文件请求测试。收据在 `/home/tmp/kas-file-proxy-timing-proof.duYIAw`，清单 SHA-256 为 `2ac5f0c8856d4b8a939fd2b2321e3cafbc27b9e1417238a134fef998f0ecfbf1`。E2B 2.50.0 回环测试同时验证了已知响应头和响应体延迟、八项计时解析、缺失和重复指标的拒绝，以及 SDK hook 回收。完整 Guest 复验需要实际部署这组诊断二进制。
+
 202 在 `/home/worktrees/kas-cache-parallel-warmup202/bench` 等待 201 完成读回、共享映射核对及后端回收，再以 `f24ce0d / 539af5f / 539af5f / f24ce0d` 做缓存四窗。两版都用 8 条空闲连接。沿用 191 的四实例、12 GiB 总载荷、每场景 48 对、相同输入和限定驻留的清理规则。验证 32 KiB C8 整读、4 MiB C1 Put、16 MiB C8 文件写的首波和复用，计划 13,056 次字节校验。脚本清单 SHA-256 为 `21ff60d838f88b9f9f10ad0e16974801921e46b71725cd4fa745ac134862915e`。
 
 202 成功后，在天梯的 `bench` 目录执行 `sha256sum -c scripts.sha256`、`sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`。报告入口为 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py cache-warmup PROOF_DIR`，所用收据为 `bench/{terminal,results.sha256,windows.jsonl,summary.json}` 与 `warmup202-{1,2,3,4}/client-memory-*.json`。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
