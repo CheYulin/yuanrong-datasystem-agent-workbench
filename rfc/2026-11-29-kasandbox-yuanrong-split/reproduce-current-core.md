@@ -12,20 +12,20 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 ### 当前文件范围
 
-以社区 `199dcfb` 为基线，用 `git diff --numstat` 统计 PR `54e5d8b` 和候选 `f24ce0d`。两版的路径集合完全一致。
+以社区 `199dcfb` 为基线，用 `git diff --numstat` 统计 PR `54e5d8b`、首分片候选 `f24ce0d` 和并行预热候选 `539af5f`。三版的路径集合完全一致。
 
-| 职责 | 文件数 | PR 增加行 | 候选增加行 |
-| --- | ---: | ---: | ---: |
-| 事务、锁和 schema | 3 | 1,186 | 1,282 |
-| SDK 及 C ABI | 5 | 1,341 | 1,361 |
-| 文件 API、读写、分片和格式 | 6 | 2,140 | 2,206 |
-| 模块测试 | 5 | 3,726 | 3,939 |
-| 模块 README、go.mod、go.sum | 3 | 132 | 132 |
-| #299 合入的部署说明、环境和 Helm | 5 | 245 | 245 |
-| 仓库说明与单测入口 | 2 | 15 | 15 |
-| **合计** | **29** | **8,785** | **9,180** |
+| 职责 | 文件数 | PR 增加行 | 首分片候选增加行 | 并行预热候选增加行 |
+| --- | ---: | ---: | ---: | ---: |
+| 事务、锁和 schema | 3 | 1,186 | 1,282 | 1,297 |
+| SDK 及 C ABI | 5 | 1,341 | 1,361 | 1,361 |
+| 文件 API、读写、分片和格式 | 6 | 2,140 | 2,206 | 2,206 |
+| 模块测试 | 5 | 3,726 | 3,939 | 3,943 |
+| 模块 README、go.mod、go.sum | 3 | 132 | 132 | 132 |
+| #299 合入的部署说明、环境和 Helm | 5 | 245 | 245 | 245 |
+| 仓库说明与单测入口 | 2 | 15 | 15 | 15 |
+| **合计** | **29** | **8,785** | **9,180** | **9,199** |
 
-两版各删除 3 行单测入口逻辑。候选相对 PR 只变更 7 个已有文件，分别位于事务目录、SDK 写缓冲、文件上传和对应测试。模块内的 16 行 `storage-yr/go.sum` 用于独立依赖校验。PR 与候选均没有 `packages/` 下的差异，Consumer 的本地模块绑定由外置 modfile 处理。
+三版各删除 3 行单测入口逻辑。两个候选相对 PR 各变更 7 个已有文件，分别位于事务目录、SDK 写缓冲、文件上传和对应测试。并行预热相对首分片候选净增 19 行，集中在连接计划预热和相应测试。模块内的 16 行 `storage-yr/go.sum` 用于独立依赖校验。Consumer 继续通过外置 modfile 绑定 KAS 独立模块，产品 `packages/` 路径差异为零。
 
 从 KASandbox 仓核对审查范围和正式验证归属。以下四个 Git tree 应相同，返回 `9e5b335ac4f16cfc25611a15ed85964d7b08fe99`。
 
@@ -305,16 +305,25 @@ Guest 对照沿用 190 的 40 对协议，两版均用 8 条空闲连接，保�
 
 ```bash
 run=/home/worktrees/kyrmeta29/guest201-catalog-warmup
+logs=/home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime/data
 proof=$(mktemp -d)
 ssh tiantiyun-80c128g "cd '$run' && test \"\$(cat controller-terminal)\" = reduce=0 && sha256sum -c results.sha256"
 ssh tiantiyun-80c128g "cd '$run' && tar -cf - terminal controller-terminal results.sha256 summary.json comparison.json upload-phases.json backend-exit.json http-phases.json shared-memfd-observation.json gion201-*-write-verify.json" \
   | tar -xf - -C "$proof"
+ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --http-tails" \
+  < scripts/analysis/perf/kas_guest_cold_create_context.py > "$proof/http-tail-context.json"
+ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --profile-prefix gion201" \
+  < scripts/analysis/perf/kas_guest174_device_context.py > "$proof/device-context.json"
 python3 -B scripts/analysis/perf/kas_admission_overlap_report.py guest-http "$proof" > "$proof/guest-http.html"
 ```
+
+HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配。缓存覆盖取 Create 结束至 Delete 开始区间内已记录的范围读和缓存跨度并集。上传分段按同一 Checkpoint RPC 对齐，磁盘指标来自覆盖该次上传的 sda 一秒采样。
 
 202 在 `/home/worktrees/kas-cache-parallel-warmup202/bench` 等待 201 完成读回、共享映射核对及后端回收，再以 `f24ce0d / 539af5f / 539af5f / f24ce0d` 做缓存四窗。两版都用 8 条空闲连接。沿用 191 的四实例、12 GiB 总载荷、每场景 48 对、相同输入和限定驻留的清理规则。验证 32 KiB C8 整读、4 MiB C1 Put、16 MiB C8 文件写的首波和复用，计划 13,056 次字节校验。脚本清单 SHA-256 为 `21ff60d838f88b9f9f10ad0e16974801921e46b71725cd4fa745ac134862915e`。
 
 202 成功后，在天梯的 `bench` 目录执行 `sha256sum -c scripts.sha256`、`sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`。报告入口为 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py cache-warmup PROOF_DIR`，所用收据为 `bench/{terminal,results.sha256,windows.jsonl,summary.json}` 与 `warmup202-{1,2,3,4}/client-memory-*.json`。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
+
+203 在 `/home/worktrees/kas-range-read-batch203` 等待缓存四窗退出并校验结果。沿用 198 的 4 MiB 对齐范围、一实例、并发 8、64 MiB 固定输入和 8 条目录空闲连接。只变更公共 range reader 的目标切片大小，顺序为 16 / 4,096 / 4,096 / 16 KiB，两侧每窗使用同一读取批量。两侧分别记录 reader 打开、读取、关闭、波次及完整字节校验，按样本核对实际批量和偏移，并核对四窗使用同一个 `539af5f` 验证器产物。输入清单 SHA-256 为 `ac61f78ba1e3e5a22b13ff2dcdbcab1a3d26d55b69125ad933d8632561b5ed35`。这轮计量公共 API 的目标缓冲填充成本，单独保留 Guest 的 XFS mmap、渐进唤醒和实际读回结果。
 
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 

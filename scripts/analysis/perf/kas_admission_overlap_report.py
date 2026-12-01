@@ -602,10 +602,22 @@ def guest_http_input(root):
         row = records[witness["pair"], "yuanrong", "fresh_frontend"]
         assert row["variant"] == arm and witness["ready_sha256"] == row["fresh_ready_sha256"]
         assert any(span["bytes"] >= 4 << 20 for card in witness["shared_memfd_files"] for span in card["overlaps"])
-    return results, summary, upload, groups, records, maps["witnesses"]
+    tail_context, device = (read(root, name) for name in ("http-tail-context.json", "device-context.json"))
+    assert tail_context["status"] == "PASS" and tail_context["pairs"] == device["pairs"] == count
+    for detail in (tail_context, device):
+        assert detail["summary_sha256"] == results["summary_sha256"] and detail["trace_sha256"] == upload["trace_file_sha256"]
+    tails = {(r["phase"], r["provider"]): r for r in tail_context["rows"]}
+    assert len(tail_context["rows"]) == len(tails) == 6
+    devices = {(r["pair"], r["provider"]): r["upload"] for r in device["rows"]}
+    assert len(device["rows"]) == len(devices) == len(upload["rows"]) == 80
+    for r in upload["rows"]:
+        sample = devices[r["pair"], r["provider"]]
+        assert [sample["start_ns"], sample["end_ns"]] == r["upload_interval_unix_ns"]
+        assert sample["duration_ns"] == r["sync_upload_ns"]
+    return results, summary, upload, groups, records, maps["witnesses"], tails, devices
 
 
-def guest_http_report(results, summary, upload, groups, records, witnesses):
+def guest_http_report(results, summary, upload, groups, records, witnesses, tail_context, devices):
     anchor = "candidate-guest-parallel-warmup"
     data, e2e, phases, tails = {}, [], [], []
     comparisons = {row["case"]: row["cohorts"] for row in results["comparisons"]}
@@ -619,7 +631,7 @@ def guest_http_report(results, summary, upload, groups, records, witnesses):
         assert abs(gap - (yr - mc)) < .001
         e2e.append((label, *(paired(data[label][q]["pairs"][i]) for i in range(2) for q in ("p50", "p95")),
                     f"[{low:+,.2f}, {high:+,.2f}]"))
-    candidate = [int(pair) for pair, arm in summary["variant_by_pair"].items() if arm == "borrowed"]
+    candidate = sorted(int(pair) for pair, arm in summary["variant_by_pair"].items() if arm == "borrowed")
     for case, label in HTTP_READ_CASES:
         def difference(pair):
             yr, mc = (records[pair, side, case]["file_http"]["file_read_ns"] for side in SIDES)
@@ -634,7 +646,22 @@ def guest_http_report(results, summary, upload, groups, records, witnesses):
             phases.append((name, *(paired(data[name][q]["pairs"][i]) for i in range(2) for q in ("p50", "p95"))))
             yr, mc = (records[tail, side, case]["file_http"][key] for side in SIDES)
             breakdown.append(f"{(yr - mc) / 1e6:+,.2f}")
-        tails.append((label, str(tail), *breakdown))
+        contexts = [tail_context[case, side] for side in SIDES]
+        for side, context in zip(SIDES, contexts):
+            assert context["pair"] == tail and context["file_http"] == records[tail, side, case]["file_http"]
+            assert 0 <= context["cache_span_union_ns"] <= context["post_create_pre_delete_ns"]
+        coverage = " / ".join(f'{context["cache_span_union_ns"]/1e6:,.2f}' for context in contexts)
+        tails.append((label, str(tail), *breakdown, coverage))
+    uploads = {(r["pair"], r["provider"]): r for r in upload["rows"]}
+    worst = max(candidate, key=lambda n: uploads[n, "yuanrong"]["sync_upload_ns"] - uploads[n, "mooncake"]["sync_upload_ns"])
+    upload_details = []
+    for side, label in zip(SIDES, ("元戎", "Mooncake")):
+        row = uploads[worst, side]
+        name, interval = max(row["artifact_intervals_unix_ns"].items(), key=lambda item: item[1][1])
+        sample = devices[worst, side]
+        disk = [f'{sample[k]:,.2f}' for k in ("util_pct", "write_await_ms")] if sample["coverage"] == 1 else ["—", "—"]
+        upload_details.append((label, f'{row["sync_upload_ns"]/1e6:,.2f}',
+                               f'<code>{escape(name)}</code> · {(interval[1]-interval[0])/1e6:,.2f}', *disk))
     headers = ("串行 p50", "串行 p95", "并行 p50", "并行 p95")
     serial_maps, parallel_maps = (len(witnesses[arm]["shared_memfd_files"]) for arm in ARMS)
     print(f'''<section aria-labelledby="{anchor}">
@@ -645,8 +672,12 @@ def guest_http_report(results, summary, upload, groups, records, witnesses):
 <h5>Guest 文件 HTTP 请求分段</h5>
 <p>响应头等待包含连接、TLS、重试及服务端返回响应头之前的工作。响应体阶段覆盖传输、读取和 SDK 返回。各阶段按试次分别计算 p50、p95。</p>
 {table(("HTTP 阶段（ms）",*headers),phases)}
-<p>下表选取并行组里每个场景文件请求差值最大的一对。三段差值在同一对内加总为总差值。</p>
-{table(("元戎减 Mooncake（ms）","试次","文件请求总耗时","准备请求","等待响应头","响应体至 SDK 返回"),tails)}
+<p>下表选取并行组里每个场景文件请求差值最大的一对。三段差值在同一对内加总为总差值。最后一列是同一 Guest 在 Create 结束至 Delete 开始窗口内的缓存和范围读取跨度并集。</p>
+{table(("元戎减 Mooncake（ms）","试次","文件请求总耗时","准备请求","等待响应头","响应体至 SDK 返回","缓存跨度覆盖（元戎 / Mooncake）"),tails)}
+<h5>同步上传差值最大的试次</h5>
+<p>并行组第 {worst} 对的最晚完成制品及磁盘状态如下。磁盘值来自该阶段覆盖的 sda 一秒采样。</p>
+{table(("后端","同步上传（ms）","最后完成制品及耗时（ms）","sda 使用率（%）","sda 写入等待（ms）"),upload_details)}
+<p>目录准入、SDK 写入和 WAL 锁等待的精细归因见<a href="#candidate-guest-storage-wal">同次上传分段</a>。</p>
 <p>本轮串行和并行组分别核对了 {serial_maps} 和 {parallel_maps} 个元戎 worker 与编排器 SDK 的共享 memfd，匹配设备号、inode 和偏移区间。部署角色及缓存复制边界见<a href="#candidate-guest-admission-overlap">同节点部署图</a>。</p>
 </section>''')
 

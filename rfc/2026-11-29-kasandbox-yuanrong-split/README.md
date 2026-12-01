@@ -7,6 +7,7 @@ Status: In-Progress
 - [KAS Draft PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) 的源提交为 `54e5d8b`，相对社区基线 `199dcfb` 保留 27 个提交和 29 个变更文件。顶层独立模块 `storage-yr/` 占 22 个文件，部署和 Helm 占 5 个文件，其余是仓库说明及测试入口。#299 的部署变更已并入。薄 consumer 及基准工具保留在验证工作区，构建用外置 modfile 绑定此模块。[职责及文件统计](reproduce-current-core.md#当前文件范围)
 - 正式提交的 `storage-yr` 树与单测、Guest 功能、1/2/4 实例和 40 对 Guest 验证所用的树一致。四实例并发 8 时，复用的 4 MiB Put、4 MiB 整读和 16 MiB 文件写 p95 优于同窗 Mooncake。Guest 全量功能通过 116/116，快照 API p95 为元戎 1,755.74 ms、Mooncake 1,824.90 ms，同步上传 p95 为 212.91 / 102.00 ms。[缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-rebased-cache-n124) [Guest 配对](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-borrowed-blob)
 - 首分片预填充 `f24ce0d` 和范围读缓冲复用 `11f6f36` 保留独立提交及 yche 分支，均沿用 PR 内现有路径。190 的 40 对 Guest 与 191 的 13,056 次缓存校验均通过，原生 SDK 已核对 4 MiB 读写共享同一文件区间。候选同步上传 p95 为元戎 210.87 ms、Mooncake 129.70 ms。195 的 6,144 次范围读校验通过，缓冲复用使首波和复用 p95 均上升。[复跑入口和候选结果](reproduce-current-core.md#与首分片预填充组合的-kas-候选)
+- 并行目录预热 `539af5f` 沿用相同 29 个路径。4 MiB 范围首波 API p95 为元戎 17.46 ms、同窗 Mooncake 32.04 ms。天梯按顺序运行同版本 Guest、四实例缓存与读取批量对照，Guest 两版各确认 16 个 worker 与编排器 SDK 的共享 memfd。[已发布的范围读对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-parallel-warmup) [配对、分段与复验入口](reproduce-current-core.md)
 
 ## 2026-11-29 的拆分和验证记录
 

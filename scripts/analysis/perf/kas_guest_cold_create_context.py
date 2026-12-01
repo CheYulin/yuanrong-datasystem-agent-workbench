@@ -15,6 +15,7 @@ SPANS = ("load-snapshot", "read object into writer", "read", "chunk.fetch", "san
 MARKERS = tuple(f'"name":"{name}"'.encode() for name in SPANS)
 READ_SPANS = ("chunk.fetch", "read", "read object into writer")
 READ_MARKERS = tuple(f'"name":"{name}"'.encode() for name in READ_SPANS)
+HTTP_CASES = ("fresh_frontend", "reused_frontend_new_vm", "written_snapshot_readback")
 
 
 def union(intervals, boundary):
@@ -177,6 +178,92 @@ def replay_reused(run, logs):
     return {"summary_sha256": sha256(raw).hexdigest(), "pairs": selected, "rows": rows}
 
 
+def replay_http_tails(run, logs, completed_prefix):
+    raw = (run / "summary.json").read_bytes()
+    summary = json.loads(raw)
+    count = summary["pairs_complete"]
+    if not completed_prefix:
+        assert (run / "controller-terminal").read_text().strip() == "reduce=0"
+        assert summary["status"] == "PASS" and count == summary["pairs_planned"] == 40
+    candidates = [n for n in range(1, count + 1) if summary["variant_by_pair"][str(n)] == "borrowed"]
+    assert candidates
+    observed = {(r["pair"], r["provider"], r["phase"]): r for r in summary["rows"] if r["pair"] in candidates}
+    snapshots = {(r["pair"], r["provider"]): r for r in summary["snapshot_write"] if r["pair"] in candidates}
+    assert len(observed) == 4 * len(candidates) and len(snapshots) == 2 * len(candidates)
+    raw_files, profile_owners = {}, {}
+    for trial in candidates:
+        for side, suffix in SIDES.items():
+            profile = f"gion201-{trial:02d}-{suffix}"
+            restored = json.loads((run / f"{profile}-restore.json").read_bytes())
+            assert tuple(r["phase"] for r in restored) == HTTP_CASES[:2]
+            for r in restored:
+                known = observed[trial, side, r["phase"]]
+                assert r["file_http"] == known["file_http"] and r["complete_ns"] == known["complete_ns"]
+                raw_files[trial, side, r["phase"]] = (profile, r)
+            (cold,) = json.loads((run / f"{profile}-write-verify.json").read_bytes())
+            assert cold["phase"] == HTTP_CASES[2] and cold["complete_ns"] == snapshots[trial, side]["cold_restore_ns"]
+            cold_profile = f"gion201-{trial:02d}-verify-{suffix}"
+            raw_files[trial, side, cold["phase"]] = (cold_profile, cold)
+            written = json.loads((run / f"{profile}-written.json").read_bytes())
+            assert written["snapshot_ns"] == snapshots[trial, side]["snapshot_ns"]
+            profile_owners[profile] = [r["owned_id"] for r in restored] + [written["source_id"]]
+            profile_owners[cold_profile] = [cold["owned_id"]]
+    assert len(raw_files) == 6 * len(candidates)
+    windows, records = {}, {}
+    for phase in HTTP_CASES:
+        def file_delta(trial):
+            yr, mc = (raw_files[trial, side, phase][1]["file_http"]["file_read_ns"] for side in SIDES)
+            return yr - mc
+
+        pair = max(candidates, key=file_delta)
+        for side in SIDES:
+            profile, row = raw_files[pair, side, phase]
+            assert row["correct"] and row["cleanup"] and row["bytes"] == summary["file_bytes"] == 4 << 20
+            assert row["sha256"] == summary["file_sha256"]
+            logfile = (logs / profile / "logs/orchestrator.log").read_bytes()
+            lines = logfile.decode().splitlines()
+            # A later Create can still contain cleanup lines from the preceding VM.
+            # Match the entire ordered sequence of owned VMs before selecting the RPC.
+            creates, owners = rpc_blocks(lines, "Create"), profile_owners[profile]
+            assert len(creates) == len(owners) == len(set(owners))
+            assert all(owns(block, owner) for block, owner in zip(creates, owners))
+            create = creates[owners.index(row["owned_id"])]
+            delete, = (b for b in rpc_blocks(lines, "Delete") if owns(b, row["owned_id"]))
+            window = (time_ns(create[-1]), time_ns(delete[0]))
+            elapsed = window[1] - window[0]
+            assert 0 < row["file_http"]["file_read_ns"] <= row["file_read_ns"] < elapsed
+            key = phase, side
+            windows[key] = window
+            records[key] = dict(phase=phase, pair=pair, provider=side, post_create_pre_delete_ns=elapsed,
+                                file_http=row["file_http"], orchestrator_log_sha256=sha256(logfile).hexdigest())
+
+    ordered = sorted((lo, hi, key) for key, (lo, hi) in windows.items())
+    assert all(left[1] <= right[0] for left, right in zip(ordered, ordered[1:]))
+    ends = [hi for _, hi, _ in ordered]
+    matches = defaultdict(list)
+    trace_hash = sha256()
+    with (run / "spans.jsonl").open("rb") as stream:
+        for line in stream:
+            if not line.endswith(b"\n"):
+                assert completed_prefix
+                break
+            trace_hash.update(line)
+            if not any(marker in line for marker in READ_MARKERS):
+                continue
+            span = json.loads(line)
+            lo, hi = span["start_ns"], span["end_ns"]
+            if span["name"] in READ_SPANS and span["status"] != 2 and lo < hi:
+                for start, end, key in ordered[bisect_right(ends, lo):]:
+                    if start >= hi:
+                        break
+                    matches[key].append((lo, hi))
+    for key, row in records.items():
+        row["cache_span_count"] = len(matches[key])
+        row["cache_span_union_ns"] = union(matches[key], windows[key])
+    return dict(summary_sha256=sha256(raw).hexdigest(), trace_sha256=trace_hash.hexdigest(),
+                status="PREFIX" if completed_prefix else "PASS", pairs=count, rows=list(records.values()))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
@@ -184,6 +271,15 @@ if __name__ == "__main__":
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--pair", type=int)
     selection.add_argument("--reused-file", action="store_true")
+    selection.add_argument("--http-tails", action="store_true")
+    parser.add_argument("--completed-prefix", action="store_true", help="inspect completed pairs before the HTTP run ends")
     args = parser.parse_args()
-    result = replay_reused(args.run, args.logs) if args.reused_file else replay(args.run, args.logs, args.pair)
+    if args.completed_prefix and not args.http_tails:
+        parser.error("--completed-prefix requires --http-tails")
+    if args.http_tails:
+        result = replay_http_tails(args.run, args.logs, args.completed_prefix)
+    elif args.reused_file:
+        result = replay_reused(args.run, args.logs)
+    else:
+        result = replay(args.run, args.logs, args.pair)
     print(json.dumps(result, indent=2, sort_keys=True))
