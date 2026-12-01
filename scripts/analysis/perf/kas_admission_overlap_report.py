@@ -129,10 +129,13 @@ def guest_input(root):
     assert config["status"] == "PASS" and config["run"] == "gion190"
     assert config["ready_sha256"] == sha256((root / "ready.json").read_bytes()).hexdigest()
     assert config["catalog_plan"] == results["plan_proof"] and config["yr_client_fd_prewarm"] == 0
-    return results, controls, summary, maps, upload, config
+    device = read(root, "device-context.json")
+    assert device["pairs"] == 40 and len(device["rows"]) == 80
+    assert device["summary_sha256"] == results["summary_sha256"] and device["trace_sha256"] == upload["trace_file_sha256"]
+    return results, controls, summary, maps, upload, config, device
 
 
-def guest_report(results, controls, summary, maps, upload, config):
+def guest_report(results, controls, summary, maps, upload, config, device):
     anchor = "candidate-guest-admission-overlap"
     by_case = {row["case"]: row for row in results["comparisons"]}
     data, rows = {}, []
@@ -158,6 +161,18 @@ def guest_report(results, controls, summary, maps, upload, config):
         (PHASE_NAMES[key], paired([slow_request[p][key] / 1e6 for p in SIDES]),
          f'{slow_request["delta_ns"][key]/1e6:+,.2f}') for key in slow_stages]
     worst_upload = max(candidate["paired"], key=lambda row: row["delta_ns"]["sync_upload_ns"])
+    device_rows = {(row["pair"], row["provider"]): row for row in device["rows"]}
+    device_table = []
+    for pair, stage, title in (
+        (slow_request["pair"], "preparation", "快照准备"),
+        (slow_request["pair"], "local_metadata", "本地元数据更新"),
+        (slow_request["pair"], "upload", "同步上传"),
+        (worst_upload["pair"], "upload", "上传差值最大的试次"),
+    ):
+        context = [device_rows[pair, provider].get(stage, {}) for provider in SIDES]
+        columns = [" / ".join(f'{row[key]:.2f}{unit}' if key in row else "—" for row in context)
+                   for key, unit in (("util_pct", "%"), ("write_await_ms", " ms"))]
+        device_table.append((f"第 {pair} 对 · {title}", *columns))
     attempts = {r["provider"]: r for r in upload["rows"] if r["pair"] == worst_upload["pair"]}
     artifacts = []
     for provider in SIDES:
@@ -201,6 +216,8 @@ def guest_report(results, controls, summary, maps, upload, config):
 <p>候选的快照 API 差值在第 {slow_request["pair"]} 对最大，整体耗时 {paired([slow_request[p]["total_ns"]/1e6 for p in SIDES])} ms。表内按同一对请求的阶段差值排序。</p>
 {table(("阶段","元戎 / Mooncake（ms）","差值（ms）"),contributors)}
 <p>同步上传的差值在第 {worst_upload["pair"]} 对最大，耗时 {paired([worst_upload[p]["sync_upload_ns"]/1e6 for p in SIDES])} ms。最后完成的制品为元戎 {artifacts[0]}、Mooncake {artifacts[1]}。制品跨度含本地取数、适配层及后端，底层 WAL 与 SDK 的独立测量见<a href="#candidate-guest-storage-wal">前次分段诊断</a>。各阶段分位数独立计算。</p>
+{table(("阶段","整盘利用率 · 元戎 / Mooncake","整盘写等待 · 元戎 / Mooncake"),device_table)}
+<p>整盘指标来自 {escape(device["sampling"])}，按采样区间与阶段的重叠时长加权。它反映该阶段的磁盘负载，适配层与 WAL 的归因依据独立的请求跨度。</p>
 </details>
 </section>''')
 

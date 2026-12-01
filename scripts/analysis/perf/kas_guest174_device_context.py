@@ -73,6 +73,7 @@ def main():
     parser.add_argument('run', type=Path)
     parser.add_argument('logs', type=Path)
     parser.add_argument('--prefix', action='store_true')
+    parser.add_argument('--profile-prefix', default='gion174')
     args = parser.parse_args()
     summary_raw = (args.run / 'summary.json').read_bytes()
     summary = json.loads(summary_raw)
@@ -99,7 +100,7 @@ def main():
     rows = []
     for write in selected:
         suffix = {'yuanrong': 'yr', 'mooncake': 'mc'}[write['provider']]
-        profile = f"gion174-{write['pair']:02d}-{suffix}"
+        profile = f"{args.profile_prefix}-{write['pair']:02d}-{suffix}"
         source = json.loads((args.run / f'{profile}-written.json').read_bytes())
         block, = rpc_blocks((args.logs / profile / 'logs' / 'orchestrator.log').read_text().splitlines(), 'Checkpoint')
         assert owns(block, source['source_id'])
