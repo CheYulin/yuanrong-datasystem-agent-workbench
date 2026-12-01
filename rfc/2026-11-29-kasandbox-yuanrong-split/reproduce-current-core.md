@@ -182,6 +182,14 @@ ssh tiantiyun-80c128g "python3 -B - '$run' '$probe' --complete" \
 
 矩阵后运行 `/home/worktrees/kyrmeta29/guest188-admission-overlap` 的 40 对端到端复验，基线和候选各 20 对。两版共用一份消费者覆盖配置，本地预取元数据更新均开启。每侧一个数据实例与 12 GiB。每次新快照分别换独立前端和空 XFS 缓存恢复，附带本节点 `memfd` 映射收据。构建输入清单 SHA-256 为 `e070c0e7d56819432ddc33be70b851d635c5c5466fc15e41b97fa6879e7f0029`，运行清单为 `6bdce9ffedd363e7f6b515aa8c835b2dc4dfa51e92892dbf8f8c5046e7beb8f1`。
 
+### 16 MiB 写入驻留量与复验顺序
+
+186 的首窗使用 `9507804`。16 MiB C8 文件场景在第 37 轮（从 0 开始编号）首次出现 `fresh_extent_unavailable`，四个元戎 worker 均受影响。四者的共享内存物理占用均为约 3.219 GB，配额 3.221 GB，逻辑用量约 2.56 GB，失败申请为 4,194,368 字节。20 GiB 客户端 cgroup 同期 `oom_kill=0`。原驱动每次向新 key 写入，同一批用例结束才删除。完整 48 轮 × 2 波 × 8 个 16 MiB 写入已产生每侧 12 GiB 逻辑数据，另有准备数据和其他用例驻留量。保留该轮作为临近满载的诊断，正式时延统计以完整通过字节读回的窗口为准。
+
+新的 `/home/worktrees/kyrmeta29/guest190-admission-overlap` 在 186 退出后核对 PostgreSQL、10 个数据角色、2 个控制进程和客户端 cgroup 已回收，再由 build189 启动 40 对端到端复验。版本、字节校验和开启的分段采集与原计划一致，两版均关闭 inline 预取元数据。构建输入和运行清单 SHA-256 分别为 `44f886b1b05730c1d57f66bb24e4eea27666b1804dfd203e461e0ea932dd03a6` 和 `d9532be52d6d97ad8e5e7c5283b7c7a7a5ff5cda18221e441a52fc140fde24c5`。
+
+191 在 Guest190 完成后重跑全部四窗，保持实例数、容量、输入、校验和 13,056 次样本目标。仅在 16 MiB 用例的每 8 对试次后，两侧都通过公共接口清理本批已完成读回的 `writes/` 前缀，保留预置读取对象。单批新写入为每侧 2 GiB 逻辑数据。原有 Go 驱动、两个客户端波次和写入计时边界延续使用，清理由归约器核对在上一批验证完成后和下一批计时开始前执行。清单 SHA-256 为 `3736fcee23dc7f33e7556f494b23b9b474e1f22fb2bc40c42de447af396c3e78`，范围在 `/home/worktrees/kas-admission-overlap191/bench`。[配对清理控制脚本](../../scripts/analysis/perf/kas_bounded_file_bench.py)
+
 ## 早期归档与薄接入静态复建
 
 本次只做本机实验目录的静态组合，未运行 Go、构建或服务。固定归档与薄补丁得到的源码指纹，与已通过的 consumer-02 / smoke-03 完全一致；这不冒充一次新的“归档组合编译通过”。
