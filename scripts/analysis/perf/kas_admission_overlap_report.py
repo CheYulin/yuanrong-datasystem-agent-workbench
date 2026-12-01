@@ -641,12 +641,16 @@ def guest_http_input(root):
         assert row["variant"] == "borrowed" and all(row[key] == value for key, value in create["rows"][side].items())
     tails = {(r["phase"], r["provider"]): r for r in tail_context["rows"]}
     assert len(tail_context["rows"]) == len(tails) == 6
-    devices = {(r["pair"], r["provider"]): r["upload"] for r in device["rows"]}
+    devices = {(r["pair"], r["provider"]): r for r in device["rows"]}
     assert len(device["rows"]) == len(devices) == len(upload["rows"]) == 80
     for r in upload["rows"]:
-        sample = devices[r["pair"], r["provider"]]
+        device_row = devices[r["pair"], r["provider"]]
+        sample = device_row["upload"]
         assert [sample["start_ns"], sample["end_ns"]] == r["upload_interval_unix_ns"]
         assert sample["duration_ns"] == r["sync_upload_ns"]
+        timeline = device_row["preparation_timeline"]
+        prep = sum(s["duration_ns"] + s["prior_gap_ns"] for s in timeline["stages"].values())
+        assert prep + timeline["after_rootfs_export_ns"] == device_row["preparation"]["duration_ns"] == r["snapshot_preparation_ns"]
     return results, summary, upload, groups, records, maps["witnesses"], tails, devices, create, controls
 
 
@@ -691,7 +695,7 @@ def guest_http_report(results, summary, upload, groups, records, witnesses, tail
     for side, label in zip(SIDES, ("元戎", "Mooncake")):
         row = uploads[worst, side]
         name, interval = max(row["artifact_intervals_unix_ns"].items(), key=lambda item: item[1][1])
-        sample = devices[worst, side]
+        sample = devices[worst, side]["upload"]
         disk = [f'{sample[k]:,.2f}' for k in ("util_pct", "write_await_ms")] if sample["coverage"] == 1 else ["—", "—"]
         upload_details.append((label, f'{row["sync_upload_ns"]/1e6:,.2f}',
                                f'<code>{escape(name)}</code> · {(interval[1]-interval[0])/1e6:,.2f}', *disk))
@@ -705,6 +709,16 @@ def guest_http_report(results, summary, upload, groups, records, witnesses, tail
     snapshot_pair, = [r for r in controls["cohorts"]["borrowed"]["paired"] if r["pair"] == worst]
     upload_breakdown = [(label, paired([snapshot_pair[side][key] / 1e6 for side in SIDES]))
                         for key, label in (("total_ns", "快照 API"), *STAGES)]
+    checkpoint_tail = max(controls["cohorts"]["borrowed"]["paired"], key=lambda r: r["delta_ns"]["total_ns"])
+    tail_pair = checkpoint_tail["pair"]
+    preparation = [devices[tail_pair, side]["preparation_timeline"] for side in SIDES]
+    prepare_detail = []
+    for key, caption in (("create_fc", "Firecracker 创建快照"), ("memory", "导出内存差量"), ("export_rootfs", "导出 rootfs 差量")):
+        stages = [item["stages"][key] for item in preparation]
+        prepare_detail.append((caption, paired([item["duration_ns"] / 1e6 for item in stages]),
+                               paired([item["prior_gap_ns"] / 1e6 for item in stages])))
+    after = paired([item["after_rootfs_export_ns"] / 1e6 for item in preparation])
+    prepare_detail.append(("rootfs 导出后至准备结束", after, "—"))
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">目录并行预热的 Guest 端到端复验</h4>
 <p>天梯共 40 对，每版 20 对。两版均用 8 条空闲连接，每侧 1 个数据实例和 12 GiB 载荷容量。160 次原制品恢复和 80 次空 XFS 缓存的新快照恢复均通过 4 MiB 字节校验。</p>
@@ -724,6 +738,8 @@ def guest_http_report(results, summary, upload, groups, records, witnesses, tail
 <details><summary>快照 API 的编排与上传分段</summary>
 {table(("阶段（ms）",*headers),checkpoint_rows)}
 {table((f"第 {worst} 对 · 阶段（ms）","元戎 / Mooncake"),upload_breakdown)}
+<p>并行组快照 API 差值最大的是第 {tail_pair} 对。准备阶段按 Firecracker、内存、rootfs 三个跨度拆解。间隔表示前一跨度结束至当前跨度开始，第一项从快照准备开始计时。</p>
+{table((f"第 {tail_pair} 对 · 快照准备（ms）","阶段耗时（元戎 / Mooncake）","阶段前间隔（元戎 / Mooncake）"),prepare_detail)}
 </details>
 <p>目录准入、SDK 写入和 WAL 锁等待的精细归因见<a href="#candidate-guest-storage-wal">同次上传分段</a>。</p>
 <p>本轮串行和并行组分别核对了 {serial_maps} 和 {parallel_maps} 个元戎 worker 与编排器 SDK 的共享 memfd，匹配设备号、inode 和偏移区间。部署角色及缓存复制边界见<a href="#candidate-guest-admission-overlap">同节点部署图</a>。</p>
