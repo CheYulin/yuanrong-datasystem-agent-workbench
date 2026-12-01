@@ -1,4 +1,52 @@
-# 当前 KAS 归档与薄接入的最小复建
+# PR #300 的源码与复现入口
+
+PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1b49fd7fa95a0c47e3f29833b7ad26b11`。相对社区的 29 路径包括 22 个 `storage-yr` 模块文件、5 个部署和 Helm 文件，以及根目录的文档和测试入口。27 个提交保有历史。
+
+| 位置 | 运行职责 |
+| --- | --- |
+| `storage-yr/catalog` | PostgreSQL 目录、版本发布、租约、失败回收与 schema |
+| `storage-yr/native` | YuanRong SDK 和 C ABI，管理本地共享缓冲区、FD 和 latch |
+| `storage-yr` 其余文件 | 缓存接口、对象格式、读写及分片行为 |
+| `deploy`、`helm` | 部署和配套配置 |
+| 薄接入 | Consumer 的 provider 选择和接口适配。构建时外置 modfile 绑定 KAS 模块 |
+
+从 KASandbox 仓核对审查范围和正式验证归属。后四个 Git tree 查询应返回相同的 `9e5b335ac4f16cfc25611a15ed85964d7b08fe99`。
+
+```bash
+git ls-remote yche refs/heads/codex/yuanrong-core-kas
+git diff --name-only 199dcfb...54e5d8b
+git rev-parse 54e5d8b:storage-yr 0b3eaf5:storage-yr 3dbdafa:storage-yr 3bd5a27:storage-yr
+```
+
+| 正式验证 | Git 来源 | 读取收据 |
+| --- | --- | --- |
+| 单测、真实 PostgreSQL、SDK race、部署 | `0b3eaf5` | 天梯 `/home/worktrees/kyrmeta29/rebase118` |
+| 1/2/4 实例缓存读写 | `0b3eaf5` | 天梯 `/var/tmp/kas-scale124/matrix-retry` |
+| 40 对 Guest 性能 | `3dbdafa` | 天梯 `/home/worktrees/kyrmeta29/guest119-root-xfs` |
+| Guest 功能 116/116、资源回收 53/53 | `3bd5a27` | 天梯 `/var/tmp/kas-full-guest137` |
+| 冷读/冷写扩大样本候选 | `54e5d8b`、`5ac7deb` | 天梯 `/var/tmp/kas-idle-target164/bench` |
+| 目录解锁预生成候选 | `5ac7deb`、`f624235` | 天梯 `/home/worktrees/kas-warm-unlock166/bench` |
+
+正式四实例缓存对照中，并发 8 复用的 4 MiB Put p95 元戎 / Mooncake 为 15.82 / 22.73 ms，4 MiB 整读为 14.42 / 32.42 ms，16 MiB 文件写为 36.40 / 107.63 ms。正式 Guest 复用编排器恢复 p95 为 1,452.45 / 1,463.93 ms，快照 API 为 1,755.74 / 1,824.90 ms，同步上传为 212.91 / 102.00 ms。冷写、复用结果与候选阶段划分见 [缓存正式矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-rebased-cache-n124) 和 [Guest 正式配对](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-borrowed-blob)。
+
+## 复算扩大样本的原始读写数据
+
+下面入口只读取现有收据。它先校验结果清单，再由归约器逐窗核对原始样本哈希、四份后端退出收据、字节验证及配对顺序，按每窗和后端先后顺序分层复算。终态与汇总应逐字节一致。
+
+```bash
+ssh tiantiyun-80c128g 'bash -s' <<'REMOTE'
+set -euo pipefail
+cd /var/tmp/kas-idle-target164/bench
+test "$(cat terminal)" = verify=0
+sha256sum -c scripts.sha256
+sha256sum -c results.sha256
+python3 -B reduce.py | cmp - summary.json
+REMOTE
+```
+
+重新采样使用新的运行目录与两个同资源后端。扩大样本窗用已固定的验证入口 `b2accdd5da8089286258a155acec013a9d1edd07` 和现有固定 driver 包装器，以每窗 48 对、种子 258、16 MiB 校验输入跑 `blob_write_to` 的 32 KiB / C8 与 `blob_put` 的 4 MiB / C1。两侧各 4 个数据实例、共享 12 GiB 载荷容量与各自的 8 CPU / 24 GiB 额度，元戎目录占 2 CPU。采用两条空闲目录连接、通用计划、`cache_statement` 和同步持久化，FD 预扩容为 0，关闭压缩与可选载荷校验。各窗的端点、二进制、样本参数和回收收据从该试次 `window.json`、两个结果目录的 `build.json` 与 `config.json` 核对。每个窗都记录首波 API、客户端启动加首波和连接复用。完整步骤与数据见 [扩大样本对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-idle-targeted-parity) 和 [验证记录](provider-bench/README.md)。
+
+## 早期归档与薄接入静态复建
 
 本次只做本机实验目录的静态组合，未运行 Go、构建或服务。固定归档与薄补丁得到的源码指纹，与已通过的 consumer-02 / smoke-03 完全一致；这不冒充一次新的“归档组合编译通过”。
 
