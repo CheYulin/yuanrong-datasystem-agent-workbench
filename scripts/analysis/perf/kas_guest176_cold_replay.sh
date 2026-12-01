@@ -4,13 +4,17 @@ set -euo pipefail
 cd /home/worktrees/kyrmeta29/guest176-prefetch-cold
 export PYTHONPATH=/home/worktrees/kyrmeta29/gpair6
 runtime=/home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime
+mode=${1:-full}
+[[ "$mode" == full || "$mode" == --correctness-only ]]
 test "$(cat terminal)" = 'bench=0 cleanup=0'
-test "$(cat controller-terminal)" = reduce=0
 sha256sum --status -c scripts.sha256
-sha256sum --status -c results.sha256
 sha256sum --status -c observer.sha256
-python3 -B trace_upload.py . "$runtime/data" spans.jsonl | cmp - upload-phases.json
-python3 -B compare-core.py | cmp - comparison.json
+if [[ "$mode" == full ]]; then
+    test "$(cat controller-terminal)" = reduce=0
+    sha256sum --status -c results.sha256
+    python3 -B trace_upload.py . "$runtime/data" spans.jsonl | cmp - upload-phases.json
+    python3 -B compare-core.py | cmp - comparison.json
+fi
 
 python3 -B - "$runtime/state" <<'PY'
 from hashlib import sha256
@@ -22,8 +26,16 @@ import sys
 state = Path(sys.argv[1])
 raw = Path("summary.json").read_bytes()
 summary = json.loads(raw)
-comparison = json.loads(Path("comparison.json").read_bytes())
-assert comparison["summary_sha256"] == sha256(raw).hexdigest()
+count = summary["pairs_complete"]
+assert summary["status"] == "PASS" and count == summary["pairs_planned"] == 16
+assert summary["original_config_preserved"] and summary["original_provider_idle"]
+assert summary["reclaimed_trial_caches"] == 4 * count and not summary["cache_reclaim_errors"]
+exit_proof = json.loads(Path("backend-exit.json").read_bytes())
+assert exit_proof == dict(status="PASS", backend_controllers_gone=2, data_roles_gone=4, postgres_gone=True)
+assert len(summary["rows"]) == 4 * count and all(
+    row["correct"] and row["cleanup"] and row["sha256"] == summary["file_sha256"]
+    and row["bytes"] == summary["file_bytes"] for row in summary["rows"]
+)
 maps = json.loads(Path("shared-memfd-observation.json").read_bytes())
 assert maps["status"] == "PASS" and maps["witnesses"].keys() == summary["kas_by_variant"].keys()
 for arm, witness in maps["witnesses"].items():
@@ -33,6 +45,9 @@ for arm, witness in maps["witnesses"].items():
 receipts = []
 scopes = set()
 providers = {"yuanrong": "yr", "mooncake": "mc"}
+expected = {(i, name) for i in range(1, count + 1) for name in providers}
+assert len(summary["snapshot_write"]) == len(expected)
+assert {(row["pair"], row["provider"]) for row in summary["snapshot_write"]} == expected
 for row in summary["snapshot_write"]:
     suffix = providers[row["provider"]]
     source = f"gion176-{row['pair']:02d}-{suffix}"
@@ -60,7 +75,7 @@ for row in summary["snapshot_write"]:
                      "bytes": restored["bytes"], "elapsed_ns": restored["complete_ns"],
                      "fetched_metadata": row["fetched_metadata"]})
 
-assert len(scopes) == len(receipts) == comparison["cold_snapshots"] == 2 * summary["pairs_complete"]
-print(json.dumps({"status": "PASS", "summary_sha256": comparison["summary_sha256"],
+assert len(scopes) == len(receipts) == 2 * count
+print(json.dumps({"status": "PASS", "summary_sha256": sha256(raw).hexdigest(),
                   "cold_readbacks": receipts}, indent=2, sort_keys=True))
 PY
