@@ -82,6 +82,20 @@ shasum -a 256 "$proof/"{upload-phases,request-phases}.json
 
 复算固定 JSON 字段顺序。制品跨度 SHA-256 为 `aac6c31bb4e593ce74f6024718d6275a27f100085c331c1f2313a3206ae48fd6`，逐请求阶段归约为 `c18d9b1071473c46f11e6130575c308bf71923844c88d912f09ec4c532f8af70`。两次独立复算逐字节一致，与发布前归约的时序和统计相同。[同步上传补测](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-upload-spans)
 
+准入合批的 Guest 分段可按已完成请求复算。下列命令从工作台根目录执行。整轮终态后，使用原验证入口的 `results.sha256`，去除两处前缀选项，并让汇总和上传分段都来自同一次完整收据。
+
+```bash
+run=/home/worktrees/kyrmeta29/guest174-batched-admission
+logs=/home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime/data
+proof=$(mktemp -d)
+ssh tiantiyun-80c128g "cd '$run' && PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B trace_upload.py . '$logs' spans.jsonl --allow-completed-prefix" > "$proof/upload-phases.json"
+scp "tiantiyun-80c128g:$run/summary.json" "$proof/"
+python3 -B scripts/analysis/perf/kas_guest_checkpoint_controls.py --completed-prefix "$proof/summary.json" "$proof/upload-phases.json"
+ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --prefix" < scripts/analysis/perf/kas_guest174_device_context.py
+```
+
+逐请求分段区分快照准备、恢复至 envd 就绪、本地元数据更新、同步上传及通知。整盘 `sda` 计数按实际时间重叠加权，分辨率为 1 秒。局部重写与非元数据制品并行的节省量是沿用实测时长的模型，元数据制品仍须等待本地更新。
+
 ## 早期归档与薄接入静态复建
 
 本次只做本机实验目录的静态组合，未运行 Go、构建或服务。固定归档与薄补丁得到的源码指纹，与已通过的 consumer-02 / smoke-03 完全一致；这不冒充一次新的“归档组合编译通过”。
