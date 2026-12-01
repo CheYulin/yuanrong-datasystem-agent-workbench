@@ -154,6 +154,28 @@ ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - 
 
 诊断构建通过并启动。第 1 对两侧的收据都在切前端前捕获了完整 Checkpoint 关键跨度。同步上传元戎 / Mooncake 为 203.30 / 74.27 ms，内存数据体为 203.02 / 74.02 ms。元戎内存数据体中，目录取连接 0.29 ms、准入 63.93 ms、发布 58.89 ms，取数分片的区间并集为 23.62 ms。这是带探针的一对请求，目录阶段还包含数据库执行、等待与提交确认。
 
+`/home/worktrees/kyrmeta29/guest178-pg-wal` 记录临时 PostgreSQL 的 `XLogFlush`、WAL 锁等待、同线程 `fdatasync` 和 SQL 执行。附着清单列出启动票据与同名进程的 `/proc` 身份。归约按连接 PID、制品父子关系和单调时钟对齐。覆盖从第 4 对开始，第 1–3 对保留原来的目录跨度。第 5 对根文件系统体准入 15.01 ms，其中 WAL 锁等待 5.25 ms，共有 5.08 ms 与另一 PostgreSQL 进程的 WAL `fdatasync` 重叠。该对整体同步上传为 43.01 ms。
+
+第 6 对从同一请求的原始跨度复核，两侧同步上传为元戎 267.15 ms、Mooncake 125.93 ms。元戎内存数据体最后完成，耗时 266.80 ms。准入 117.19 ms 中 WAL 锁等待 109.44 ms，和另一 PostgreSQL 进程的 `fdatasync` 重叠 109.13 ms。发布 54.92 ms 中，41.29 ms 在等待 WAL 锁，9.95 ms 在本连接执行 `fdatasync`。这些是带探针的逐请求时间。天梯根卷与 `/home` 由同一块 `sda` 提供空间。
+
+```bash
+run=/home/worktrees/kyrmeta29/guest178-storage-boundaries
+probe=/home/worktrees/kyrmeta29/guest178-pg-wal
+ssh tiantiyun-80c128g "cd '$probe' && sha256sum -c attached.sha256"
+ssh tiantiyun-80c128g "python3 -B - '$run' '$probe' --complete" \
+  < scripts/analysis/perf/kas_guest178_wal.py
+```
+
+### 与首分片预填充组合的 KAS 候选
+
+候选 `f24ce0d` 基于已测 `9507804`，单独保留 `ebe843b` 的首分片优化。目录同步登记意图时，文件上传可将首个完整的 4 MiB 分片读进共享 SDK 缓冲区。只有收到目录提交确认后才发布数据。变更涉及当前 PR 内的 4 个已有文件，PR 路径总数仍为 29。候选已推送独立分支。[候选源码](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-admission-overlap)
+
+天梯 `/home/worktrees/kas-admission-overlap179` 核对源码清单并运行模块 race、真实 PostgreSQL 与实际 SDK 标签验证。输入清单 SHA-256 为 `5277f9cd6740763956528efc0992d937039e3aabdf98da32d57faa8af41729a8`。
+
+`/home/worktrees/kas-admission-overlap180/bench` 依次执行 `9507804 / f24ce0d / f24ce0d / 9507804`，每窗同资源部署 4 个数据实例并使用 `/home` XFS。每窗每场景 48 对，覆盖 32 KiB C8 整读、4 MiB C1 Put 和 16 MiB C8 文件写的首波与复用，预计校验 13,056 次。压缩和可选载荷校验关闭，目录保持同步提交、`fdatasync`、通用计划及两条空闲连接。清单 SHA-256 为 `dc118619e5eb4b3224244f50625d6470d6e8cd2fb57c1c1058683a2ce175e371`。
+
+矩阵后运行 `/home/worktrees/kyrmeta29/guest182-admission-overlap` 的 40 对端到端复验，基线和候选各 20 对。两版共用一份消费者覆盖配置，本地预取元数据更新均开启。每侧一个数据实例与 12 GiB。每次新快照分别换独立前端和空 XFS 缓存恢复，附带本节点 `memfd` 映射收据。构建输入清单 SHA-256 为 `bba01f6a799d8bdefe1af3f9c033cdb6d03c4b4bda9fe939120209a237a59397`，运行清单为 `2fa3d299cd2b33a485c8a0119f13a7d26548032ca304e5c7fd83cde14feab3c7`。
+
 ## 早期归档与薄接入静态复建
 
 本次只做本机实验目录的静态组合，未运行 Go、构建或服务。固定归档与薄补丁得到的源码指纹，与已通过的 consumer-02 / smoke-03 完全一致；这不冒充一次新的“归档组合编译通过”。
