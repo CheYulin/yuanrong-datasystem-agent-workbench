@@ -227,6 +227,8 @@ Guest190 运行中核对了两侧服务 cgroup、有效配置和 PostgreSQL 设�
 
 191 的控制器在开始计时前检查 Guest190 和候选单测退出收据、两个 KAS worktree 的提交及干净状态、此前矩阵的退出收据和本轮输入哈希。完整跑次退出后，可复用固定入口从原始样本逐窗复算。
 
+191 四窗终态为 `verify=0`。13,056 次校验和四份后端退出收据均通过，三种场景的客户端均无 OOM。候选元戎 / 同窗 Mooncake 的首波 p95 分别为 32 KiB 并发 8 整读 3.23 / 4.81 ms，4 MiB 并发 1 Put 16.28 / 15.40 ms，16 MiB 并发 8 文件写 35.12 / 103.29 ms。复用波分别为 1.85 / 2.02 ms、10.93 / 10.02 ms 和 28.16 / 88.34 ms。整读和文件写的 p95 差值区间均低于零，Put 两波区间跨零。汇总 SHA-256 为 `e4356bdd8e93b23d862aa2779975314b62daba658ed24a35c8219f4b13347a57`，四窗清单为 `c69c9b84f89cbe5b4428b0b4fef5588f0e5fae71a83065ec123f2c47bb66c1cc`。[缓存对照和吞吐](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
+
 ```bash
 ssh tiantiyun-80c128g 'bash -s' <<'REMOTE'
 set -euo pipefail
@@ -260,13 +262,17 @@ ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - 
   < scripts/analysis/perf/kas_guest_cold_create_context.py > reused-file-trace-context.json
 ```
 
-192 排在 191 之后，使用独立的一实例服务和候选 `f24ce0d` 的原生 SDK 调用。探针记录写入回调收到的 4 MiB 实际地址对应的 memfd 设备号、inode 及文件偏移，核对该区间出现在 worker 的共享映射中，再从另一个 SDK 客户端检验发布前不可读、取消后不可读、提交后读回的地址指向同一区间且整块 SHA-256 一致。它只验证原生 SDK 交界处。输入清单 SHA-256 为 `f1d81261f6802f1d67d2ae944d904317cd6266cbac33f9901ef687f02dacdfc5`，运行目录 `/home/worktrees/kas-native-shm192`；当前等待正式性能实验完成。[原生共享缓冲区探针](../../scripts/analysis/perf/kas_native_shared_buffer_probe.go)
+192 使用独立的一实例服务和候选 `f24ce0d` 的原生 SDK 调用。探针核对写入回调的 4 MiB 缓冲落在 worker 的共享映射中。另一个客户端确认发布前和取消后不可读，提交后读回的地址指向相同设备、inode 及偏移区间，整块 SHA-256 一致。终态为 `verify=0`、`startup=0 probe=0 cleanup=0`。输入清单 SHA-256 为 `f1d81261f6802f1d67d2ae944d904317cd6266cbac33f9901ef687f02dacdfc5`，探针结果为 `87d43e562793a9a4919dd4cd4a5eaeaad49aab52f9954dfd5b1bb48dce48a2d4`，运行目录 `/home/worktrees/kas-native-shm192`。[原生共享缓冲区探针](../../scripts/analysis/perf/kas_native_shared_buffer_probe.go)
 
 冷恢复在消费端渐进填充 4 MiB mmap 缓存分块，读取批次的默认下限是 16 KiB。两侧读取小批次时均可保留整分片中转缓冲。被测 Mooncake 用池复用，`f24ce0d` 为每个元戎范围 reader 分配。独立候选 `11f6f36` 复用已有的 Go 分片池，完整分片缓冲区在 reader 结束时归还，尾分片继续按需分配。两份已有文件包含实现和关闭生命周期验证，整个 PR 路径数仍为 29。目录租约和 SDK 数据复制边界保持不变。天梯 `/home/worktrees/kas-range-part-pool193` 待 192 完成后执行仓库、PostgreSQL 和原生 SDK race，输入清单 SHA-256 为 `40e88a39387120d82e41488fa8779eb6c5fd5a2005b5257185394c219ee2c02a`。[独立候选](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-range-part-pool)
 
 194 在 193 回归通过后，以同一公共 `OpenRangeReader` 入口对照 `f24ce0d / 11f6f36 / 11f6f36 / f24ce0d`。每侧每窗一个数据实例、12 GiB 容量、8 CPU 和 24 GiB 内存，元戎目录占 1 CPU。每波从同一 64 MiB 输入选八个不同对齐位置，每个 4 MiB 范围分 16 KiB 读入目标，保留首波和进程内复用两种样本。四窗各 48 对，预计通过 6,144 次完整字节核对。分别记录打开 reader、读取、关闭以及波次吞吐，输入清单 SHA-256 为 `4e88157f92b0f767eaa1df2d0d66dc4ddf8f8865600439bb209fedb1114f7828`。这是分块范围读的控制实验，Guest 的 mmap 缓存和恢复路径由 190 单独测量。
 
 194 的终态归约逐窗核对请求对齐、字节数、线程并发、阶段记录和退出收据。归约夹具验证了配对 p95 区间，也验证了即使样本哈希与收据相符，未对齐的请求仍会被拒绝。网页由 `kas_admission_overlap_report.py progressive PROOF_DIR` 生成，读入独立复算一致的结果清单，显示延迟、吞吐和打开、读取、关闭三段。
+
+193 的仓库单测、真实 PostgreSQL 及 native SDK 通过，终态 `verify=0 cleanup=0`。194 首窗在计时前退出。单连接计划检查先读到了供 pgxpool 使用的 `pool_min_idle_conns`，未成功连接。两侧后端均回收。195 在新目录 `/home/worktrees/kas-range-part-pool195` 保留原四窗输入和计时路径，按已通过的 191 顺序先核对计划，再写入客户端连接池参数。输入清单 SHA-256 为 `3d721a4e6fb67ef6db68c248c72bcb3e163b61a9b6b582e175a5656ea149c1dc`。
+
+190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。[Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
 ## 早期归档与薄接入静态复建
 

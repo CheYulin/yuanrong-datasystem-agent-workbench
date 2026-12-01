@@ -209,7 +209,10 @@ def guest_input(root):
     for key, row in slow_reads.items():
         assert all(row[field] == expected[key][field] for field in ("create_ns", "file_read_ns"))
         assert 0 <= row["cache_span_union_ns"] <= row["post_create_pre_delete_ns"]
-    return results, controls, summary, maps, upload, config, device, cold_rows, create, reused
+    native = read(root, "native-buffer-verification.json")
+    assert native["status"] == "PASS" and native["source"] == HEAD
+    assert native["bytes"] == summary["file_bytes"] == 4 << 20
+    return results, controls, summary, maps, upload, config, device, cold_rows, create, reused, native
 
 
 def cold_create_metrics(create):
@@ -254,7 +257,7 @@ def guest_topology(config, shared):
 </figure>'''
 
 
-def guest_report(results, controls, summary, maps, upload, config, device, cold_rows, create, reused_context):
+def guest_report(results, controls, summary, maps, upload, config, device, cold_rows, create, reused_context, native):
     anchor = "candidate-guest-admission-overlap"
     by_case = {row["case"]: row for row in results["comparisons"]}
     data, rows = {}, []
@@ -343,6 +346,7 @@ def guest_report(results, controls, summary, maps, upload, config, device, cold_
 {guest_topology(config, shared)}
 <details><summary>主路径上的复制边界</summary>
 <p>文件写入的完整分片走 SDK 缓冲区时，文件数据直接读到 worker 共享映射，省去 Go 中转复制。候选在目录登记意图期间准备首分片，提交确认后才发布。小分片及缓冲不可用时可回退。<a href="#candidate-direct-file-shm">文件直写地址取证</a>。</p>
+<p>独立探针使用候选 <code>{native["source"][:7]}</code> 与 1 个实际 worker。文件直接读入 {native["bytes"] >> 20} MiB 的 SDK 回调缓冲。另一个客户端确认发布前和取消后查不到该键，发布后读到同设备、inode 和偏移的缓冲区，整块 SHA-256 一致。</p>
 <p>读取可以在同步回调中消费 SDK 共享视图。Guest 渐进恢复仍将数据写入自己的 mmap，按 16 KiB 消费时适配层也可保留 4 MiB 分片中转缓冲区。Guest 的文件读回时间单列。</p>
 </details>
 <details><summary>运行时对照配置</summary>{table(("配置","实测值"),configuration)}</details>
