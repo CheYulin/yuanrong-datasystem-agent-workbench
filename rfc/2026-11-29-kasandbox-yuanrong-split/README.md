@@ -2,9 +2,13 @@
 
 Status: In-Progress
 
-## 当前决定与状态（2026-11-29）
+## 当前实现与验证
 
-本节为当前方案；下文早期 e2b 核心迁移及实验过程保留为历史，不再代表当前仓库边界。
+- [KAS Draft PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) 的源提交为 `54e5d8b`，相对社区基线 `199dcfb` 保留 27 个提交和 29 个变更文件。顶层独立模块 `storage-yr/` 占 22 个文件，部署和 Helm 占 5 个文件，其余是仓库说明及测试入口。#299 的部署变更已并入。薄 consumer 及基准工具保留在验证工作区，构建用外置 modfile 绑定此模块。[职责及文件统计](reproduce-current-core.md#当前文件范围)
+- 正式提交的 `storage-yr` 树与单测、Guest 功能、1/2/4 实例和 40 对 Guest 验证所用的树一致。四实例并发 8 时，复用的 4 MiB Put、4 MiB 整读和 16 MiB 文件写 p95 优于同窗 Mooncake。Guest 全量功能通过 116/116，快照 API p95 为元戎 1,755.74 ms、Mooncake 1,824.90 ms，同步上传 p95 为 212.91 / 102.00 ms。[缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-rebased-cache-n124) [Guest 配对](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-borrowed-blob)
+- 首分片预填充 `f24ce0d` 和范围读缓冲复用 `11f6f36` 保留独立提交及 yche 分支，均沿用 PR 内现有路径。天梯 190–194 验证端到端、缓存读写、原生共享缓冲区和范围读。当前正式结论对应 PR 源码，候选按各自的完整跑次统计。[复跑入口与校验边界](reproduce-current-core.md#与首分片预填充组合的-kas-候选)
+
+## 2026-11-29 的拆分和验证记录
 
 - **核心留在 KASandbox 顶层 `storage-yr/`**，独立 module 为 `gitcode.com/openeuler/KASandbox/storage-yr`；当前 [KAS Draft PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) 已推至 yche，提交 `08c0494` 含 29 文件、7 个提交，`storage-yr/` 与 `a7e152f` 相同。以受测 `b037a54` 核心为底稿，只改归属/import，保留原提交。
 - **runtime 只保留薄接入。** 当前 18 路径、无内置 core 的消费候选仅在本地/实验验证，尚未发布；e2b 的 [#109](https://gitcode.com/src-openeuler/e2b-infra/pull/109)、[#111](https://gitcode.com/src-openeuler/e2b-infra/pull/111)、[#112](https://gitcode.com/src-openeuler/e2b-infra/pull/112)、[#113](https://gitcode.com/src-openeuler/e2b-infra/pull/113) 留作历史草案，非当前主实现。部署 [KAS #299](https://gitcode.com/openeuler/KASandbox/pull/299) 已关闭，5 个文件和两个提交的内容并入 #300。整合版通过 16 项 Helm 配置断言。天梯 Kubernetes v1.35.10 节点 Ready，Orchestrator 和 template-manager 的元戎 DaemonSet 通过 API Server 的严格 dry-run。实际 Pod 运行与 IPC 挂载仍需验证。
@@ -33,10 +37,10 @@ Status: In-Progress
 
 | 要求 | 验收证据 | 当前状态 |
 | --- | --- | --- |
-| 按当前社区边界拆分 PR，保留原 commits | KAS 原 PR 31bc202 保留。KAS #300 包含独立核心和部署，18 路径薄 consumer 与验证材料单独维护 | 实施中 |
-| 模块职责清楚并减少文件数 | 展开补丁后逐文件责任表；核心库从 38 个文件收敛为 20 个，保留必要测试与持久化/生命周期语义 | 实施中 |
-| 性能可复现且优于 Mooncake | 固定源码、构建与输入，独立正确性、SHM 证明、配对延迟/吞吐矩阵及可执行复跑入口 | 待新版本验证 |
-| 本机共享内存路径真实生效 | 实际 SDK 与 worker 的 FD/mmap backing object 对账 | 当前 4 MiB 范围读已确认共享源区间，覆盖一次读取 |
+| 按当前社区边界拆分 PR，保留原提交 | KAS 原 PR `31bc202` 保留。KAS #300 包含独立核心和部署，18 路径薄 consumer 与验证材料单独维护 | #300 草稿保留 27 个提交 |
+| 模块职责清楚并减少文件数 | 独立 SDK、SQL 目录和存储 API，保留兼容、持久化及生命周期测试 | #300 共 29 个路径，其中核心模块 22 个 |
+| 性能可复现且优于 Mooncake | 固定源码、构建与输入，独立正确性、SHM 证明、配对延迟/吞吐矩阵及可执行复跑入口 | 主要复用缓存场景已经通过，端到端同步上传仍有差距 |
+| 本机共享内存路径真实生效 | 实际 SDK 与 worker 的 FD/mmap backing object 对账 | 已取得读写地址级证据，候选 190 的基线和候选各匹配 16 个共享映射 |
 
 ## 早期 e2b 内置核心方案：源码边界（历史）
 
