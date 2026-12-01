@@ -343,6 +343,10 @@ HTTP 长尾使用实际读回对应的 Guest 标识和有序 Create RPC 匹配�
 
 202 在 `/home/worktrees/kas-cache-parallel-warmup202/bench` 等待 201 完成读回、共享映射核对及后端回收，再以 `f24ce0d / 539af5f / 539af5f / f24ce0d` 做缓存四窗。两版都用 8 条空闲连接。沿用 191 的四实例、12 GiB 总载荷、每场景 48 对、相同输入和限定驻留的清理规则。验证 32 KiB C8 整读、4 MiB C1 Put、16 MiB C8 文件写的首波和复用，计划 13,056 次字节校验。脚本清单 SHA-256 为 `21ff60d838f88b9f9f10ad0e16974801921e46b71725cd4fa745ac134862915e`。
 
+将已完成 191 中两窗 `f24ce0d` 的 4 MiB C1 Put 原始样本分别与窗口清单核对。首波 p50 元戎 / Mooncake 分别为 12.22 / 14.36 和 12.12 / 14.49 ms。复用 p50 分别为 8.94 / 8.52 和 8.63 / 8.06 ms，两窗均落后。全量首波 p95 16.28 / 15.40 ms、复用 p95 10.93 / 10.02 ms，配对区间均跨零，复用 p50 配对区间为 [+0.15,+0.64] ms。每窗的 PostgreSQL 同步调用平均约 2.8 ms，按窗口采集。逐请求归因需匹配同一后端 PID、SQL 时段和实际 WAL 事件。复算 SHA-256 为 `881ff88b91aff57047f353c7dad3868791445bb15a195b89fc1f095ef52dad53`。
+
+天梯 `/home/worktrees/kas-c1-put-phases.73efYE` 已为精确 `539af5f` 生成外部 Go overlay。其目录探针同时覆盖 pgx 批量准入和普通发布、解锁，并保留 SDK 共享缓冲准备、载荷发布及 Mooncake 写入阶段。原 KAS 工作树保持干净。普通和 SDK 标签的模块编译通过。独立 PostgreSQL 烟测实测同一后端 PID 对应一次准入 batch、一次发布和一次解锁，并成功解析已发布 generation，数据库已退出。overlay 清单 SHA-256 为 `d211ce7873872d835de31f2353a2853f3e321de9edf48b51f10ec9e61c0d9375`，烟测日志为 `2f7b01658548bab2c56ba95907fe5b7feb9dc44415d4d166baab20fe9be2404f`。当前候选的逐请求时延需在同资源完整 Put 场景下采集。
+
 202 成功后复用同一入口。它检查四窗哈希，复算统计，并收集每窗口和场景的内存限额及 OOM 收据。基线为同配置的串行版本，每个候选窗保留同窗 Mooncake。
 
 ```bash
