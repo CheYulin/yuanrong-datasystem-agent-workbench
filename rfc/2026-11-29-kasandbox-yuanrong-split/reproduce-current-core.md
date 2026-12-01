@@ -246,12 +246,16 @@ REMOTE
 
 190 结束后，从工作台根目录读取天梯收据并独立复算全部 80 条冷恢复。归约后的 `summary_sha256` 和 `trace_sha256` 分别与主汇总和上传跨度清单核对。
 
+复用前端的文件读回差值最大的两对是第 14 和第 34 对。第 14 对为元戎 1,031.56 ms、Mooncake 617.15 ms。在对应 Guest 的 Create 结束至 Delete 开始窗口，两侧均无已上报的缓存读取跨度。第 34 对的读回是 832.47 / 592.62 ms，窗口内缓存及范围读取时间并集为 45.11 / 0 ms。该窗口还包含 Guest 文件请求和传输，当前日志没有单独区分这些阶段。带 `--reused-file` 的复算按 Guest 标识匹配 RPC，读取前后 Checkpoint 偏移之间的跨度以包含延迟上报。复算 SHA-256 为 `92dc59752645ad33f6271419b2ea354d15d4661c696f2b2d77cfaae599d7f80e`。
+
 ```bash
 run=/home/worktrees/kyrmeta29/guest190-admission-overlap
 logs=/home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime/data
 ssh tiantiyun-80c128g "cd '$run' && test \"\$(cat controller-terminal)\" = reduce=0 && sha256sum -c results.sha256"
 ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs'" \
   < scripts/analysis/perf/kas_guest_cold_create_context.py > cold-create-context.json
+ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$logs' --reused-file" \
+  < scripts/analysis/perf/kas_guest_cold_create_context.py > reused-file-trace-context.json
 ```
 
 192 排在 191 之后，使用独立的一实例服务和候选 `f24ce0d` 的原生 SDK 调用。探针记录写入回调收到的 4 MiB 实际地址对应的 memfd 设备号、inode 及文件偏移，核对该区间出现在 worker 的共享映射中，再从另一个 SDK 客户端检验发布前不可读、取消后不可读、提交后读回的地址指向同一区间且整块 SHA-256 一致。它只验证原生 SDK 交界处。输入清单 SHA-256 为 `f1d81261f6802f1d67d2ae944d904317cd6266cbac33f9901ef687f02dacdfc5`，运行目录 `/home/worktrees/kas-native-shm192`；当前等待正式性能实验完成。[原生共享缓冲区探针](../../scripts/analysis/perf/kas_native_shared_buffer_probe.go)

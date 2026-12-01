@@ -199,7 +199,17 @@ def guest_input(root):
         row = creates[create["pair"], side]
         assert row["variant"] == create["variant"]
         assert all(row[key] == value for key, value in create["rows"][side].items())
-    return results, controls, summary, maps, upload, config, device, cold_rows, create
+    reused = read(root, "reused-file-trace-context.json")
+    assert reused["summary_sha256"] == results["summary_sha256"] and len(reused["pairs"]) == 2
+    expected = {(r["pair"], r["provider"]): r for r in summary["rows"]
+                if r["phase"] == "reused_frontend_new_vm" and r["variant"] == "borrowed"}
+    slow_reads = {(r["pair"], r["provider"]): r for r in reused["rows"]}
+    assert len(reused["rows"]) == len(slow_reads) == 4
+    assert set(slow_reads) == {(p, side) for p in reused["pairs"] for side in SIDES}
+    for key, row in slow_reads.items():
+        assert all(row[field] == expected[key][field] for field in ("create_ns", "file_read_ns"))
+        assert 0 <= row["cache_span_union_ns"] <= row["post_create_pre_delete_ns"]
+    return results, controls, summary, maps, upload, config, device, cold_rows, create, reused
 
 
 def cold_create_metrics(create):
@@ -244,7 +254,7 @@ def guest_topology(config, shared):
 </figure>'''
 
 
-def guest_report(results, controls, summary, maps, upload, config, device, cold_rows, create):
+def guest_report(results, controls, summary, maps, upload, config, device, cold_rows, create, reused_context):
     anchor = "candidate-guest-admission-overlap"
     by_case = {row["case"]: row for row in results["comparisons"]}
     data, rows = {}, []
@@ -299,6 +309,9 @@ def guest_report(results, controls, summary, maps, upload, config, device, cold_
         artifacts.append(f"<code>{escape(name)}</code> {(end-start)/1e6:,.2f} ms")
     create_charts, create_table, coverage = cold_create_metrics(create)
     data.update(create_charts)
+    slow_reads = {(r["pair"], r["provider"]): r for r in reused_context["rows"]}
+    slow_read_table = [(f"第 {pair} 对", *(paired([slow_reads[pair, b][field]/1e6 for b in SIDES]) for field in (
+        "file_read_ns", "post_create_pre_delete_ns", "cache_span_union_ns"))) for pair in reused_context["pairs"]]
     shared = [len(maps["witnesses"][arm]["shared_memfd_files"]) for arm in ARMS]
     yr, mc = (config["deployment"][side] for side in ("yr", "mc"))
     y, m = yr["settings"], mc["settings"]
@@ -348,6 +361,10 @@ def guest_report(results, controls, summary, maps, upload, config, device, cold_
 {table(("阶段（元戎 / Mooncake，ms）","基线 p50","基线 p95","候选 p50","候选 p95","差值最大的一对"),create_table)}
 <p>覆盖按就绪区间内成功跨度的时间并集计算，无匹配跨度时该次覆盖记为 0。分块读取包含本地 mmap 缓存、适配层和后端范围读取，与等待 envd 的阶段重叠；各行分位数独立计算。</p>
 {table(("观测到覆盖的次数（元戎 / Mooncake）","基线，每侧 20 次","候选，每侧 20 次"),coverage)}
+</details>
+<details><summary>复用前端的两次慢读</summary>
+{table(("试次","Guest 文件读回（ms）","Create 结束至 Delete 开始（ms）","该窗口缓存读取覆盖（ms）"),slow_read_table)}
+<p>按同对 Guest 文件读回差值取最大的两对，并在日志中用 Guest 标识匹配 Create 和 Delete。覆盖统计仅含已上报的缓存和范围读取跨度。Guest 文件请求、网络传输及尚未分段的时间留在完整读回指标内。</p>
 </details>
 </section>''')
 
