@@ -219,6 +219,8 @@ Guest190 运行中核对了两侧服务 cgroup、有效配置和 PostgreSQL 设�
 
 192 排在 191 之后，使用独立的一实例服务和候选 `f24ce0d` 的原生 SDK 调用。探针记录写入回调收到的 4 MiB 实际地址对应的 memfd 设备号、inode 及文件偏移，核对该区间出现在 worker 的共享映射中，再从另一个 SDK 客户端检验发布前不可读、取消后不可读、提交后读回的地址指向同一区间且整块 SHA-256 一致。它只验证原生 SDK 交界处。输入清单 SHA-256 为 `f1d81261f6802f1d67d2ae944d904317cd6266cbac33f9901ef687f02dacdfc5`，运行目录 `/home/worktrees/kas-native-shm192`；当前等待正式性能实验完成。[原生共享缓冲区探针](../../scripts/analysis/perf/kas_native_shared_buffer_probe.go)
 
+冷恢复在消费端渐进填充 4 MiB mmap 缓存分块，读取批次的默认下限是 16 KiB。两侧读取小批次时均可保留整分片中转缓冲。被测 Mooncake 用池复用，`f24ce0d` 为每个元戎范围 reader 分配。独立候选 `11f6f36` 复用已有的 Go 分片池，完整分片缓冲区在 reader 结束时归还，尾分片继续按需分配。两份已有文件包含实现和关闭生命周期验证，整个 PR 路径数仍为 29。目录租约和 SDK 数据复制边界保持不变。天梯 `/home/worktrees/kas-range-part-pool193` 待 192 完成后执行仓库、PostgreSQL 和原生 SDK race，输入清单 SHA-256 为 `40e88a39387120d82e41488fa8779eb6c5fd5a2005b5257185394c219ee2c02a`。[独立候选](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-range-part-pool)
+
 ## 早期归档与薄接入静态复建
 
 本次只做本机实验目录的静态组合，未运行 Go、构建或服务。固定归档与薄补丁得到的源码指纹，与已通过的 consumer-02 / smoke-03 完全一致；这不冒充一次新的“归档组合编译通过”。
