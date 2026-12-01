@@ -6,6 +6,7 @@ from html import escape
 import json
 from math import ceil
 from pathlib import Path
+from random import Random
 from statistics import median
 
 
@@ -106,6 +107,38 @@ def series(pairs, unit="ms", higher=False):
     return {"pairs": pairs, "unit": unit, "higher": higher}
 
 
+def guest_p95_gaps(summary, upload, draws=10000):
+    count = summary["pairs_complete"]
+    assert count >= 4 and count % 4 == 0
+    order = [summary["variant_by_pair"][str(i)] for i in range(1, count + 1)]
+    assert order == ["baseline", "borrowed", "borrowed", "baseline"] * (count // 4)
+    blocks = [(i+2, i+3) for i in range(0, count, 4)]
+    rng = Random(190)
+    resampled = [rng.choices(blocks, k=len(blocks)) for _ in range(draws)]
+
+    def rank(values, percentile):
+        return sorted(values)[ceil(percentile * len(values)) - 1]
+
+    def delta(indexed, block_order):
+        ids = [pair for block in block_order for pair in block]
+        yr, mc = (rank([indexed[pair, side] for pair in ids], .95) for side in SIDES)
+        return (yr-mc)/1e6
+
+    results = {}
+    for label, case, field in GUEST_CASES:
+        if field == "upload_ns":
+            source, field = upload["rows"], "sync_upload_ns"
+        elif case == "snapshot_write":
+            source = summary["snapshot_write"]
+        else:
+            source = [row for row in summary["rows"] if row["phase"] == case]
+        indexed = {(r["pair"], r["provider"]): r[field] for r in source if r["pair"] <= count}
+        assert len(indexed) == 2 * count
+        distribution = [delta(indexed, sample) for sample in resampled]
+        results[label] = (delta(indexed, blocks), rank(distribution, .025), rank(distribution, .975))
+    return results
+
+
 def guest_input(root):
     assert (root / "terminal").read_text().strip() == "bench=0 cleanup=0"
     assert (root / "controller-terminal").read_text().strip() == "reduce=0"
@@ -139,12 +172,16 @@ def guest_report(results, controls, summary, maps, upload, config, device):
     anchor = "candidate-guest-admission-overlap"
     by_case = {row["case"]: row for row in results["comparisons"]}
     data, rows = {}, []
+    p95_gaps = guest_p95_gaps(summary, upload)
     for label, case, field in GUEST_CASES:
         arms = [by_case[case]["cohorts"][arm][field] for arm in ARMS]
         data[label] = {q: series([[arm[p][q + "_ms"] for p in SIDES] for arm in arms]) for q in ("p50", "p95")}
         pairs = [paired(data[label][q]["pairs"][i]) for i in range(2) for q in ("p50", "p95")]
         low, high = arms[1]["paired_ratio_bootstrap_95"]
-        rows.append((label, *pairs, f'{arms[1]["median_paired_ratio"]:.3f} [{low:.3f}, {high:.3f}]'))
+        diff, low95, high95 = p95_gaps[label]
+        assert abs(diff - (data[label]["p95"]["pairs"][1][0] - data[label]["p95"]["pairs"][1][1])) < .001
+        rows.append((label, *pairs, f'{arms[1]["median_paired_ratio"]:.3f} [{low:.3f}, {high:.3f}]',
+                     f"[{low95:+,.2f}, {high95:+,.2f}]"))
     candidate = controls["cohorts"]["borrowed"]
     phase_rows = [(label, *(paired([candidate["values"][p][key][q + "_ns"] / 1e6 for p in SIDES])
                              for q in ("p50", "p95"))) for key, label in STAGES]
@@ -210,7 +247,8 @@ def guest_report(results, controls, summary, maps, upload, config, device):
 <p>160 次恢复与 80 次独立前端空缓存回读均校验 4 MiB。两个元戎版本分别确认 {shared[0]} 和 {shared[1]} 个共享 memfd 文件。候选将首个完整分片直接读进未发布的 SDK 缓冲区，收到目录提交确认后才发布。Guest VMM 和目标文件读回的时延单独统计。</p>
 <details><summary>运行时对照配置</summary>{table(("配置","实测值"),configuration)}</details>
 {chart(anchor,data,"快照 API")}
-{table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选配对比中位数及 95% 区间"),rows)}
+{table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选配对比中位数及 95% 区间","候选 p95 差值 95% 区间（ms）"),rows)}
+<p>p95 差值为候选元戎减同窗 Mooncake。区间按完整 ABBA 块重抽样，保留同一对请求与两侧先后顺序。区间跨零时，本轮尾部差异仍不确定。</p>
 <details><summary>候选读写分段和慢上传样本</summary>
 {table(("阶段","元戎 / Mooncake p50（ms）","元戎 / Mooncake p95（ms）"),phase_rows)}
 <p>候选的快照 API 差值在第 {slow_request["pair"]} 对最大，整体耗时 {paired([slow_request[p]["total_ns"]/1e6 for p in SIDES])} ms。表内按同一对请求的阶段差值排序。</p>
