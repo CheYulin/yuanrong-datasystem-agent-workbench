@@ -128,6 +128,14 @@ shasum -a 256 "$proof/"{cold-replay,control-phases}.json
 
 第 1 对元戎的 RPC 成功且冷回读正确。接收器记录了部分准备跨度，缺少该请求的 Checkpoint 根及上传跨度。需要单独复核正确性时，在上方 SSH 的 `/usr/bin/bash -s` 后加 `-- --correctness-only`。该入口核对完整功能收据，分段指标仍走独立归约。
 
+有跨度缺失时，仍可从完整功能收据复算 16 对端到端时延。下列入口复用冻结的配对统计，并按实际收到的跨度单列同步上传和元数据阶段的样本数。试次运行期间可去除 `--complete`，独立核对已完成的冷回读记录和 trace 覆盖。
+
+```bash
+runtime=/home/worktrees/kas-owned-yr-guest-20261129/run-01/runtime
+ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - '$run' '$runtime' --complete" \
+  < scripts/analysis/perf/kas_guest176_control_audit.py > "$proof/e2e-with-trace-coverage.json"
+```
+
 后续试次在写入请求发起前记下 `spans.jsonl` 的字节偏移。快照 API 返回并写出快照收据后，调用 `scripts/analysis/perf/kas_guest_wait_checkpoint.py`，传入接收文件、该试次编排器日志、快照写入收据和偏移。它按源 sandbox 及 RPC 时间窗等候 14 个同 trace 的关键跨度，再切换到冷前端。等待在快照 API 和冷读取的计时区间之外。第 2 对两个后端的真实记录通过此核对，第 1 对元戎缺失的记录触发超时。第 2 对两侧都走直传并回读了 4 MiB，元戎和 Mooncake 分别取回 3,466 和 3,516 个预取块。
 
 ### 同次上传的文件、目录与 SDK 时延
