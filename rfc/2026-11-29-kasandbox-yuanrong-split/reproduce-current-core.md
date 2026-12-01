@@ -299,6 +299,17 @@ Guest 对照沿用 190 的 40 对协议，两版均用 8 条空闲连接，保�
 
 201 复用 199 已校验的产物，在预检和切换流程使用同一个已验证的当前前端标识。控制器在 `/home/worktrees/kyrmeta29/guest201-catalog-warmup` 启动，脚本清单 SHA-256 为 `db03ed962069161bea0ec267d019f6534ce46e78015c4306ddc5920a217e9c91`，共享映射观察器清单为 `e040b1f58713ae5a79cc0463ed835fa171f15b681b1082f67db362187ae80208`。
 
+201 结束后，按下列入口复算分段报告。汇总按三种恢复方式检查 240 次读回的文件内容、四项 HTTP 时长、按试次发布的快照对应关系，以及两版实际运行 ELF 与 memfd 共享范围。对每组先独立计算分位数，对长尾再在同一试次内拆解三段差值。端到端 p95 的区间按完整四对块重抽样。
+
+```bash
+run=/home/worktrees/kyrmeta29/guest201-catalog-warmup
+proof=$(mktemp -d)
+ssh tiantiyun-80c128g "cd '$run' && test \"\$(cat controller-terminal)\" = reduce=0 && sha256sum -c results.sha256"
+ssh tiantiyun-80c128g "cd '$run' && tar -cf - terminal controller-terminal results.sha256 summary.json comparison.json upload-phases.json backend-exit.json http-phases.json shared-memfd-observation.json gion201-*-write-verify.json" \
+  | tar -xf - -C "$proof"
+python3 -B scripts/analysis/perf/kas_admission_overlap_report.py guest-http "$proof" > "$proof/guest-http.html"
+```
+
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
 ## 早期归档与薄接入静态复建

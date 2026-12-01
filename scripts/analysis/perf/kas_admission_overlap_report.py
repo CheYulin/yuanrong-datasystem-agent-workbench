@@ -1,4 +1,4 @@
-"""Render verified Guest190 and cache191 fragments for the KAS review report."""
+"""Render verified Guest, cache, and catalog fragments for the KAS review report."""
 
 import argparse
 from hashlib import sha256
@@ -46,6 +46,17 @@ CREATE_STAGES = (
 READINESS_SPANS = (
     ("chunk.fetch", "就绪前的分块读取覆盖"),
     ("read", "就绪前的缓存读取覆盖"),
+)
+HTTP_READ_CASES = (
+    ("fresh_frontend", "新前端恢复"),
+    ("reused_frontend_new_vm", "复用前端恢复"),
+    ("written_snapshot_readback", "新快照空缓存恢复"),
+)
+HTTP_READ_STAGES = (
+    ("file_read_ns", "文件请求总耗时"),
+    ("request_setup_ns", "准备请求"),
+    ("response_header_wait_ns", "等待响应头"),
+    ("response_body_and_sdk_return_ns", "响应体至 SDK 返回"),
 )
 PHASE_NAMES = dict(STAGES, outside_handler_ns="Checkpoint handler 外", resume_before_or_after_wait_ns="恢复其他流程",
                    envd_upgrade_ns="envd 升级", inline_metadata_ns="内联预取记录更新",
@@ -532,14 +543,117 @@ def warmup_report(root, idle_root):
 </section>''')
 
 
+def guest_http_input(root):
+    assert (root / "terminal").read_text().strip() == "bench=0 cleanup=0"
+    assert (root / "controller-terminal").read_text().strip() == "reduce=0"
+    assert {name for _, name in map(str.split, (root / "results.sha256").read_text().splitlines())} == {
+        "summary.json", "comparison.json", "upload-phases.json", "backend-exit.json", "http-phases.json",
+    }
+    verify(root, "results.sha256")
+    results, summary, upload, http, maps = (read(root, name) for name in (
+        "comparison.json", "summary.json", "upload-phases.json", "http-phases.json", "shared-memfd-observation.json"))
+    assert results["status"] == summary["status"] == http["status"] == "PASS"
+    assert results["source"] == summary["kas_by_variant"] == dict(zip(ARMS, (HEAD, PARALLEL_WARMUP)))
+    assert results["summary_sha256"] == http["summary_sha256"] == sha256((root / "summary.json").read_bytes()).hexdigest()
+    assert results["pairs"] == summary["pairs_complete"] == summary["pairs_planned"] == 40
+    assert summary["pool_min_idle_conns"] == 8 and summary["file_bytes"] == 4 << 20
+    assert results["restores"] == summary["reclaimed_trial_caches"] == len(summary["rows"]) == 160
+    assert results["snapshots"] == results["cold_snapshots"] == len(summary["snapshot_write"]) == 80
+    count = results["pairs"]
+    suffixes = dict(zip(SIDES, ("yr", "mc")))
+    records = {(r["pair"], r["provider"], r["phase"]): r for r in summary["rows"]}
+    for written in summary["snapshot_write"]:
+        pair, side = written["pair"], written["provider"]
+        suffix = suffixes[side]
+        (restored,) = read(root, f"gion201-{pair:02d}-{suffix}-write-verify.json")
+        assert restored["phase"] == "written_snapshot_readback" and restored["complete_ns"] == written["cold_restore_ns"]
+        records[pair, side, restored["phase"]] = {**restored, "variant": written["variant"]}
+    assert http["readbacks"] == len(records) == 240
+    groups = {(r["variant"], r["provider"], r["phase"]): r for r in http["rows"]}
+    assert len(http["rows"]) == len(groups) == 12
+    fields = [key for key, _ in HTTP_READ_STAGES]
+    assert set(records) == {(pair, side, case) for pair in range(1, count + 1) for side in SIDES for case, _ in HTTP_READ_CASES}
+    for (pair, _, _), row in records.items():
+        assert row["correct"] and row["cleanup"] and row["bytes"] == summary["file_bytes"]
+        assert row["sha256"] == summary["file_sha256"] and row["variant"] == summary["variant_by_pair"][str(pair)]
+        sample = row["file_http"]
+        assert set(sample) == set(fields) and all(sample[k] >= 0 for k in fields)
+        assert 0 < sum(sample[k] for k in fields[1:]) == sample[fields[0]] <= row["file_read_ns"]
+    for arm in ARMS:
+        for side in SIDES:
+            for case, _ in HTTP_READ_CASES:
+                group = groups[arm, side, case]
+                selected = [r["file_http"] for (_, s, c), r in records.items() if r["variant"] == arm and s == side and c == case]
+                assert len(selected) == group["readings"] == 20
+                for key in fields:
+                    values = sorted(s[key] for s in selected)
+                    assert group["measurements"][key] == {"p50_ns": median(values), "p95_ns": values[ceil(.95 * len(values)) - 1]}
+    assert maps["status"] == "PASS" and set(maps["witnesses"]) == set(ARMS)
+    for arm, witness in maps["witnesses"].items():
+        assert witness["kas"] == results["source"][arm]
+        assert witness["elf_sha256"] == summary["orchestrator_sha256_by_variant"][arm]
+        row = records[witness["pair"], "yuanrong", "fresh_frontend"]
+        assert row["variant"] == arm and witness["ready_sha256"] == row["fresh_ready_sha256"]
+        assert any(span["bytes"] >= 4 << 20 for card in witness["shared_memfd_files"] for span in card["overlaps"])
+    return results, summary, upload, groups, records, maps["witnesses"]
+
+
+def guest_http_report(results, summary, upload, groups, records, witnesses):
+    anchor = "candidate-guest-parallel-warmup"
+    data, e2e, phases, tails = {}, [], [], []
+    comparisons = {row["case"]: row["cohorts"] for row in results["comparisons"]}
+    effects = guest_p95_effects(summary, upload)
+    for label, case, field in GUEST_CASES:
+        values = comparisons[case]
+        data[label] = {q: series([[values[arm][field][side][q + "_ms"] for side in SIDES] for arm in ARMS])
+                       for q in ("p50", "p95")}
+        gap, low, high = effects[label]["candidate"]
+        yr, mc = data[label]["p95"]["pairs"][1]
+        assert abs(gap - (yr - mc)) < .001
+        e2e.append((label, *(paired(data[label][q]["pairs"][i]) for i in range(2) for q in ("p50", "p95")),
+                    f"[{low:+,.2f}, {high:+,.2f}]"))
+    candidate = [int(pair) for pair, arm in summary["variant_by_pair"].items() if arm == "borrowed"]
+    for case, label in HTTP_READ_CASES:
+        def difference(pair):
+            yr, mc = (records[pair, side, case]["file_http"]["file_read_ns"] for side in SIDES)
+            return yr - mc
+
+        tail = max(candidate, key=difference)
+        breakdown = []
+        for key, stage in HTTP_READ_STAGES:
+            name = f"{label} · {stage}"
+            stage_groups = [[groups[arm, side, case]["measurements"][key] for side in SIDES] for arm in ARMS]
+            data[name] = {q: series([[s[q + "_ns"] / 1e6 for s in group] for group in stage_groups]) for q in ("p50", "p95")}
+            phases.append((name, *(paired(data[name][q]["pairs"][i]) for i in range(2) for q in ("p50", "p95"))))
+            yr, mc = (records[tail, side, case]["file_http"][key] for side in SIDES)
+            breakdown.append(f"{(yr - mc) / 1e6:+,.2f}")
+        tails.append((label, str(tail), *breakdown))
+    headers = ("串行 p50", "串行 p95", "并行 p50", "并行 p95")
+    serial_maps, parallel_maps = (len(witnesses[arm]["shared_memfd_files"]) for arm in ARMS)
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">目录并行预热的 Guest 端到端复验</h4>
+<p>天梯共 40 对，每版 20 对。两版均用 8 条空闲连接，每侧 1 个数据实例和 12 GiB 载荷容量。160 次原制品恢复和 80 次空 XFS 缓存的新快照恢复均通过 4 MiB 字节校验。</p>
+{chart(anchor,data,"复用前端恢复至完整读回",(HEAD,PARALLEL_WARMUP))}
+{table(("场景（ms）",*headers,"并行候选 p95 元戎减 Mooncake 95% 区间"),e2e)}
+<h5>Guest 文件 HTTP 请求分段</h5>
+<p>响应头等待包含连接、TLS、重试及服务端返回响应头之前的工作。响应体阶段覆盖传输、读取和 SDK 返回。各阶段按试次分别计算 p50、p95。</p>
+{table(("HTTP 阶段（ms）",*headers),phases)}
+<p>下表选取并行组里每个场景文件请求差值最大的一对。三段差值在同一对内加总为总差值。</p>
+{table(("元戎减 Mooncake（ms）","试次","文件请求总耗时","准备请求","等待响应头","响应体至 SDK 返回"),tails)}
+<p>本轮串行和并行组分别核对了 {serial_maps} 和 {parallel_maps} 个元戎 worker 与编排器 SDK 的共享 memfd，匹配设备号、inode 和偏移区间。部署角色及缓存复制边界见<a href="#candidate-guest-admission-overlap">同节点部署图</a>。</p>
+</section>''')
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "cache", "progressive", "warmup"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "cache", "progressive", "warmup"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     args = parser.parse_args()
     if args.kind == "guest":
         guest_report(*guest_input(args.proof))
+    elif args.kind == "guest-http":
+        guest_http_report(*guest_http_input(args.proof))
     elif args.kind == "cache":
         cache_report(cache_input(args.proof))
     elif args.kind == "progressive":
