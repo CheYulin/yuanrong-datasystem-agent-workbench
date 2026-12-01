@@ -130,6 +130,16 @@ shasum -a 256 "$proof/"{cold-replay,control-phases}.json
 
 后续试次在写入请求发起前记下 `spans.jsonl` 的字节偏移。快照 API 返回并写出快照收据后，调用 `scripts/analysis/perf/kas_guest_wait_checkpoint.py`，传入接收文件、该试次编排器日志、快照写入收据和偏移。它按源 sandbox 及 RPC 时间窗等候 14 个同 trace 的关键跨度，再切换到冷前端。等待在快照 API 和冷读取的计时区间之外。第 2 对两个后端的真实记录通过此核对，第 1 对元戎缺失的记录触发超时。第 2 对两侧都走直传并回读了 4 MiB，元戎和 Mooncake 分别取回 3,466 和 3,516 个预取块。
 
+### 同次上传的文件、目录与 SDK 时延
+
+40 对正式试验的第 14 和第 18 对从原始 trace 复核。同步上传之下保留了六个制品跨度。较早的实验曾在一个内存体上传中测得目录准入 81.11 ms，其中 WAL 锁等待 71.93 ms。该样本使用较早的 KAS 提交。[较早试验的逐请求归因](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-catalog-sdk-stages)
+
+诊断构建沿用 `9507804` 和当前冷回读的两份编排器构建，补采两侧文件读取、上传槽和写入跨度。元戎还采目录取连接、准入提交、共享缓冲区准备、回调填充、SDK 发布和目录发布。Mooncake 采旧对象处理、分片写入和元数据发布。
+
+天梯构建目录为 `/home/worktrees/kas-guest-storage-build177`，输入清单 SHA-256 为 `d2a16257d5dea145d921a58882f7219ff2809bdc744fc13f31aebdefc8836ac3`。采样目录为 `/home/worktrees/kyrmeta29/guest178-storage-boundaries`，脚本清单 SHA-256 为 `039749da6f2cfe75070921e4ce70d42b46cf237eec3dedc482019992c9ff2345`。两个控制器依序等待 176 完整功能、资源回收以及诊断构建验收，再开始 16 对诊断。每次切前端前验证六个制品和 Checkpoint 根已进入接收器。使用相同 24 个输入制品和 XFS 缓存，每侧一个数据实例及 12 GiB。
+
+完成后用 `sha256sum -c results.sha256` 校验汇总，再以 `python3 -B reduce_storage.py . | cmp - storage-phases.json` 复算。它将各阶段按父子关系归到实际制品。并发分片的时间算区间并集，SDK 准备中的回调填充按同一父跨度扣除。各阶段仍可并行，解读时结合完成顺序。诊断延迟单列，正式对照仍采用 40 对无该探针的收据。
+
 ## 早期归档与薄接入静态复建
 
 本次只做本机实验目录的静态组合，未运行 Go、构建或服务。固定归档与薄补丁得到的源码指纹，与已通过的 consumer-02 / smoke-03 完全一致；这不冒充一次新的“归档组合编译通过”。
