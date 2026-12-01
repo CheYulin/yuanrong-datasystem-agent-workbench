@@ -442,17 +442,22 @@ def progressive_report(root):
                                paired(plot[f"{name} p95"]["pairs"][1])))
         data[label] = plot
         effects = row["latency_paired_95_ms"]
-        intervals = [effects[k]["p95"] for k in ("direct_minus_baseline", "direct_minus_concurrent_mooncake")]
+        intervals = [effects[k]["p95"] for k in (
+            "direct_minus_baseline", "direct_minus_concurrent_mooncake", "relative_change_vs_mooncake")]
         rows.append((label, paired(plot["p95"]["pairs"][0]), paired(plot["p50"]["pairs"][1]),
                      paired(plot["p95"]["pairs"][1]), *(f"[{lo:+.2f}, {hi:+.2f}]" for lo, hi in intervals),
                      paired(plot["吞吐 p50"]["pairs"][1], True)))
     assert set(data) == set(labels.values())
+    decision = ""
+    if all(row["latency_paired_95_ms"]["direct_minus_baseline"]["p95"][0] > 0 for row in report["rows"]):
+        decision = "<p>两种场景的候选 p95 均高于元戎基线，配对区间均高于零。候选保留独立分支。</p>"
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">小批次范围读复用分片缓冲</h4>
 <p>每侧 1 个数据实例、12 GiB、8 CPU、24 GiB。目录占 1 CPU，使用通用计划和同步提交，压缩及可选校验关闭。四窗各 48 对，全部 6,144 次读回核对完整字节。每波并发 8，从 64 MiB 输入选取八个对齐范围。每个 4 MiB 范围按 16 KiB 批次读入目标。</p>
 <p>候选复用 Go 分片缓冲池，保留原有目录租约与 SDK 读取。下表记录公共范围读接口，Guest 的 mmap 与恢复时延见<a href="#candidate-guest-admission-overlap">端到端对照</a>。</p>
+{decision}
 {chart(anchor,data,"同进程复用",(HEAD,POOL))}
-{table(("场景","基线 p95（ms）","候选 p50（ms）","候选 p95（ms）","候选减基线 p95 区间","候选减 Mooncake p95 区间","候选吞吐 p50（MiB/s）"),rows)}
+{table(("场景","基线 p95（ms）","候选 p50（ms）","候选 p95（ms）","候选减基线 p95 区间","候选减 Mooncake p95 区间","校正 Mooncake 后的 p95 变化区间","候选吞吐 p50（MiB/s）"),rows)}
 <details><summary>范围读三个阶段</summary>
 {table(("阶段","基线 p95（ms）","候选 p95（ms）"),phase_rows)}
 <p>读阶段覆盖 SDK 交付和目标缓冲区复制。打开与关闭 reader 覆盖目录租约及适配层工作。各阶段 p95 分开计算。</p>

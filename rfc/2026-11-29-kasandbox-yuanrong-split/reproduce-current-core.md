@@ -272,6 +272,19 @@ ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - 
 
 193 的仓库单测、真实 PostgreSQL 及 native SDK 通过，终态 `verify=0 cleanup=0`。194 首窗在计时前退出。单连接计划检查先读到了供 pgxpool 使用的 `pool_min_idle_conns`，未成功连接。两侧后端均回收。195 在新目录 `/home/worktrees/kas-range-part-pool195` 保留原四窗输入和计时路径，按已通过的 191 顺序先核对计划，再写入客户端连接池参数。输入清单 SHA-256 为 `3d721a4e6fb67ef6db68c248c72bcb3e163b61a9b6b582e175a5656ea149c1dc`。
 
+195 四窗终态 `verify=0`，逐窗核对全部 6,144 次字节读回、无 OOM 和后端退出。独立核对每个试次的两波、两侧和四窗使用同一组八个不同偏移，布局 SHA-256 为 `a68043923c790193b4c61d13071920988ba6b6c4f6ab0e509bce7c4d96f115b8`，主汇总为 `bd0463cba8a234646849593ca5f6f7b83b34eb120e4b21187061f1f788686378`。三个 API 子阶段之和在每条操作内，差值最大约 89 µs。
+
+| 4 MiB 范围读 · 16 KiB 批次 | 元戎基线 p95（ms） | 元戎缓冲复用 p95（ms） | 候选同窗 Mooncake p95（ms） | 候选减基线 95% 区间（ms） |
+| --- | ---: | ---: | ---: | ---: |
+| 首波 | 35.18 | 39.12 | 30.91 | [+1.62, +7.66] |
+| 同进程复用 | 9.67 | 13.35 | 23.58 | [+2.36, +5.50] |
+
+元戎读取阶段 p95 首波由 6.74 升至 11.37 ms，复用由 8.34 升至 11.88 ms。首波打开 reader 的 p95 为基线 29.98 ms、候选 32.68 ms、候选同窗 Mooncake 21.75 ms。单独看 API 子阶段，打开是首波的主要耗时。缓冲复用候选继续保留独立分支，后续定位冷启动的目录和元数据路径。[范围读分段与吞吐](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-progressive-range-pool)
+
+范围读章节已发布至网站提交 `910615c`。部署文件 SHA-256 为 `388695f5dd4182acc3e2759c733268a0f02b7df42768eb91f4501ecd2fd1e23e`，公网章节与发布文件一致。
+
+196 在同一台天梯重新部署四窗，两版均使用 `f24ce0d`，元戎目录空闲连接按 `2 / 8 / 8 / 2`，上限 16。沿用 195 的单实例并发 8、64 MiB 输入及 4 MiB 对齐偏移，读取批次仍为 16 KiB。Mooncake 两组使用同一配置。除了分段 API 时延，还独立统计客户端启动和从发送首波到全部 API 返回的等待时间，并计算两者之和。试验路径 `/home/worktrees/kas-range-catalog-idle196`，输入清单 SHA-256 为 `7cb67d1fd19fdb75718aeb29149af68ce571a8f93e25148d83af045236129828`。
+
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
 ## 早期归档与薄接入静态复建
