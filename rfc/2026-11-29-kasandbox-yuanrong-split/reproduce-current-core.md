@@ -27,6 +27,7 @@ git rev-parse 54e5d8b:storage-yr 0b3eaf5:storage-yr 3dbdafa:storage-yr 3bd5a27:s
 | 冷读/冷写扩大样本候选 | `54e5d8b`、`5ac7deb` | 天梯 `/var/tmp/kas-idle-target164/bench` |
 | 目录解锁预生成候选 | `5ac7deb`、`f624235` | 天梯 `/home/worktrees/kas-warm-unlock166/bench` |
 | 目录解锁候选 Guest | `54e5d8b`、`f624235` | 天梯 `/home/worktrees/kyrmeta29/guest168-catalog-unlock` |
+| 写入准入合批缓存四窗 | `f624235`、`9507804` | 天梯 `/home/worktrees/kas-catalog-admission172/bench` |
 
 正式四实例缓存对照中，并发 8 复用的 4 MiB Put p95 元戎 / Mooncake 为 15.82 / 22.73 ms，4 MiB 整读为 14.42 / 32.42 ms，16 MiB 文件写为 36.40 / 107.63 ms。正式 Guest 复用编排器恢复 p95 为 1,452.45 / 1,463.93 ms，快照 API 为 1,755.74 / 1,824.90 ms，同步上传为 212.91 / 102.00 ms。冷写、复用结果与候选阶段划分见 [缓存正式矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-rebased-cache-n124) 和 [Guest 正式配对](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-borrowed-blob)。
 
@@ -46,6 +47,8 @@ REMOTE
 ```
 
 重新采样使用新的运行目录与两个同资源后端。扩大样本窗用已固定的验证入口 `b2accdd5da8089286258a155acec013a9d1edd07` 和现有固定 driver 包装器，以每窗 48 对、种子 258、16 MiB 校验输入跑 `blob_write_to` 的 32 KiB / C8 与 `blob_put` 的 4 MiB / C1。每侧配置 4 个数据实例、12 GiB 载荷容量和 8 CPU / 24 GiB 额度，元戎目录占 2 CPU。采用两条空闲目录连接、通用计划、`cache_statement` 和同步持久化，FD 预扩容为 0，关闭压缩与可选载荷校验。各窗的端点、二进制、样本参数和回收收据从该试次 `window.json`、两个结果目录的 `build.json` 与 `config.json` 核对。每个窗都记录首波 API、客户端启动加首波和连接复用。完整步骤与数据见 [扩大样本对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-idle-targeted-parity) 和 [验证记录](provider-bench/README.md)。
+
+复算写入准入合批四窗时，把上面的运行目录替换为 `/home/worktrees/kas-catalog-admission172/bench`。保留 `f624235 / 9507804 / 9507804 / f624235` 顺序，配置与样本规模相同。预期汇总 SHA-256 为 `7d569dc3e5569ee615cb4a6a708fe8f403abe83ae2b2081e59f1fd161ce477b2`。[目录写入准入合批](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-batched-admission)
 
 ## 复算 Guest 端到端分段
 
