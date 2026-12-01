@@ -167,10 +167,16 @@ def guest_input(root):
     assert device["summary_sha256"] == results["summary_sha256"] and device["trace_sha256"] == upload["trace_file_sha256"]
     cold_rows = cold["cold_readbacks"]
     assert all(sum(row["stages_ns"].values()) == row["elapsed_ns"] for row in cold_rows)
-    return results, controls, summary, maps, upload, config, device, cold_rows
+    create = read(root, "cold-create-context.json")
+    assert create["run_status"] == "PASS" and create["variant"] == "borrowed"
+    assert create["summary_sha256"] == results["summary_sha256"] and create["trace_sha256"] == upload["trace_file_sha256"]
+    same_pair = [row for row in cold_rows if row["pair"] == create["pair"]]
+    assert len(same_pair) == 2 and {row["provider"] for row in same_pair} == set(SIDES)
+    assert all(create["rows"][row["provider"]]["complete_ns"] == row["elapsed_ns"] for row in same_pair)
+    return results, controls, summary, maps, upload, config, device, cold_rows, create
 
 
-def guest_report(results, controls, summary, maps, upload, config, device, cold_rows):
+def guest_report(results, controls, summary, maps, upload, config, device, cold_rows, create):
     anchor = "candidate-guest-admission-overlap"
     by_case = {row["case"]: row for row in results["comparisons"]}
     data, rows = {}, []
@@ -221,6 +227,14 @@ def guest_report(results, controls, summary, maps, upload, config, device, cold_
         intervals = attempts[provider]["artifact_intervals_unix_ns"]
         name, (start, end) = max(intervals.items(), key=lambda item: item[1][1])
         artifacts.append(f"<code>{escape(name)}</code> {(end-start)/1e6:,.2f} ms")
+    slow_create = [create["rows"][side] for side in SIDES]
+    create_table = [(label, paired([r[key]/1e6 for r in slow_create])) for key, label in (
+        ("complete_ns", "空缓存恢复总耗时"), ("rpc_ns", "编排器 Create RPC"),
+        ("rootfs_path_ns", "取得 NBD rootfs 路径"), ("load_snapshot_ns", "Firecracker 载入快照"),
+        ("ready_after_mmds_ns", "MMDS 设置完成至 envd 就绪"))]
+    for name, label in (("chunk.fetch", "该就绪区间内的分块读取覆盖"), ("read", "该就绪区间内的缓存读取覆盖")):
+        spans = [row["spans"].get(name, {}).get("in_readiness_ns") for row in slow_create]
+        create_table.append((label, paired([value/1e6 for value in spans]) if all(v is not None for v in spans) else "—"))
     shared = [len(maps["witnesses"][arm]["shared_memfd_files"]) for arm in ARMS]
     yr, mc = (config["deployment"][side] for side in ("yr", "mc"))
     y, m = yr["settings"], mc["settings"]
@@ -261,6 +275,10 @@ def guest_report(results, controls, summary, maps, upload, config, device, cold_
 <p>同步上传的差值在第 {worst_upload["pair"]} 对最大，耗时 {paired([worst_upload[p]["sync_upload_ns"]/1e6 for p in SIDES])} ms。最后完成的制品为元戎 {artifacts[0]}、Mooncake {artifacts[1]}。制品跨度含本地取数、适配层及后端，底层 WAL 与 SDK 的独立测量见<a href="#candidate-guest-storage-wal">前次分段诊断</a>。各阶段分位数独立计算。</p>
 {table(("阶段","整盘利用率 · 元戎 / Mooncake","整盘写等待 · 元戎 / Mooncake"),device_table)}
 <p>整盘指标来自 {escape(device["sampling"])}，按采样区间与阶段的重叠时长加权。它反映该阶段的磁盘负载，适配层与 WAL 的归因依据独立的请求跨度。</p>
+</details>
+<details><summary>冷恢复差值最大的第 {create["pair"]} 对</summary>
+{table(("阶段","元戎 / Mooncake（ms）"),create_table)}
+<p>分块读取包含本地 mmap 缓存、适配层和后端范围读取。读取覆盖按并行跨度取时间并集，与等待 envd 的阶段重叠。</p>
 </details>
 </section>''')
 
