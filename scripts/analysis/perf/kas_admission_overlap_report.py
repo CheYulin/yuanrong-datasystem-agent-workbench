@@ -845,13 +845,19 @@ class PageIndex(HTMLParser):
 def warmup_page(page, guest_root, cache_root):
     text = page.read_text(encoding="utf-8")
     base_anchor = "candidate-catalog-parallel-warmup"
-    sections = (
+    sections = [
         ("candidate-guest-parallel-warmup", "目录并行预热 Guest 复验", guest_http_report, guest_http_input(guest_root)),
-        ("candidate-cache-parallel-warmup", "目录并行预热缓存对照", cache_report, (cache_input(cache_root, parallel=True),)),
-    )
+    ]
+    if cache_root is not None:
+        sections.append(("candidate-cache-parallel-warmup", "目录并行预热缓存对照",
+                         cache_report, (cache_input(cache_root, parallel=True),)))
     existing = PageIndex(text)
     ids = set(existing.ids)
-    links, fragments = [], []
+    count = len(existing.ids)
+    start_tag = f'<section aria-labelledby="{base_anchor}">'
+    nav = f'<a href="#{base_anchor}">目录预热与首波读回</a>'
+    assert text.count(start_tag) == text.count(nav) == 1
+    insertion = text.index("</section>", text.index(start_tag)) + len("</section>")
     for anchor, label, render, inputs in sections:
         output = StringIO()
         with redirect_stdout(output):
@@ -860,20 +866,28 @@ def warmup_page(page, guest_root, cache_root):
         assert fragment.startswith(f'<section aria-labelledby="{anchor}">') and fragment.endswith("</section>")
         index = PageIndex(fragment)
         assert len(index.ids) == len(set(index.ids)) == 4 and anchor in index.ids
-        assert ids.isdisjoint(index.ids) and set(index.anchors) <= ids
-        ids.update(index.ids)
-        links.append(f'<a href="#{anchor}">{label}</a>')
-        fragments.append(fragment)
-    start_tag = f'<section aria-labelledby="{base_anchor}">'
-    nav = f'<a href="#{base_anchor}">目录预热与首波读回</a>'
-    assert text.count(start_tag) == text.count(nav) == 1
-    insertion = text.index("</section>", text.index(start_tag)) + len("</section>")
-    expanded = text[:insertion] + "\n" + "\n".join(fragments) + text[insertion:]
-    expanded = expanded.replace(nav, " · ".join([nav, *links]), 1)
-    index = PageIndex(expanded)
-    assert set(index.ids) == ids and len(index.ids) == len(existing.ids) + 8
+        assert set(index.anchors) <= ids
+        link = f'<a href="#{anchor}">{label}</a>'
+        addition = "\n" + fragment
+        if anchor in ids:
+            assert set(index.ids) <= ids
+            assert text.startswith(addition, insertion), f"{anchor} differs from the verified receipt"
+            assert text.count(link) == 1 and f"{nav} · {link}" in text
+        else:
+            assert ids.isdisjoint(index.ids)
+            text = text[:insertion] + addition + text[insertion:]
+            text = text.replace(nav, f"{nav} · {link}", 1)
+            ids.update(index.ids)
+            count += len(index.ids)
+        # Navigation is before the sections and may have moved the insertion point.
+        start = f'<section aria-labelledby="{anchor}">'
+        assert text.count(start) == 1
+        insertion = text.index(start) + len(fragment)
+        nav = link
+    index = PageIndex(text)
+    assert set(index.ids) == ids and len(index.ids) == count
     assert all(index.anchors.count(anchor) == 1 for anchor, *_ in sections)
-    print(expanded, end="")
+    print(text, end="")
 
 
 if __name__ == "__main__":
@@ -897,8 +911,8 @@ if __name__ == "__main__":
             parser.error("--cache-proof is required for pr-summary")
         pr_summary(args.proof, args.cache_proof)
     elif args.kind == "warmup-page":
-        if args.cache_proof is None or args.site_page is None:
-            parser.error("--cache-proof and --site-page are required for warmup-page")
+        if args.site_page is None:
+            parser.error("--site-page is required for warmup-page")
         warmup_page(args.site_page, args.proof, args.cache_proof)
     elif args.idle_proof is not None:
         warmup_report(args.proof, args.idle_proof)

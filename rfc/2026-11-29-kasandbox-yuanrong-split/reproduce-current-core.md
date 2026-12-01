@@ -368,6 +368,8 @@ ssh "$host" "cd '$proof_root' && (cd guest && sha256sum -c proof.sha256) && (cd 
 
 实际收据控制器在天梯 `/home/worktrees/kas-collect-parallel-warmup.aqNE5C`。它等待两组控制器分别退出，生成 `guest/`、`cache/` 和 `pr-summary.md`。脚本清单 SHA-256 为 `bd064de0a3c9f89e6d97fa7907adf0f7957235fe2973f58d138a8ebcea7e4188`。复用这一目录时，先等待 `terminal` 为 `verify=0` 并核对 `results.sha256`，再预览网页。
 
+已经独立验收的 Guest 章节可先用 `warmup-page guest --site-page site-current.html` 生成。复用收据目录时先验证 `guest/proof.sha256`。缓存通过后，以更新后的现网文件为输入再加 `--cache-proof cache`。生成器要求已有 Guest 章节与收据复算内容逐字相同，并核对导航顺序。PR 性能表继续等两组收据。
+
 按 `wb-html-publish` 流程从同一站点工作树发布 `site-preview.html`。确认线上文件与预览哈希一致，`candidate-guest-parallel-warmup` 与 `candidate-cache-parallel-warmup` 可定位且 ECharts 可切换指标后，再把 `pr-summary.md` 中五项 Guest 和六项缓存 p50/p95、同窗 p95 配对差值区间及上轮复验链接写入 PR 描述。
 
 203 在 `/home/worktrees/kas-range-read-batch203` 等待缓存四窗退出并校验结果。沿用 198 的 4 MiB 对齐范围、一实例、并发 8、64 MiB 固定输入和 8 条目录空闲连接。只变更公共 range reader 的目标切片大小，顺序为 16 / 4,096 / 4,096 / 16 KiB，两侧每窗使用同一读取批量。两侧分别记录 reader 打开、读取、关闭、波次及完整字节校验，按样本核对实际批量和偏移，并核对四窗使用同一个 `539af5f` 验证器产物。输入清单 SHA-256 为 `ac61f78ba1e3e5a22b13ff2dcdbcab1a3d26d55b69125ad933d8632561b5ed35`。这轮计量公共 API 的目标缓冲填充成本，单独保留 Guest 的 XFS mmap、渐进唤醒和实际读回结果。
