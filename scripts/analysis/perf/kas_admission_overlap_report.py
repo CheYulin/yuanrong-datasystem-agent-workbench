@@ -125,10 +125,14 @@ def guest_input(root):
     for arm, witness in maps["witnesses"].items():
         assert witness["kas"] == results["source"][arm] and witness["shared_memfd_files"]
         assert witness["elf_sha256"] == summary["orchestrator_sha256_by_variant"][arm]
-    return results, controls, summary, maps, upload
+    config = read(root, "live-config.json")
+    assert config["status"] == "PASS" and config["run"] == "gion190"
+    assert config["ready_sha256"] == sha256((root / "ready.json").read_bytes()).hexdigest()
+    assert config["catalog_plan"] == results["plan_proof"] and config["yr_client_fd_prewarm"] == 0
+    return results, controls, summary, maps, upload, config
 
 
-def guest_report(results, controls, summary, maps, upload):
+def guest_report(results, controls, summary, maps, upload, config):
     anchor = "candidate-guest-admission-overlap"
     by_case = {row["case"]: row for row in results["comparisons"]}
     data, rows = {}, []
@@ -161,10 +165,35 @@ def guest_report(results, controls, summary, maps, upload):
         name, (start, end) = max(intervals.items(), key=lambda item: item[1][1])
         artifacts.append(f"<code>{escape(name)}</code> {(end-start)/1e6:,.2f} ms")
     shared = [len(maps["witnesses"][arm]["shared_memfd_files"]) for arm in ARMS]
+    yr, mc = (config["deployment"][side] for side in ("yr", "mc"))
+    y, m = yr["settings"], mc["settings"]
+    pg = config["postgres"]
+    assert y["COMPRESS_ENABLED"] == m["COMPRESS_ENABLED"] == "false"
+    assert y["YR_ENABLE_LOCAL_CACHE"] == yr["worker_options"]["--ipc_through_shared_memory"] == "true"
+    assert y["YR_ENABLE_CROSS_NODE_CONNECTION"] == "false" and y["YR_PART_CHECKSUM"] == "none"
+    assert pg["fsync"] == pg["synchronous_commit"] == pg["full_page_writes"] == "on"
+    assert yr["cgroups"]["yuanrong"] == mc["cgroups"]["mooncake"]
+    aggregate = yr["cgroups"]["yuanrong"]
+    cpu, period = map(int, aggregate["cpu.max"].split())
+    pg_cpu, pg_period = map(int, yr["cgroups"]["catalog"]["cpu.max"].split())
+    assert pg_period == period
+    configuration = [
+        ("每侧服务资源", f'{cpu/period:g} CPU / {int(aggregate["memory.max"])/(1<<30):g} GiB，NUMA '
+         f'{escape(aggregate["cpuset.mems.effective"])}；PostgreSQL 占 {pg_cpu/period:g} CPU'),
+        ("文件系统", f'{escape(config["mount"])} · {escape(config["filesystem"].upper())}'),
+        ("两侧压缩", "关闭"),
+        ("元戎本地路径", f'共享内存 IPC 开启；跨节点关闭；写入模式 {escape(y["YR_WRITE_MODE"])}；可选分片校验关闭'),
+        ("Mooncake", f'{escape(m["MOONCAKE_PROTOCOL"])} 协议；分片缓存 {escape(m["MOONCAKE_CHUNK_CACHE_MB"])} MiB；'
+         f'本地缓冲 {int(m["MOONCAKE_LOCAL_BUFFER_SIZE"])//(1<<20)} MiB'),
+        ("PostgreSQL", f'同步提交、fsync 和 full-page writes 开启；{escape(pg["wal_sync_method"])}；'
+         f'WAL 段 {escape(pg["wal_segment_size"])}；checkpoint {escape(pg["checkpoint_timeout"])}；'
+         f'commit_delay {escape(pg["commit_delay"])}'),
+    ]
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">共享缓冲区预填充的 Guest 对照</h4>
 <p>天梯同节点 ABBA 40 对。每侧 12 GiB，元戎 1 worker、1 Coordinator、1 PostgreSQL，Mooncake 1 pool、1 Master。固定 24 份制品和 XFS 缓存。目录使用同步提交、FD0、两条空闲连接和通用计划，inline 预取元数据关闭。</p>
 <p>160 次恢复与 80 次独立前端空缓存回读均校验 4 MiB。两个元戎版本分别确认 {shared[0]} 和 {shared[1]} 个共享 memfd 文件。候选将首个完整分片直接读进未发布的 SDK 缓冲区，收到目录提交确认后才发布。Guest VMM 和目标文件读回的时延单独统计。</p>
+<details><summary>运行时对照配置</summary>{table(("配置","实测值"),configuration)}</details>
 {chart(anchor,data,"快照 API")}
 {table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选配对比中位数及 95% 区间"),rows)}
 <details><summary>候选读写分段和慢上传样本</summary>

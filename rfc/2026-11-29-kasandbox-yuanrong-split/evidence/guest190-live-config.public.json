@@ -1,0 +1,98 @@
+{
+  "captured_utc": "2026-12-01T19:11:04.790364+00:00",
+  "catalog_plan": {
+    "plan_cache_mode": "force_generic_plan",
+    "synchronous_commit": "on"
+  },
+  "deployment": {
+    "mc": {
+      "capacity_bytes": 12884901888,
+      "cgroups": {
+        "mooncake": {
+          "cpu.max": "800000 100000",
+          "cpuset.cpus.effective": "2,4,6,8,10,12,14,16",
+          "cpuset.mems.effective": "0",
+          "memory.max": "25769803776"
+        }
+      },
+      "receipt_sha256": "d5678ae29a6000e2b579acc164251f221c95a87883022b99c7e49d2f95232e3f",
+      "roles": [
+        "master",
+        "pool-0"
+      ],
+      "settings": {
+        "COMPRESS_ENABLED": "false",
+        "MOONCAKE_CHUNK_CACHE_MB": "0",
+        "MOONCAKE_GET_MAX_CONCURRENCY": "8",
+        "MOONCAKE_GLOBAL_SEGMENT_SIZE": "0",
+        "MOONCAKE_LOCAL_BUFFER_SIZE": "134217728",
+        "MOONCAKE_MOUNT_SEGMENT_SIZE": "0",
+        "MOONCAKE_NUMA_POOL_SIZE": "16",
+        "MOONCAKE_PROTOCOL": "tcp"
+      }
+    },
+    "yr": {
+      "capacity_bytes": 12884901888,
+      "cgroups": {
+        "catalog": {
+          "cpu.max": "100000 100000",
+          "cpuset.cpus.effective": "2,4,6,8,10,12,14,16",
+          "cpuset.mems.effective": "0",
+          "memory.max": "1073741824"
+        },
+        "services": {
+          "cpu.max": "700000 100000",
+          "cpuset.cpus.effective": "2,4,6,8,10,12,14,16",
+          "cpuset.mems.effective": "0",
+          "memory.max": "24696061952"
+        },
+        "yuanrong": {
+          "cpu.max": "800000 100000",
+          "cpuset.cpus.effective": "2,4,6,8,10,12,14,16",
+          "cpuset.mems.effective": "0",
+          "memory.max": "25769803776"
+        }
+      },
+      "receipt_sha256": "4ca38bf7946ff8b42e93236ce1715dea7346b6f310e459e924b256e4e469b639",
+      "roles": [
+        "coordinator",
+        "worker-0"
+      ],
+      "settings": {
+        "COMPRESS_ENABLED": "false",
+        "YR_CATALOG_MAX_CONNS": "16",
+        "YR_ENABLE_CROSS_NODE_CONNECTION": "false",
+        "YR_ENABLE_LOCAL_CACHE": "true",
+        "YR_PART_CHECKSUM": "none",
+        "YR_WRITE_MODE": "NONE_L2_CACHE"
+      },
+      "worker_options": {
+        "--enable_fallocate": "false",
+        "--ipc_through_shared_memory": "true",
+        "--shared_memory_populate": "false",
+        "--shared_memory_size_mb": "12288"
+      }
+    }
+  },
+  "filesystem": "xfs",
+  "hostname": "localhost.localdomain",
+  "mount": "/home",
+  "pgx_query_exec_mode": "cache_statement",
+  "pool_min_idle_conns": 2,
+  "postgres": {
+    "checkpoint_timeout": "5min",
+    "commit_delay": "0",
+    "fsync": "on",
+    "full_page_writes": "on",
+    "synchronous_commit": "on",
+    "track_wal_io_timing": "off",
+    "wal_init_zero": "on",
+    "wal_recycle": "on",
+    "wal_segment_size": "16MB",
+    "wal_sync_method": "fdatasync"
+  },
+  "ready_sha256": "288b837631c13248a28bd71edaa3d80d4a8534b09802fe6993772156b449dd76",
+  "run": "gion190",
+  "status": "PASS",
+  "yr_client_fd_prewarm": 0
+}

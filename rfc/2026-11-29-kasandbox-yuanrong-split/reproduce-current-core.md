@@ -207,6 +207,8 @@ ssh tiantiyun-80c128g "python3 -B - '$run' '$probe' --complete" \
 
 新的 `/home/worktrees/kyrmeta29/guest190-admission-overlap` 在 186 退出后核对 PostgreSQL、10 个数据角色、2 个控制进程和客户端 cgroup 已回收，再由 build189 启动 40 对端到端复验。版本、字节校验和开启的分段采集与原计划一致，两版均关闭 inline 预取元数据。构建输入和运行清单 SHA-256 分别为 `44f886b1b05730c1d57f66bb24e4eea27666b1804dfd203e461e0ea932dd03a6` 和 `d9532be52d6d97ad8e5e7c5283b7c7a7a5ff5cda18221e441a52fc140fde24c5`。
 
+Guest190 运行中核对了两侧服务 cgroup、有效配置和 PostgreSQL 设置。两侧各 8 CPU、24 GiB、NUMA 0，元戎的目录占 1 CPU。两侧关闭压缩，元戎开启本地共享内存 IPC、关闭跨节点和可选分片校验，Mooncake 使用 TCP、关闭分片缓存并设置 128 MiB 本地缓冲区。PostgreSQL 的同步提交、fsync、full-page writes、WAL 预置和复用均开启，使用 fdatasync、16 MiB 段、5 分钟 checkpoint，commit_delay 为 0。191 缓存四窗的元戎目录预算为 2 CPU。Guest 配置收据 SHA-256 为 `964b5785a81bd14e4afb730881f2971b6cfdb4790a27838f3c1fb9eb6b20cb7c`。[运行时配置收据](evidence/guest190-live-config.public.json)
+
 191 在 Guest190 完成后重跑全部四窗，保持实例数、容量、输入、校验和 13,056 次样本目标。仅在 16 MiB 用例的每 8 对试次后，两侧都通过公共接口清理本批已完成读回的 `writes/` 前缀，保留预置读取对象。单批新写入为每侧 2 GiB 逻辑数据。原有 Go 驱动、两个客户端波次和写入计时边界延续使用，清理由归约器核对在上一批验证完成后和下一批计时开始前执行。清单 SHA-256 为 `b2efcc671d1ffdfd0f2429434c0a6700b03ce591fed45271df6951fd9a39d3e3`，范围在 `/home/worktrees/kas-admission-overlap191/bench`。[配对清理控制脚本](../../scripts/analysis/perf/kas_bounded_file_bench.py)
 
 186 的客户端进程已退出，原 cgroup 在退出回收时仍留空，导致 189、190 和 191 的初次等待结束。确认退出收据、`populated 0` 和空进程列表后，只移除该轮空 cgroup 并重启三个依赖项。各范围的 `attempt-01/` 保留首次等待记录。191 将退出记录的安装提前到等待 Guest 之前，输入及计时路径未改。
