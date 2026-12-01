@@ -10,7 +10,7 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 | `deploy`、`helm` | 部署和配套配置 |
 | 薄接入 | Consumer 的 provider 选择和接口适配。构建时外置 modfile 绑定 KAS 模块 |
 
-从 KASandbox 仓核对审查范围和正式验证归属。后四个 Git tree 查询应返回相同的 `9e5b335ac4f16cfc25611a15ed85964d7b08fe99`。
+从 KASandbox 仓核对审查范围和正式验证归属。以下四个 Git tree 应相同，返回 `9e5b335ac4f16cfc25611a15ed85964d7b08fe99`。
 
 ```bash
 git ls-remote yche refs/heads/codex/yuanrong-core-kas
@@ -31,7 +31,7 @@ git rev-parse 54e5d8b:storage-yr 0b3eaf5:storage-yr 3dbdafa:storage-yr 3bd5a27:s
 
 ## 复算扩大样本的原始读写数据
 
-下面入口只读取现有收据。它先校验结果清单，再由归约器逐窗核对原始样本哈希、四份后端退出收据、字节验证及配对顺序，按每窗和后端先后顺序分层复算。终态与汇总应逐字节一致。
+下面入口只读取现有收据。它先校验结果清单，再由归约器逐窗核对原始样本哈希、四份后端退出收据、字节验证及配对顺序，按每窗和后端先后顺序分层复算。终态为 `verify=0`，复算产物与正式汇总应逐字节一致。
 
 ```bash
 ssh tiantiyun-80c128g 'bash -s' <<'REMOTE'
@@ -44,7 +44,7 @@ python3 -B reduce.py | cmp - summary.json
 REMOTE
 ```
 
-重新采样使用新的运行目录与两个同资源后端。扩大样本窗用已固定的验证入口 `b2accdd5da8089286258a155acec013a9d1edd07` 和现有固定 driver 包装器，以每窗 48 对、种子 258、16 MiB 校验输入跑 `blob_write_to` 的 32 KiB / C8 与 `blob_put` 的 4 MiB / C1。两侧各 4 个数据实例、共享 12 GiB 载荷容量与各自的 8 CPU / 24 GiB 额度，元戎目录占 2 CPU。采用两条空闲目录连接、通用计划、`cache_statement` 和同步持久化，FD 预扩容为 0，关闭压缩与可选载荷校验。各窗的端点、二进制、样本参数和回收收据从该试次 `window.json`、两个结果目录的 `build.json` 与 `config.json` 核对。每个窗都记录首波 API、客户端启动加首波和连接复用。完整步骤与数据见 [扩大样本对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-idle-targeted-parity) 和 [验证记录](provider-bench/README.md)。
+重新采样使用新的运行目录与两个同资源后端。扩大样本窗用已固定的验证入口 `b2accdd5da8089286258a155acec013a9d1edd07` 和现有固定 driver 包装器，以每窗 48 对、种子 258、16 MiB 校验输入跑 `blob_write_to` 的 32 KiB / C8 与 `blob_put` 的 4 MiB / C1。每侧配置 4 个数据实例、12 GiB 载荷容量和 8 CPU / 24 GiB 额度，元戎目录占 2 CPU。采用两条空闲目录连接、通用计划、`cache_statement` 和同步持久化，FD 预扩容为 0，关闭压缩与可选载荷校验。各窗的端点、二进制、样本参数和回收收据从该试次 `window.json`、两个结果目录的 `build.json` 与 `config.json` 核对。每个窗都记录首波 API、客户端启动加首波和连接复用。完整步骤与数据见 [扩大样本对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-idle-targeted-parity) 和 [验证记录](provider-bench/README.md)。
 
 ## 早期归档与薄接入静态复建
 
