@@ -272,7 +272,7 @@ ssh tiantiyun-80c128g "PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B - 
 
 193 的仓库单测、真实 PostgreSQL 及 native SDK 通过，终态 `verify=0 cleanup=0`。194 首窗在计时前退出。单连接计划检查先读到了供 pgxpool 使用的 `pool_min_idle_conns`，未成功连接。两侧后端均回收。195 在新目录 `/home/worktrees/kas-range-part-pool195` 保留原四窗输入和计时路径，按已通过的 191 顺序先核对计划，再写入客户端连接池参数。输入清单 SHA-256 为 `3d721a4e6fb67ef6db68c248c72bcb3e163b61a9b6b582e175a5656ea149c1dc`。
 
-190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。[Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
+190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
 ## 早期归档与薄接入静态复建
 
