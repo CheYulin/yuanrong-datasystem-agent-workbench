@@ -528,6 +528,30 @@ def cache_report(report):
 </section>''')
 
 
+def cache_startup_report(proof):
+    report = json.loads(proof.read_bytes())
+    assert report["status"] == "PASS" and report["pairs_per_arm"] == 96
+    assert report["source"] == {"baseline": REBASE_BASE, "prewarm": REBASE_PERF}
+    groups = (("yuanrong_baseline", "mooncake_baseline_windows"), ("yuanrong_prewarm", "mooncake_prewarm_windows"))
+    names = {"startup": "客户端组启动", "api": "首波写入 API", "startup_plus_first_wave": "启动至首波完成"}
+    data, rows = {}, []
+    for metric, label in names.items():
+        values = [[report["groups"][group][metric] for group in arm] for arm in groups]
+        assert all(metrics["n"] == 96 for arm in values for metrics in arm)
+        data[label] = {q: series([[v[q] for v in arm] for arm in values]) for q in ("p50", "p95")}
+        lower, upper = report["paired_95_ms"][metric]["direct_minus_concurrent_mooncake"]["p95"]
+        rows.append((label, paired(data[label]["p95"]["pairs"][0]), paired(data[label]["p50"]["pairs"][1]),
+                     paired(data[label]["p95"]["pairs"][1]), f"[{lower:+,.2f}, {upper:+,.2f}]"))
+    anchor = "candidate-cache-client-startup"
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">4 MiB 单并发的客户端启动与首波写入</h4>
+<p>与最新缓存四窗使用相同请求。两侧每窗部署四个数据实例，单并发每波使用一个。客户端组启动包含验证器启动、连接及就绪等待。完整首波在每对样本内相加客户端组启动与写入波次结束前的等待，再取分位数。</p>
+{chart(anchor,data,"启动至首波完成",(REBASE_BASE,REBASE_PERF))}
+{table(("场景（ms）","基线 p95","候选 p50","候选 p95","候选元戎减 Mooncake p95 差值 95% 区间"),rows)}
+<p>每格为元戎 / 同窗 Mooncake。启动至首波完成包含客户端创建开销。首波 API 在当前客户端组就绪后计时。</p>
+</section>''')
+
+
 def guest_rebase_input(root):
     """Verify the actual paired Guest runs and both live shared mappings."""
     assert (root / "terminal").read_text().strip() == "bench=0 cleanup=0"
@@ -1584,7 +1608,7 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "pr-rebase-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-startup", "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "pr-rebase-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -1608,6 +1632,8 @@ if __name__ == "__main__":
         guest_rebase_report(*guest, rebase_device_input(args.proof, guest[0], guest[2]))
     elif args.kind == "cache-scale-rebase":
         scale_rebase_report(scale_rebase_input(args.proof))
+    elif args.kind == "cache-startup":
+        cache_startup_report(args.proof)
     elif args.kind == "cache-upload-fk":
         upload_fk_report(args.proof)
     elif args.kind == "cache-wal-sync":
