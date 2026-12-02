@@ -111,6 +111,10 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 242 已在 `/home/worktrees/kas-cache-publish-release242/bench` 启动独立四窗，顺序为 `3844438 / 96a2314 / 96a2314 / 3844438`。243 验证并构建同一候选的 Orchestrator。244 按 40 对验证 Guest 性能、共享 memfd 和读回，245 复跑同一构建的 116 项用例。四轮依次执行。正式结果从各轮终态和校验清单归约。
 
+242 终态 `verify=0`，13,056 次字节校验通过，清单 SHA-256 为 `3775f7b67bd5e19d6df6ef5f27db1bc857d159e7b6243cc044808281af5e57e9`。候选四窗的 4 MiB 单并发首波 p95 为元戎 16.30 ms、同窗 Mooncake 15.32 ms，配对差区间 [+0.398, +2.935] ms。复用为 10.91 与 9.27 ms，区间 [+0.736, +2.928] ms。候选相对基线元戎的 p95 差区间均跨零。本轮保留 `3844438` 作为候选，`96a2314` 分支保留该实验的记录。 [四窗对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-batched-publication)
+
+243 构建通过。244 在启动任何服务前读取尚未写入的 243 终态，提前退出，245 因 244 未完成而退出。两轮均未进入 Guest 采样。本轮缓存结果不支持启用合批，已有 Guest 正式比较和 116 项全量用例对应 `3844438`。
+
 230 完成后，`cache-rebase` 生成 ECharts，`pr-rebase-summary` 从相同已验证收据生成 PR 的六行缓存对照。231 完成并校验后，向后者传入 `--guest-proof /home/worktrees/kyrmeta29/guest231-perf-rebase`，生成同时覆盖五项端到端和六项缓存读写的表格。使用历史完整收据验证了两个模式的渲染。
 
 ### 4 MiB 单并发写入外键对照
