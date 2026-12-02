@@ -24,6 +24,10 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 228 终态为 `verify=0 cleanup=0`。116 项全部通过，PRC-010、PRC-011、PRC-015 和 LSB-005 均通过。ELF SHA-256 为 `336c6e9676d3f44e565cea9e5947c5df7fb1dd0857d1ba1aefd7a425bf65a918`，与 224 一致。观察到 73 个真实 Firecracker 进程和 16 个 SDK / worker 共享 memfd 匹配，53 项资源全部清理，原前端恢复。结果清单 SHA-256 为 `a2c8c4af11866262597d1e1cb77043530169d57a87c29ee0117ba0e756d81641`。[验证报告](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-community-rebase)
 
+天梯 Kubernetes 运行前核对 kubelet 的 stats summary 和 configz。此次 `DiskPressure=True` 时，kubelet 的 imagefs 与 nodefs 指标均对应 `/home`，可用 46,573,535,232 / 419,368,136,704 字节。当前配置 imagefs 阈值 15%，按当时读数还需约 15.2 GiB。根分区同时剩约 1.1 GiB。旧验证 Deployment 仍有新的驱逐事件。本轮原生 Guest 验证使用独立进程和 `/home` 工作区，继续定期回收本轮缓存。
+
+236 已验证 41 个此前授权的历史 `gion6-*` 前端 cache，分配大小合计 13,537,603,584 字节。逐项核对退出收据、设备和 inode、进程资源、挂载、loop 设备及打开文件。清理仅涵盖这些可重建缓存，按脚本等待当前性能及诊断进程都退出再执行，输入清单 SHA-256 为 `ba03f97b32148de1b5b39488bcc8f22570711e8b8bcb58cfd26e31251fc1cb08`。实际释放量以操作后 df 为准，随后重查 kubelet 指标及节点状态。
+
 ### 性能候选重放
 
 将 `610861b` 的性能提交重放到 `5990416`，得到 `38444389fc488fc7150e31b3dcb676b907101f75`。7 个非合并补丁全等，保留合并提交。相对 5990416 修改 7 个已有 `storage-yr` 文件，相对社区基线仍为同一组 29 个文件。最终 `storage-yr` 树 `fe60744af6727fc16634ed5cfba25ac0d04cbd45` 与 610861b 相同。227 官方单测、15 个真实 PostgreSQL race 用例和原生 SDK 模块 race 全部通过，结果清单 SHA-256 为 `dfc4f19ac636768b52dee0503cb88c1eddf7d379f8fce526d837be6df3b53e21`。229 等 228 环境恢复后从候选精确源码重新链接同一个消费端，报告中继续注明已有性能数据对应的原始 610861b 构建。[性能重放分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-perf-rebase-66ed085)
