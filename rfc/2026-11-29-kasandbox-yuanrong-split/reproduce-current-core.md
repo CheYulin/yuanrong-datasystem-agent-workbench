@@ -166,6 +166,10 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 250 在 `/home/worktrees/kas-catalog-readahead250` 用相同候选目录，按空闲 / 默认预读 / 关闭预读 / 关闭预读 / 默认预读 / 空闲六窗测试。后台只读 384 MiB 隔离文件，按 128 KiB 调用推进，四个读取窗口均为 63.97–64.00 MiB/s。两侧目录连接均保持 best-effort 4 和同步提交。默认与关闭预读的六并发 p95 分别为 20.90、19.54 ms 和 18.56、18.99 ms，单并发分别为 9.77、10.84 ms 和 9.90、10.97 ms。7,488 次发布校验通过，终态 `verify=0 cleanup=0`，结果清单 SHA-256 为 `35cd6833163e89b6734b5afd59a63a8496460e0b7b7680db1b8d48306b930937`。该隔离读模式结果不支持直接在 Guest 或 PR 中更改预读默认。
 
+251 用精确 `3844438` 的 KAS 源码、原有薄接入和共同诊断插桩构建一个 ELF。唯一新增实验文件是运行时 `block/cache.go` 的外部构建覆盖。在文件映射完成后由 `KAS_DIAG_ROOTFS_READAHEAD` 为本轮 rootfs 本地映射选择默认行为或 `MADV_RANDOM`，并记录系统调用结果和 inode。KAS 源码、部署和两侧后端保持同一配置。ELF 构建和依赖定位通过。
+
+252 在 `/home/worktrees/kyrmeta29/guest252-rootfs-advice` 按默认、随机、随机、默认重复两组，每对元戎和 Mooncake 使用同一个 ELF 和同一档设置。覆盖 48 次完整 4 MiB 读回、16 个快照以及启动、复用和快照后的读取。运行中从 `/proc` 验证执行文件和生效环境，再将 rootfs inode 与内核预读见证关联。结果须核对 `controller-terminal`、`results.sha256`、`advice-results.sha256` 及实际命中映射。脚本清单 SHA-256 为 `afb97a4836e65b0120205fd7317656de62e421865a327c706c487a6a67984c35`。
+
 ## 当前文件范围
 
 原 #258 的 `31bc202` 以 `7e8d1b8` 为基线，涉及 96 个文件，其中 `packages/` 68 个、`tests/` 16 个、`migrate-tool/` 7 个、`docs/` 1 个和根目录 4 个。#300 按更新后的社区基线保留独立模块、部署和单测入口。编排器的薄接入和性能验证在各自工作区维护。
