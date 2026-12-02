@@ -140,6 +140,10 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 双分片候选首次编译发现局部变量名冲突，首次登记候选的测试缺少格式化包 import。两处均以独立提交修正，首次及后续等待失败的收据放在各自的 `attempt-1/` 与 `attempt-2/`。复验先跑 264–266，再跑 261–263，避免同一盘上的工作负载相互影响。
 
+264 最新 `4e76a6e` 的官方单测、五遍 21 分片专项、15 项真实 PostgreSQL race、native SDK race 通过，终态 `verify=0 cleanup=0`。结果清单 SHA-256 为 `57f98311608a5d2320c4e1ba3fa00a5979be4b8fe5f93a300dbbdbe410a45501`。265 编排器发布构建通过，产物清单 SHA-256 为 `b7d1ee80ce39746b0cf1a3c4511c96307b5d5df246c7e89feb6fbdf370624b4d`。
+
+266 用同一编排器 ELF 对照每一对的两个真实后端。基线 ELF SHA-256 为 `e39ea1393f180576593bf11859db50a8eddc0bba991d6fb014629feab4532455`，候选为 `ba24f1a2935eba536a6f0d1f0c4d6fa78d46e8a259ee3e90eaa6240ac8dfd090`。先完成双方 24 个固定制品的全量镜像读回。归约从实际 Checkpoint 根跨度匹配同步上传及六份制品，分开汇总候选与基线的中位数、最大值及同窗元戎减 Mooncake。每版四对，统计不以 p95 宣称不劣化。独立归约脚本与 live memfd 匹配脚本的输入清单 SHA-256 分别为 `6da41045aff859167191d6ab28b8411da995972b439973c9e9fc1921d8c7fcd7` 和 `dfa5ef9c318495e02b5e9f4c8bd32814be2cd320ac2325561882fb3ba55e48db`。实际测量与共享内存收据要等终态复核。[PR #300 性能对照与进展](https://gitcode.com/openeuler/KASandbox/pull/300#与-mooncake-store-的性能对照及进展)
+
 239 的 XFS 发布和解锁对照通过 192 次发布和两个不完整清单负例。两次调用和合批 p95 分别为 5.490 和 3.644 ms，配对差 95% 区间为 [−2.003, −0.983] ms。240 用精确目录接口比较 `commit_delay=0` 与 `1 ms`，1,248 次发布可由另一连接读到。六并发中位数从 15.482 降至 14.349 ms，p95 的配对区间跨零。继续使用原配置。结果清单 SHA-256 分别为 `6f285372209c5697a2b83e76d41dfa8dc5e33e1991b0935b09c40e6d77229cab` 与 `2de81a7b26da6ee333d5f72c6632cd7b0c358d33450a34b2fa4e568755f22e41`。
 
 新候选 `96a23147e8cadc6a66cfa5454fcc3eae2b28c065` 在已预热的通用计划路径，将发布 SQL、同步 COMMIT 和两把写租约的释放放进一个批次。缺失提交确认时保留未知结果语义。确认提交后如解锁失败，丢弃连接。相对 `3844438` 只涉及三个已有路径，相对社区仍为 29 个文件。241 的同字节候选通过官方单测、15 项真实 PostgreSQL race 和原生 SDK race，结果清单 SHA-256 为 `475c2fe92e162cd0b72d0f25dda3d1ac5e80af458ac4b53d7e9bc6b7d8b1c23d`。 [个人 fork 候选分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-publish-release-batch)
