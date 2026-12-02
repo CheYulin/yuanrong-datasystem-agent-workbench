@@ -198,6 +198,17 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 四窗的 WAL 同步分别为 261、260、262、262 次，累计时间为 764.24、2,510.33、1,540.94、720.70 ms。新增时延与同步等待变长一致。两侧正式空载和端到端证据仍按原矩阵独立保留。复算 `python3 -B reduce.py | cmp - summary.json` 与 `python3 -B pressure-balance.py | cmp - pressure-balance.json` 均一致，控制器和写入进程退出，专用文件已回收。两份结果清单 SHA-256 为 `329f5b6ed775bb5292af78fc9a70491899802dcdd1b94874fdf1bcd4800dbfd6` 与 `c6231fd085835f5a2018bb1312101523fa9a459669442b77ed9b62251821a80d`。[同盘写入压力对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-same-device-pressure)
 
+#### 256 后台写入的 I/O 调度类别
+
+天梯 `/home/worktrees/kas-c1-background-priority256/bench` 使用 255 的同一候选、校验器、四实例部署、容量和 PostgreSQL 参数。四窗的自有测试写入进程分别使用 `ionice -c2 -n4`、`ionice -c3`、`ionice -c3`、`ionice -c2 -n4`。确认实际进程类别，宿主机保留 `mq-deadline`。两侧计时组的背景速率为 39.48–40.31 MiB/s，全部 768 次读回通过，终态 `verify=0`。
+
+| 4 MiB 单并发 Put p95 | 后台 best-effort，元戎 / Mooncake | 后台 idle，元戎 / Mooncake | 元戎自身变化的配对 95% 区间 |
+| --- | ---: | ---: | ---: |
+| 首波 | 50.74 / 15.47 ms | 42.17 / 15.50 ms | [−33.37, +6.70] ms |
+| 复用 | 49.91 / 9.81 ms | 18.68 / 9.76 ms | [−36.22, −3.51] ms |
+
+低优先级背景写入缓解了复用 Put 的尾延迟。首波差异区间跨零，idle 窗口中两项相对 Mooncake 的 p95 差仍显著为正。该办法要求可对竞争写入进程单独设置类别，生产环境和 PR 配置保持原样。四窗 WAL 同步次数 262、262、264、260，累计耗时 2,463、1,101、1,116、872 ms，也保留了窗口间差异。两套归约复算一致，写入文件已回收。结果与实际压力清单 SHA-256 分别为 `00f9a5e5566782b43d938359750b2c5aaee19b64a59e132dd421f8655e8e1402` 和 `633c8f884fc4e13bfb79a6cdadbac4d6bfd5ca3f4a1d238ae763ff2655cd3b65`。[后台写入类别对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-background-priority)
+
 ## 当前文件范围
 
 原 #258 的 `31bc202` 以 `7e8d1b8` 为基线，涉及 96 个文件，其中 `packages/` 68 个、`tests/` 16 个、`migrate-tool/` 7 个、`docs/` 1 个和根目录 4 个。#300 按更新后的社区基线保留独立模块、部署和单测入口。编排器的薄接入和性能验证在各自工作区维护。
