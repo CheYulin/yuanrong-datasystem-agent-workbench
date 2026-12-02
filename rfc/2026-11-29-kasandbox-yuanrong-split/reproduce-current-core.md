@@ -103,6 +103,14 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 236 终态 `verify=0`，回收 41 个历史 `gion6-*` 缓存，`/home` 可用量从 41,372,454,912 字节增加到 54,910,038,016 字节。根分区属于另一逻辑卷。回收后节点仍报告 `DiskPressure=True`。
 
+238 在 `/home/worktrees/kyrmeta29/guest238-upload-stages` 运行带探针的 `3844438`，8 对、48 次 4 MiB 读回、16 个快照通过，测得 96 个制品。WAL 探针覆盖第 2 至第 8 对。第 6 对同步上传为元戎 175.50 ms、Mooncake 80.73 ms。最后完成的内存正文登记 SQL 耗时 83.07 ms，WAL 锁等待 74.04 ms，其中 73.75 ms 与另一连接刷盘重叠。设备、连接 PID 和时钟归约清单 SHA-256 为 `a45f7113e95784b53128099290d8ff7e34ce2698974a1014f4f822c78e683ba9`，探针目录为 `/home/worktrees/kyrmeta29/guest238-pg-wal`。 [逐对分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-rebase-upload-wal)
+
+239 的 XFS 发布和解锁对照通过 192 次发布和两个不完整清单负例。两次调用和合批 p95 分别为 5.490 和 3.644 ms，配对差 95% 区间为 [−2.003, −0.983] ms。240 用精确目录接口比较 `commit_delay=0` 与 `1 ms`，1,248 次发布可由另一连接读到。六并发中位数从 15.482 降至 14.349 ms，p95 的配对区间跨零。继续使用原配置。结果清单 SHA-256 分别为 `6f285372209c5697a2b83e76d41dfa8dc5e33e1991b0935b09c40e6d77229cab` 与 `2de81a7b26da6ee333d5f72c6632cd7b0c358d33450a34b2fa4e568755f22e41`。
+
+新候选 `96a23147e8cadc6a66cfa5454fcc3eae2b28c065` 在已预热的通用计划路径，将发布 SQL、同步 COMMIT 和两把写租约的释放放进一个批次。缺失提交确认时保留未知结果语义。确认提交后如解锁失败，丢弃连接。相对 `3844438` 只涉及三个已有路径，相对社区仍为 29 个文件。241 的同字节候选通过官方单测、15 项真实 PostgreSQL race 和原生 SDK race，结果清单 SHA-256 为 `475c2fe92e162cd0b72d0f25dda3d1ac5e80af458ac4b53d7e9bc6b7d8b1c23d`。 [个人 fork 候选分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-publish-release-batch)
+
+242 已在 `/home/worktrees/kas-cache-publish-release242/bench` 启动独立四窗，顺序为 `3844438 / 96a2314 / 96a2314 / 3844438`。243 验证并构建同一候选的 Orchestrator。244 按 40 对验证 Guest 性能、共享 memfd 和读回，245 复跑同一构建的 116 项用例。四轮依次执行。正式结果从各轮终态和校验清单归约。
+
 230 完成后，`cache-rebase` 生成 ECharts，`pr-rebase-summary` 从相同已验证收据生成 PR 的六行缓存对照。231 完成并校验后，向后者传入 `--guest-proof /home/worktrees/kyrmeta29/guest231-perf-rebase`，生成同时覆盖五项端到端和六项缓存读写的表格。使用历史完整收据验证了两个模式的渲染。
 
 ### 4 MiB 单并发写入外键对照

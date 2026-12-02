@@ -20,6 +20,7 @@ PARALLEL_WARMUP = "539af5ff2ebff829fbacb951d95f195946b178c0"
 PUBLICATION_LOCK = "610861b6b52aaa644b60c3c124ae39cf6005b3ab"
 REBASE_BASE = "5990416b55b10f6ac549c231580e5a59a81be527"
 REBASE_PERF = "38444389fc488fc7150e31b3dcb676b907101f75"
+PUBLISH_RELEASE = "96a23147e8cadc6a66cfa5454fcc3eae2b28c065"
 SIDES = ("yuanrong", "mooncake")
 ARMS = ("baseline", "borrowed")
 GUEST_CASES = (
@@ -463,12 +464,13 @@ def cache_input(root, kind):
         "cache-warmup": (HEAD, PARALLEL_WARMUP, 8, "warmup202"),
         "cache-publication": (PARALLEL_WARMUP, PUBLICATION_LOCK, 8, "publish214"),
         "cache-rebase": (REBASE_BASE, REBASE_PERF, 8, "perf230"),
+        "cache-publish-release": (REBASE_PERF, PUBLISH_RELEASE, 8, "perf242"),
     }[kind]
     assert report["source"] == {"baseline": baseline, "prewarm": candidate}
     assert report["pool_min_idle_by_variant"] == {"baseline": min_idle, "prewarm": min_idle}
     window_bytes = (bench / "windows.jsonl").read_bytes()
     assert report["windows_sha256"] == sha256(window_bytes).hexdigest()
-    if kind in ("cache-publication", "cache-rebase"):
+    if kind in ("cache-publication", "cache-rebase", "cache-publish-release"):
         windows = [json.loads(row) for row in window_bytes.splitlines()]
         assert [w["variant"] for w in windows] == ["baseline", "prewarm", "prewarm", "baseline"]
         for window in windows:
@@ -498,6 +500,9 @@ def cache_report(report):
         REBASE_PERF: ("candidate-cache-community-rebase", "社区主线重放后的缓存四窗",
                       "<p>两版从固定提交分别构建。每个窗口保留同窗 Mooncake 对照。"
                       "两版均运行在 XFS，目录使用 8 条空闲连接和 fdatasync。</p>\n"),
+        PUBLISH_RELEASE: ("candidate-cache-batched-publication", "目录发布与解锁合批的缓存四窗",
+                          "<p>候选在同步提交确认后释放写租约。基线与候选保持相同 XFS、8 条空闲目录连接和 fdatasync。"
+                          "各窗保留同窗 Mooncake。</p>\n"),
     }[sources["prewarm"]]
     reports = {(r["blob_kib"], r["concurrency"], r["phase"]): r for r in report["rows"]}
     assert len(reports) == 6
@@ -517,7 +522,7 @@ def cache_report(report):
             low, high = row["call_latency_paired_95_ms"]["direct_minus_concurrent_mooncake"]["p95"]
             rows.append((scene, paired(data[scene]["p95"]["pairs"][0]), paired(data[scene]["p50"]["pairs"][1]),
                          paired(data[scene]["p95"]["pairs"][1]), f"[{low:+.2f}, {high:+.2f}]", paired(throughputs[1], True)))
-    default = ("4 MiB 写入 · 并发 1 · 首波" if sources["prewarm"] in (PUBLICATION_LOCK, REBASE_PERF)
+    default = ("4 MiB 写入 · 并发 1 · 首波" if sources["prewarm"] in (PUBLICATION_LOCK, REBASE_PERF, PUBLISH_RELEASE)
                else "16 MiB 文件写入 · 并发 8 · 首波")
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">{title}</h4>
@@ -1783,7 +1788,7 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "guest-upload-wal", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-startup", "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "pr-rebase-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "guest-upload-wal", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-publish-release", "cache-startup", "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "pr-rebase-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -1830,7 +1835,7 @@ if __name__ == "__main__":
         xfs_wal_report(args.proof)
     elif args.kind == "cache-c1-wal":
         catalog_flush_report(args.proof)
-    elif args.kind in ("cache", "cache-warmup", "cache-publication", "cache-rebase"):
+    elif args.kind in ("cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-publish-release"):
         cache_report(cache_input(args.proof, args.kind))
     elif args.kind in ("progressive", "range-batch"):
         progressive_report(args.proof, by_batch=args.kind == "range-batch")
