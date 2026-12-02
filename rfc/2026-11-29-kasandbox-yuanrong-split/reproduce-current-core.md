@@ -418,6 +418,10 @@ ssh "$host" "cd '$proof_root' && (cd guest && sha256sum -c proof.sha256) && (cd 
 
 220 四窗全部通过。现有配置 `fdatasync` 的首波 p95 为元戎 / 同窗 Mooncake 15.98 / 15.35 ms，`open_datasync` 为 17.67 / 16.13 ms。复用 p95 分别为 11.27 / 10.04 ms 与 10.87 / 9.77 ms。元戎 `open_datasync - fdatasync` 的 p95 配对差值区间首波为 [-2.72, +2.30] ms，复用为 [-3.27, +0.98] ms。本轮保留 `fdatasync`。768 次写后读回均正确，原始样本归约与结果文件逐字节一致。结果清单 SHA-256 为 `7a6d0a85e91eda5de46082652499f8f9df9f2a182421b2eecce98ee82299f0df`，发布生成器入口 `cache-wal-sync`，站点提交 `2ccd756093e169a335e76f8d9b2b5c43c88e779b`。PR 描述已核对两种首波 p95。[WAL 四窗](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-wal-sync-method)
 
+222 在 `/home/worktrees/kas-cache-upload-fk222/bench` 复用 220 的同一 `610861b` ELF、4 MiB C1 数据和四窗顺序。两档都使用同步提交、fdatasync、fsync、完整页写入与每侧四实例。候选只在新建的实验 PostgreSQL 中移除 `uploads.namespace_id` 到 `namespaces` 的直接外键。上传仍经 `(object_id, namespace_id)` 约束到对象，对象再约束到命名空间，保留 current_upload 的复合外键。每窗先检查已经验证的约束，试写正确命名空间，确认跨命名空间上传被复合外键拒绝，之后回滚探针，再执行首波和复用 768 次写后读回。控制器等待 221，输入清单 SHA-256 为 `9a3231738b00502273c4fa3721f7d9db96a0ff865e5acde1a6716fcb25823604`。
+
+在启动 222 前，用 218 原始请求计算固定其他阶段的敏感性。把可影响关键路径的 SDK 缓冲准备扣除后，元戎首波与复用 p95 均无变化。扣除整个解锁阶段的 p95 改善上界分别约 0.40 / 0.43 ms。单独扣除准入 WAL 同步时，首波 p95 为 13.35 ms；单独扣除发布 WAL 同步时，复用 p95 为 10.59 ms。此处为解释尾时延的逐请求算术，真实同步及持久性继续开启。收据目录为 222 的 `bench`，`critical-path-bounds.sha256` 的 SHA-256 为 `fa91a2220039622fe98869a63e6becf3c55ef64a409b97325145f03605eaedd5`。
+
 203 在 `/home/worktrees/kas-range-read-batch203` 等待缓存四窗退出并校验结果。沿用 198 的 4 MiB 对齐范围、一实例、并发 8、64 MiB 固定输入和 8 条目录空闲连接。只变更公共 range reader 的目标切片大小，顺序为 16 / 4,096 / 4,096 / 16 KiB，两侧每窗使用同一读取批量。两侧分别记录 reader 打开、读取、关闭、波次及完整字节校验，按样本核对实际批量和偏移，并核对四窗使用同一个 `539af5f` 验证器产物。输入清单 SHA-256 为 `ac61f78ba1e3e5a22b13ff2dcdbcab1a3d26d55b69125ad933d8632561b5ed35`。这轮计量公共 API 的目标缓冲填充成本，单独保留 Guest 的 XFS mmap、渐进唤醒和实际读回结果。
 
 203 成功后，在天梯运行目录执行 `sha256sum -c inputs.sha256`、`sha256sum -c results.sha256` 和 `python3 -B range194-reduce.py | cmp - summary.json`。将 `terminal`、`results.sha256`、`summary.json` 和 `windows.jsonl` 拷至 `PROOF_DIR`，用 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py range-batch PROOF_DIR` 生成带分段、吞吐和配对区间的图表。
