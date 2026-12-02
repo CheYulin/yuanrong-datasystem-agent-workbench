@@ -26,6 +26,8 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 将 `610861b` 的性能提交重放到 `5990416`，得到 `38444389fc488fc7150e31b3dcb676b907101f75`。7 个非合并补丁全等，保留合并提交。相对 5990416 修改 7 个已有 `storage-yr` 文件，相对社区基线仍为同一组 29 个文件。最终 `storage-yr` 树 `fe60744af6727fc16634ed5cfba25ac0d04cbd45` 与 610861b 相同。227 官方单测、15 个真实 PostgreSQL race 用例和原生 SDK 模块 race 全部通过，结果清单 SHA-256 为 `dfc4f19ac636768b52dee0503cb88c1eddf7d379f8fce526d837be6df3b53e21`。229 等 228 环境恢复后从候选精确源码重新链接同一个消费端，报告中继续注明已有性能数据对应的原始 610861b 构建。[性能重放分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-perf-rebase-66ed085)
 
+229 构建输入清单 SHA-256 为 `8052e0d30d39dd55553b28f73dce6975668e57e84eaa4a6d74ddbfbeca53c32e`。230 在 `/home/worktrees/kas-cache-perf-rebase230/bench` 等待 229 和 Guest 环境恢复，再依次测量 `5990416 / 3844438 / 3844438 / 5990416`。每窗两侧各四个数据实例，固定资源、载荷、目录配置，保留同窗 Mooncake。32 KiB C8 整读、4 MiB C1 Put、16 MiB C8 文件写的首波和复用共计划 13,056 次内容校验。结果按同窗配对并归约，避免把已发布的旧构建统计当成这轮实测。控制脚本清单 SHA-256 为 `8f4bb8dcacc98d2a3a15e81e68e48f0de8363824bf88789fba243734d33e794d`。
+
 ### 4 MiB 单并发写入外键对照
 
 在 `/home/worktrees/kas-cache-upload-fk222/bench` 使用同一个 `610861b` ELF 做四窗交替对照。两侧各部署四个实例，每波使用一个实例。PostgreSQL 使用同步提交、fdatasync、fsync 和完整页写入。候选库仅去除上传表到命名空间的直接外键，保留复合外键链。每窗执行正常上传与跨命名空间拒绝探针，四窗共 768 次写后读回通过，清单 SHA-256 为 `a06aff522c0f1fa2127264c6fe456d50e513ec3d4f54dd1cd1ea28019cdf1855`。
