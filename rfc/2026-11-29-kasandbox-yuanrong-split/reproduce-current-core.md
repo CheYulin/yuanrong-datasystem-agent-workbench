@@ -406,6 +406,10 @@ ssh "$host" "cd '$proof_root' && (cd guest && sha256sum -c proof.sha256) && (cd 
 
 213 回归后在同一独立数据库运行 `run-publication-wal.sh`。从两个固定提交取真实发布语句，在相同的目录对象锁、4 MiB 单分片库存和同步设置下交替执行 20 对，核对 40 个已发布指针。`EXPLAIN (ANALYZE, WAL)` 报告语句执行、WAL 记录、字节及完整页镜像。该口径不含 COMMIT 和刷盘墙钟，不能替代客户端配对。输入清单 SHA-256 为 `6e679627f792e16a7c9c2e18bf387d08219ecf2b8190dd7bd219f455c9831aec`，终态与结果清单分别为 `wal-terminal` 和 `wal-results.sha256`。
 
+213 的模块 race 回归与 PostgreSQL WAL 核对均为 `verify=0`。40 次发布全部核对已发布指针。基线 / 候选的 WAL 中位数为 3 / 2 条、250 / 199 字节，语句执行中位数为 0.389 / 0.446 ms。候选有 1 次完整页镜像，基线无。已校验 WAL 结果清单，SHA-256 为 `5eb0f3ad0ac81e77a97576459f6defee850728c00e215d29a7b4ef11412ddec4`。
+
+214 在 `/home/worktrees/kas-cache-publish-row-lock214/bench` 运行四窗 `539af5f / 610861b / 610861b / 539af5f`。沿用 202 的 32 KiB C8 Blob.WriteTo、4 MiB C1 Put、16 MiB C8 seekable file 的首波和复用窗口，两侧各四个数据实例，目录保留 8 条空闲连接。计划 13,056 次校验，输入清单 SHA-256 为 `7ba534e223b77865a2e87c957f8dc73ca059ddb91170502e89389f9f5ef7d0d6`。
+
 203 在 `/home/worktrees/kas-range-read-batch203` 等待缓存四窗退出并校验结果。沿用 198 的 4 MiB 对齐范围、一实例、并发 8、64 MiB 固定输入和 8 条目录空闲连接。只变更公共 range reader 的目标切片大小，顺序为 16 / 4,096 / 4,096 / 16 KiB，两侧每窗使用同一读取批量。两侧分别记录 reader 打开、读取、关闭、波次及完整字节校验，按样本核对实际批量和偏移，并核对四窗使用同一个 `539af5f` 验证器产物。输入清单 SHA-256 为 `ac61f78ba1e3e5a22b13ff2dcdbcab1a3d26d55b69125ad933d8632561b5ed35`。这轮计量公共 API 的目标缓冲填充成本，单独保留 Guest 的 XFS mmap、渐进唤醒和实际读回结果。
 
 203 成功后，在天梯运行目录执行 `sha256sum -c inputs.sha256`、`sha256sum -c results.sha256` 和 `python3 -B range194-reduce.py | cmp - summary.json`。将 `terminal`、`results.sha256`、`summary.json` 和 `windows.jsonl` 拷至 `PROOF_DIR`，用 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py range-batch PROOF_DIR` 生成带分段、吞吐和配对区间的图表。
@@ -426,11 +430,15 @@ ssh "$host" "cd '$proof_root' && (cd guest && sha256sum -c proof.sha256) && (cd 
 
 完成 206 后用 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py guest-firecracker PROOF_DIR` 生成 ECharts 标题、端到端及快照准备表。生成器同时核对终态、结果和过滤器清单、实际 Firecracker 两套摘要、两档共享 memfd 证据和 96 份 HTTP 读回。每档 8 对，p95 等于最大样本，解读需参考 p50 和配对区间。
 
+206 实测完成 16 对、64 次原制品恢复和 32 次空缓存读回，两档均取得元戎共享 memfd 的收据。脏页读取 p50 从元戎 / Mooncake 115.06 / 113.92 ms 降至 23.12 / 24.86 ms。批量版新快照空缓存读回 p95 为 1,199.66 / 1,139.46 ms。Mooncake 批量版最慢一次快照请求为 27,316.13 ms，其中编排器准备 25,131.38 ms，同步上传 90.03 ms，读取脏页 25.122 ms。准备期间 rootfs 导出后到准备返回为 21,382.69 ms，设备采样 sda 使用率 97.90%、平均写请求等待 122.11 ms。设备采样覆盖同一时段，当前取证粒度无法分配给具体文件操作。结果和渲染清单的 SHA-256 分别为 `1253726911fcd5edbfa8e74b74e475284dbf807900ac4d73e316f8c486c25bea`、`3d314d8c7281b817fa7ddd1d7b1ddb2bd8b6c7f347d8aadca2bc60c210f7496c`。站点提交 `ec35b0d7c5fd4da9eedce04beb25891e3b25be43`，已复算公网章节 SHA-256。[端到端与快照分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-firecracker-dirty-batch)
+
 `/home/worktrees/kas-guest-http-correlation212.cpbl8J` 在 206 与图表复算退出后构建 envd 0.8.2、客户端代理和编排器。构建输入固定 runtime `f86a0e8` 及 199 的 KAS `539af5f`，沿用 207 隔离 Go overlay。输入清单 SHA-256 为 `d344b9ea796f27d8ba3b641df31cb70b1ac6dba61dd60340f1fba1e029d4a478`。关联器只接收与 SDK 收据同一个 UUID 的三条完成日志，保留 envd、编排器代理和客户端代理的独立跨度。E2B SDK 2.50.0 环境已通过关联、跨请求隔离、缺失和重复记录、无效角色与时长校验。真实 Guest 仍需同一测试读回三层日志并核对字节。
 
 envd 通过宿主编排器的 `/logs` 投递 JSON。隔离前端设置 `LOGS_COLLECTOR_ADDRESS` 为 `kas_guest_envd_timing_receiver.py PORT RECEIPTS` 输出的本机地址，接收器记录请求 ID、Guest ID 和 `serve_after_open_ns`。代理完成事件分别从前端 `proxy.log` 和 `orchestrator.log` 读取，解析器校验日志角色。天梯回环通过有效和无效请求、只保留诊断字段、JSON 与 Zap 控制台格式和三层关联。两侧先在 Guest 存活时收齐同一请求，再执行环境清理。
 
 212 的 `run-correlated.sh` 在 206 完成和构建校验后运行四对。每侧固定上述诊断 ELF、同一原版 Firecracker、1 个数据实例和 12 GiB 容量，沿用 24 个输入对象、XFS 空模板缓存、8 条目录空闲连接和同步提交。文件读回计时结束后再等待同一 UUID 的三层日志，检查 envd 日志的 Guest ID 后清理。已在天梯验证延迟投递、错 Guest 和缺失日志三种情况。控制器清单 SHA-256 为 `989973cd953dc9b0b67aaf0df42f7c228112e990c86e67668a07f4a57cd35de8`，Guest 读回脚本清单为 `005da1e57f1e77e6a6b51a415762de7e93299acb5dffff5fff61fc5a1161466a`。结束后要求 `diagnostic-terminal=verify=0`、24 次完整读回、16 次缓存回收及 `diagnostic-results.sha256`。分组只报中位数和最大值。
+
+212 构建结果已通过校验，产物清单 SHA-256 为 `0a2eb0f95e2df4bb2183f2148b5d2757b3b6a673307f6973bbf2e79c706992bf`。首次预检等待 43719，固定版本的遥测接收器实际监听 43717。失败记录保留在 `preflight-port-43719/`，控制器预检和编排器的 OTLP 地址统一为 `127.0.0.1:43717`，并用同一二进制验证监听。控制器和诊断输入清单的 SHA-256 分别为 `3fcfd2e5f2c03c86020695a1cbade0a6f2bef2b3e9a3d1a4d2e419644f0a43ba`、`32ad67620da0f259a6a96a2ea5f0a3bccd6b5d388fffab0ce1d18f44c5013414`。重试由 `run-after-214.sh` 等待 214 控制器及后端退出后启动。
 
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
