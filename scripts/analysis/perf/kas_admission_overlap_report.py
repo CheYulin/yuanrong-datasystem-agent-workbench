@@ -1258,6 +1258,36 @@ def upload_fk_report(root):
 </section>''')
 
 
+def xfs_wal_report(root):
+    """Render the exact replay candidate's traced WAL sync stages."""
+    assert (root / "terminal").read_text().strip() == "verify=0"
+    verify(root, "results.sha256")
+    source = read(root, "summary.json")
+    assert source["status"] == "PASS" and source["source"] == REBASE_PERF and source["diagnostic_only"]
+    assert source["verified_samples"] == 192 and 0 <= source["clock_uncertainty_ns"] < 1_000_000
+    groups = {(row["backend"], row["phase"]): row["milliseconds"] for row in source["groups"]}
+    assert set(groups) == {(backend, phase) for backend in ("yr", "mc") for phase in ("first_wave", "reused_context")}
+    stages = (("", "阶段总耗时"), ("_fdatasync", "WAL fdatasync"), ("_xfs_data_wait", "XFS 文件回写等待"),
+              ("_xfs_log_lsn", "XFS 日志提交"), ("_xfs_block_flush", "块设备刷新调用"),
+              ("_offcpu_runnable", "等待 CPU 调度"))
+    rows = []
+    for stage, label in (("overlap.admission", "登记"), ("publish", "发布")):
+        for phase in ("first_wave", "reused_context"):
+            yr = groups["yr", phase]
+            sync = yr[stage + "_fdatasync"]["p95"]
+            assert 0 < .9 * sync <= yr[stage + "_xfs_data_wait"]["p95"] <= sync
+        for suffix, phase_label in stages:
+            values = [groups["yr", phase][stage + suffix] for phase in ("first_wave", "reused_context")]
+            rows.append((f"{label} · {phase_label}", *(f'{row[q]:.3f}' for row in values for q in ("p50", "p95"))))
+    anchor = "candidate-cache-xfs-wal-rebase"
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">单并发 4 MiB 写入的 WAL 与 XFS 分解</h4>
+<p>候选 <code>{REBASE_PERF[:7]}</code>。双方各 4 个数据实例，单并发，每侧首波和复用各 48 次，共 192 次写后校验通过。目录位于 <code>/home</code> XFS，保留同步提交、<code>fdatasync</code>、<code>fsync</code> 和完整页写入。</p>
+{table(("元戎阶段（ms）", "首波 p50", "首波 p95", "复用 p50", "复用 p95"), rows)}
+<p>登记和发布的 WAL 同步时间主要落在 XFS 文件回写等待。探针中的日志提交、块设备刷新调用和等待 CPU 调度占比很小。各阶段分位数独立统计，嵌套阶段会重叠。探针运行用于定位，正式延迟见<a href="#candidate-cache-community-rebase">同配置四窗</a>。</p>
+</section>''')
+
+
 def catalog_flush_report(root):
     """Compare per-request SQL and SDK spans in the instrumented 4 MiB run."""
     assert (root / "terminal").read_text().strip() == "verify=0"
@@ -1706,7 +1736,7 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-startup", "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "pr-rebase-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-startup", "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "pr-rebase-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -1744,6 +1774,8 @@ if __name__ == "__main__":
         upload_fk_report(args.proof)
     elif args.kind == "cache-wal-sync":
         wal_sync_report(args.proof)
+    elif args.kind == "cache-xfs-wal-rebase":
+        xfs_wal_report(args.proof)
     elif args.kind == "cache-c1-wal":
         catalog_flush_report(args.proof)
     elif args.kind in ("cache", "cache-warmup", "cache-publication", "cache-rebase"):
