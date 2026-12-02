@@ -400,6 +400,10 @@ ssh "$host" "cd '$proof_root' && (cd guest && sha256sum -c proof.sha256) && (cd 
 
 同一批收据按请求关联共享区准备、目录放行、载荷发布和 manifest 完成。48 笔元戎首波中只有 1 笔在放行后仍有准备，复用时有 10 笔。固定其他跨度，只扣除放行后仍在准备且阻塞请求返回的部分，模型 p95 保持首波 19.684 ms、复用 13.963 ms，同窗 Mooncake 为 15.246 / 10.328 ms。首波单请求最大可节省 4.492 ms，复用为 3.170 ms。两次同步目录提交仍处在关键路径。`python3 -B prepare-bound.py | cmp - prepare-bound.json` 可在原目录复算，汇总 SHA-256 为 `0549858c2244b757445e66446c533ffb7c0919c8ae7e71d3c85e5571521c1c6a`。
 
+准备阶段收益上限已发布，站点提交 `f556df445fa40daa41ac0f789389fecffffe7efe`，部署文件 SHA-256 为 `53dcb110e505dd9df350b0b9e4116339aadbc953653890bfab6126ae46fb093f`。浏览器展开后核对模型和实测两行 p95。[逐请求模型](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-c1-put-prepare-bound-539)
+
+发布阶段候选 `610861b` 基于 `539af5f`，只修改既有 `catalog/session.go`。对象写租约串行化库存检查与同对象登记、回滚，最终 `UPDATE` 获取上传行锁并复核 staging 和对象归属。登记分片、同步提交及原子切换指针保留原有协议。天梯 `/home/worktrees/kas-publish-row-lock213.RLQWnt` 排队验证真实 PostgreSQL 的目录回归和模块 race，输入清单 SHA-256 为 `a217257755e2dab212c9c306d9213cb5011f8cac913eb1fb6c08ef6f327ee96d`。候选性能有待独立配对。
+
 203 在 `/home/worktrees/kas-range-read-batch203` 等待缓存四窗退出并校验结果。沿用 198 的 4 MiB 对齐范围、一实例、并发 8、64 MiB 固定输入和 8 条目录空闲连接。只变更公共 range reader 的目标切片大小，顺序为 16 / 4,096 / 4,096 / 16 KiB，两侧每窗使用同一读取批量。两侧分别记录 reader 打开、读取、关闭、波次及完整字节校验，按样本核对实际批量和偏移，并核对四窗使用同一个 `539af5f` 验证器产物。输入清单 SHA-256 为 `ac61f78ba1e3e5a22b13ff2dcdbcab1a3d26d55b69125ad933d8632561b5ed35`。这轮计量公共 API 的目标缓冲填充成本，单独保留 Guest 的 XFS mmap、渐进唤醒和实际读回结果。
 
 203 成功后，在天梯运行目录执行 `sha256sum -c inputs.sha256`、`sha256sum -c results.sha256` 和 `python3 -B range194-reduce.py | cmp - summary.json`。将 `terminal`、`results.sha256`、`summary.json` 和 `windows.jsonl` 拷至 `PROOF_DIR`，用 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py range-batch PROOF_DIR` 生成带分段、吞吐和配对区间的图表。
