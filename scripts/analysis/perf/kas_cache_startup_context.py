@@ -6,6 +6,33 @@ from statistics import median
 import argparse
 import json
 import runpy
+from collections import defaultdict
+
+
+READY_STAGES = ("factory_ns", "input_generate_ns", "input_hash_ns", "input_file_ns", "handles_ns")
+
+
+def last_ready(path, expected_hash, startup):
+    """Use the endpoint whose ready event completes each observed group."""
+    observed, latest = defaultdict(dict), {}
+    with path.open() as source:
+        for row in map(json.loads, source):
+            if row["event"] not in ("ready", "group_startup") or row.get("case") != "blob_put":
+                continue
+            group = (row["backend"], row["global_concurrency"], row["trial"])
+            assert group in startup and row["instances"] == row["client_endpoint_processes"] == 4
+            if row["event"] == "ready":
+                assert row["action"] == "worker" and row["payload_sha256"] == expected_hash
+                assert row["endpoint_id"] not in observed[group] and group not in latest
+                observed[group][row["endpoint_id"]] = [row[field] for field in READY_STAGES]
+            else:
+                assert row["wall_ns"] == startup[group] and len(observed[group]) == 4
+                stages = next(reversed(observed[group].values()))
+                assert all(value >= 0 for value in stages) and sum(stages) <= startup[group]
+                latest[group] = dict(factory=stages[0], benchmark_input=sum(stages[1:4]), handles=stages[4],
+                                     remaining=startup[group]-sum(stages), input_hash=stages[2])
+    assert set(latest) == set(observed) == set(startup)
+    return latest
 
 
 def measure(root):
@@ -24,6 +51,9 @@ def measure(root):
     assert len(windows) == len(loader["CONFIGS"]) == 4
     process = [loader["read_window"](i, window, variant, order)[4096]
                for i, (window, (variant, order)) in enumerate(zip(windows, loader["CONFIGS"]), 1)]
+    ready = [last_ready(root.parent / f"perf230-{i}/samples-4096/samples.jsonl",
+                        proof["config_identity"], startup)
+             for i, (proof, _, _, startup) in enumerate(process, 1)]
     count = loader["TRIALS"]
     quantile95 = loader["quantile95"]
     groups = (("yuanrong_baseline", "yr", (0, 3)),
@@ -33,8 +63,10 @@ def measure(root):
     selected, = [r for r in reduced["rows"] if r["blob_kib"] == 4096 and r["phase"] == "first_wave"]
     samples = {k: [] for k in ("startup", "api", "startup_plus_first_wave")}
     table = {}
+    ready_table = {}
     for name, side, indices in groups:
         current = {metric: [] for metric in samples}
+        preparation = defaultdict(list)
         for index in indices:
             _, api, waves, startup = process[index]
             for trial in range(count):
@@ -46,7 +78,10 @@ def measure(root):
                 current["startup"].append(init_ns / 1e6)
                 current["api"].append(api_ms)
                 current["startup_plus_first_wave"].append((init_ns + wait_ns) / 1e6)
+                for stage, elapsed in ready[index][tag[:-1]].items():
+                    preparation[stage].append(elapsed/1e6)
         table[name] = {metric: loader["stats"](values) for metric, values in current.items()}
+        ready_table[name] = {stage: loader["stats"](values) for stage, values in preparation.items()}
         assert table[name]["api"] == selected["groups"][name]["latency_ms"]
         assert table[name]["startup_plus_first_wave"] == selected["groups"][name]["startup_plus_api_wave_ms"]
         for metric, values in current.items():
@@ -54,7 +89,8 @@ def measure(root):
     intervals = {metric: loader["contrast"](*values, (("p50", median), ("p95", quantile95)))
                  for metric, values in samples.items()}
     return {"status": "PASS", "pairs_per_arm": 2*count, "source": reduced["source"],
-            "window_sha256": reduced["windows_sha256"], "groups": table, "paired_95_ms": intervals}
+            "window_sha256": reduced["windows_sha256"], "groups": table, "paired_95_ms": intervals,
+            "last_ready_endpoint_ms": ready_table}
 
 
 if __name__ == "__main__":

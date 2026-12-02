@@ -542,6 +542,13 @@ def cache_startup_report(proof):
         lower, upper = report["paired_95_ms"][metric]["direct_minus_concurrent_mooncake"]["p95"]
         rows.append((label, paired(data[label]["p95"]["pairs"][0]), paired(data[label]["p50"]["pairs"][1]),
                      paired(data[label]["p95"]["pairs"][1]), f"[{lower:+,.2f}, {upper:+,.2f}]"))
+    ready = [report["last_ready_endpoint_ms"][group] for group in groups[1]]
+    preparation = []
+    for field, label in (("factory", "后端 Provider 初始化"), ("benchmark_input", "验证器载荷准备"),
+                         ("input_hash", "载荷准备内的 SHA-256"), ("handles", "创建对象句柄"),
+                         ("remaining", "组启动剩余时间")):
+        assert all(side[field]["n"] == 96 for side in ready)
+        preparation.append((label, *(paired([side[field][q] for side in ready]) for q in ("p50", "p95"))))
     anchor = "candidate-cache-client-startup"
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">4 MiB 单并发的客户端启动与首波写入</h4>
@@ -549,6 +556,11 @@ def cache_startup_report(proof):
 {chart(anchor,data,"启动至首波完成",(REBASE_BASE,REBASE_PERF))}
 {table(("场景（ms）","基线 p95","候选 p50","候选 p95","候选元戎减 Mooncake p95 差值 95% 区间"),rows)}
 <p>每格为元戎 / 同窗 Mooncake。启动至首波完成包含客户端创建开销。首波 API 在当前客户端组就绪后计时。</p>
+<details><summary>客户端就绪前的初始化分段</summary>
+<p>每组取控制器最后收到 Ready 的端点。组启动剩余时间包含进程启动、组调度与控制器接收等未独立计时的部分。各行分别计算分位数。</p>
+{table(("候选初始化阶段（ms）","p50 元戎 / Mooncake","p95 元戎 / Mooncake"),preparation)}
+<p>两侧验证器都在计时 API 之前生成相同载荷、计算 SHA-256 并落入临时输入文件。此处的 SHA-256 来自验证器，后端写入配置中的可选载荷校验关闭。</p>
+</details>
 </section>''')
 
 
