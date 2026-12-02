@@ -404,6 +404,8 @@ ssh "$host" "cd '$proof_root' && (cd guest && sha256sum -c proof.sha256) && (cd 
 
 发布阶段候选 `610861b` 基于 `539af5f`，只修改既有 `catalog/session.go`。对象写租约串行化库存检查与同对象登记、回滚，最终 `UPDATE` 获取上传行锁并复核 staging 和对象归属。登记分片、同步提交及原子切换指针保留原有协议。天梯 `/home/worktrees/kas-publish-row-lock213.RLQWnt` 排队验证真实 PostgreSQL 的目录回归和模块 race，输入清单 SHA-256 为 `a217257755e2dab212c9c306d9213cb5011f8cac913eb1fb6c08ef6f327ee96d`。候选性能有待独立配对。
 
+213 回归后在同一独立数据库运行 `run-publication-wal.sh`。从两个固定提交取真实发布语句，在相同的目录对象锁、4 MiB 单分片库存和同步设置下交替执行 20 对，核对 40 个已发布指针。`EXPLAIN (ANALYZE, WAL)` 报告语句执行、WAL 记录、字节及完整页镜像。该口径不含 COMMIT 和刷盘墙钟，不能替代客户端配对。输入清单 SHA-256 为 `6e679627f792e16a7c9c2e18bf387d08219ecf2b8190dd7bd219f455c9831aec`，终态与结果清单分别为 `wal-terminal` 和 `wal-results.sha256`。
+
 203 在 `/home/worktrees/kas-range-read-batch203` 等待缓存四窗退出并校验结果。沿用 198 的 4 MiB 对齐范围、一实例、并发 8、64 MiB 固定输入和 8 条目录空闲连接。只变更公共 range reader 的目标切片大小，顺序为 16 / 4,096 / 4,096 / 16 KiB，两侧每窗使用同一读取批量。两侧分别记录 reader 打开、读取、关闭、波次及完整字节校验，按样本核对实际批量和偏移，并核对四窗使用同一个 `539af5f` 验证器产物。输入清单 SHA-256 为 `ac61f78ba1e3e5a22b13ff2dcdbcab1a3d26d55b69125ad933d8632561b5ed35`。这轮计量公共 API 的目标缓冲填充成本，单独保留 Guest 的 XFS mmap、渐进唤醒和实际读回结果。
 
 203 成功后，在天梯运行目录执行 `sha256sum -c inputs.sha256`、`sha256sum -c results.sha256` 和 `python3 -B range194-reduce.py | cmp - summary.json`。将 `terminal`、`results.sha256`、`summary.json` 和 `windows.jsonl` 拷至 `PROOF_DIR`，用 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py range-batch PROOF_DIR` 生成带分段、吞吐和配对区间的图表。
