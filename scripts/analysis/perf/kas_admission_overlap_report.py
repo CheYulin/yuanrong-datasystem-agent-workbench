@@ -574,7 +574,7 @@ def cache_startup_report(proof):
 </section>''')
 
 
-def guest_rebase_input(root):
+def guest_rebase_input(root, revisions=(REBASE_BASE, REBASE_PERF)):
     """Verify the actual paired Guest runs and both live shared mappings."""
     assert (root / "terminal").read_text().strip() == "bench=0 cleanup=0"
     assert (root / "controller-terminal").read_text().strip() == "reduce=0"
@@ -585,7 +585,7 @@ def guest_rebase_input(root):
         read(root, name) for name in ("comparison.json", "summary.json", "upload-phases.json",
                                       "shared-memfd-observation.json", "ready.json"))
     assert result["status"] == summary["status"] == maps["status"] == "PASS"
-    assert result["source"] == summary["kas_by_variant"] == dict(zip(ARMS, (REBASE_BASE, REBASE_PERF)))
+    assert result["source"] == summary["kas_by_variant"] == dict(zip(ARMS, revisions))
     assert result["summary_sha256"] == sha256((root / "summary.json").read_bytes()).hexdigest()
     assert result["artifact_receipt_sha256"] == sha256((artifact / "artifacts.sha256").read_bytes()).hexdigest()
     assert (result["pairs"], result["restores"], result["cold_snapshots"]) == (40, 160, 80)
@@ -620,7 +620,7 @@ def rebase_device_input(root, result, upload):
     return device
 
 
-def guest_rebase_tail(device, upload):
+def guest_rebase_tail(device, upload, upload_anchor="candidate-guest-upload-tail-pairs"):
     by_pair = {(r["pair"], r["provider"]): r for r in device["rows"]}
     uploads = {(row["pair"], row["provider"]): row for row in upload["rows"]}
     assert len(by_pair) == len(device["rows"]) == len(upload["rows"]) == 2 * device["pairs"]
@@ -661,18 +661,18 @@ def guest_rebase_tail(device, upload):
 {table(("编排器准备子阶段","耗时（ms）","前一段到本段的间隔（ms）"),prepare_rows(by_pair,pair))}
 <p>整盘采样表征与请求重叠的设备活动。上传跨度包含适配层与存储后端，目录同步单独取证。<a href="#candidate-cache-wal-scheduler-wait">目录 WAL 分段</a></p>
 </details>
-<details id="candidate-guest-upload-tail-pairs"><summary>同步上传差值最大的五对</summary>
+<details id="{upload_anchor}"><summary>同步上传差值最大的五对</summary>
 {table(("试次", "同步上传（ms）", "内存正文（ms）", "rootfs 正文（ms）", "元数据（ms）", "rootfs 头部（ms）", "整盘利用率（%）", "整盘写等待（ms）"), upload_rows)}
 <p>每格为元戎 / Mooncake。制品并发上传，表中各列会重叠。整盘一秒采样记录同窗活动，制品跨度还包含适配层、目录和后端调用。</p>
 </details>'''
 
 
-def guest_rebase_read_phases(root, summary, coverage=None):
+def guest_rebase_read_phases(root, summary, coverage=None, profile_prefix="gion231"):
     records = {(row["pair"], row["provider"], row["phase"]): row for row in summary["rows"]}
     suffixes = dict(zip(SIDES, ("yr", "mc")))
     for written in summary["snapshot_write"]:
         pair, side = written["pair"], written["provider"]
-        restored, = read(root, f"gion231-{pair:02d}-{suffixes[side]}-write-verify.json")
+        restored, = read(root, f"{profile_prefix}-{pair:02d}-{suffixes[side]}-write-verify.json")
         assert restored["phase"] == "written_snapshot_readback"
         assert restored["complete_ns"] == written["cold_restore_ns"] and written["byte_correct"]
         records[pair, side, restored["phase"]] = {**restored, "variant": written["variant"]}
@@ -716,7 +716,11 @@ def guest_rebase_read_phases(root, summary, coverage=None):
 
 
 def guest_rebase_report(result, summary, upload, witnesses, device=None, read_phases=None):
-    anchor = "candidate-guest-perf-rebase"
+    revisions = tuple(result["source"][arm] for arm in ARMS)
+    anchor, title = {
+        REBASE_PERF: ("candidate-guest-perf-rebase", "社区主线重放后的 Guest 端到端对照"),
+        PUBLISH_RELEASE: ("candidate-guest-batched-publication", "目录发布与解锁合批的 Guest 端到端对照"),
+    }[revisions[1]]
     cases = {row["case"]: row["cohorts"] for row in result["comparisons"]}
     effects = guest_p95_effects(summary, upload)
     data, rows = {}, []
@@ -741,7 +745,8 @@ def guest_rebase_report(result, summary, upload, witnesses, device=None, read_ph
         stage_rows.append((label, paired([median(values) for values in samples]),
                            paired([values[ceil(.95 * len(values)) - 1] for values in samples])))
     maps = [len(witnesses[arm]["shared_memfd_files"]) for arm in ARMS]
-    tail = guest_rebase_tail(device, upload) if device is not None else ""
+    upload_anchor = "candidate-guest-upload-tail-pairs" if revisions[1] == REBASE_PERF else f"{anchor}-upload-tail-pairs"
+    tail = guest_rebase_tail(device, upload, upload_anchor) if device is not None else ""
     reads = ""
     if read_phases is not None:
         stages, tails = read_phases
@@ -750,17 +755,18 @@ def guest_rebase_report(result, summary, upload, witnesses, device=None, read_ph
         if has_spans:
             tail_headers += ("缓存读取覆盖 · 元戎 / Mooncake",)
         scope = "缓存覆盖按同一 Guest 的 Create 返回至 Delete 开始之间的已上报读取跨度取并集。" if has_spans else ""
-        reads = f'''<details id="candidate-guest-rebase-read-phases">
+        read_id = "candidate-guest-rebase-read-phases" if revisions[1] == REBASE_PERF else f"{anchor}-read-phases"
+        reads = f'''<details id="{read_id}">
 <summary>Guest 文件读回的 HTTP 分段</summary>
 {table(("候选读回阶段（ms）", "p50 元戎 / Mooncake", "p95 元戎 / Mooncake"), stages)}
 {table(tail_headers, tails)}
 <p>第二张表选取各场景中单对文件请求差值最大的一对，单位为 ms，正值表示元戎耗时更多。响应头等待和响应体包含 Guest 文件服务、传输以及下游分块读取，同一段可覆盖多项操作。{scope}</p>
 </details>'''
     print(f'''<section aria-labelledby="{anchor}">
-<h4 id="{anchor}">社区主线重放后的 Guest 端到端对照</h4>
+<h4 id="{anchor}">{title}</h4>
 <p>40 对交替试次，两版各 20 对。同一对使用同一编排器、Firecracker 和输入制品。每个后端部署 1 个 12 GiB 数据实例，元戎另外部署 Coordinator 和 PostgreSQL 各 1 个。目录使用同步提交和 8 条空闲连接。两版分别观测到 {maps[0]} 和 {maps[1]} 个匹配的共享 memfd，240 次 4 MiB 读回均通过内容校验。</p>
 <p>本地读取使用 SDK 借用缓冲时，数据来自 worker 与 SDK 的共享映射。<code>ReadAt</code> 将所需范围复制到调用方缓冲区。满足本地缓存条件的 4 MiB 文件分片可直接读入 SDK 可写缓冲区，目录确认登记后才发布。Guest 的虚机、文件服务和传输另计。</p>
-{chart(anchor,data,"复用前端恢复至完整读回",(REBASE_BASE,REBASE_PERF))}
+{chart(anchor,data,"复用前端恢复至完整读回",revisions)}
 {table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选减 Mooncake p95 差值 95% 区间"),rows)}
 <p>每格为元戎 / 同窗 Mooncake。区间对完整 ABBA 块重抽样，保持后端配对与先后顺序。Firecracker 创建快照包含于编排器准备，阶段分位数独立计算。</p>
 {table(("候选快照分段（ms）","p50 元戎 / Mooncake","p95 元戎 / Mooncake"),stage_rows)}
@@ -1687,7 +1693,12 @@ def pr_summary(guest_root, cache_root):
 def rebase_pr_summary(cache, guest=None):
     """Format the current candidate's paired latency evidence for the PR."""
     page = "https://yche.me/ops/kasandbox-pr258-split-20261129.html"
-    lines = [f"#### 主线性能候选 `{REBASE_PERF[:7]}`", "",
+    candidate = cache["source"]["prewarm"]
+    cache_section, guest_section = {
+        REBASE_PERF: ("candidate-cache-community-rebase", "candidate-guest-perf-rebase"),
+        PUBLISH_RELEASE: ("candidate-cache-batched-publication", "candidate-guest-batched-publication"),
+    }[candidate]
+    lines = [f"#### 主线性能候选 `{candidate[:7]}`", "",
              "缓存每侧 4 实例，同配置四窗 13,056 次字节校验通过。目录使用 8 条空闲连接和同步提交。"]
     if guest is not None:
         lines.append("Guest 每侧 1 实例，40 对端到端试次、240 次 4 MiB 读回均正确，两版均观察到共享 memfd。")
@@ -1700,6 +1711,7 @@ def rebase_pr_summary(cache, guest=None):
 
     if guest is not None:
         result, summary, upload, _ = guest
+        assert result["source"] == dict(baseline=cache["source"]["baseline"], borrowed=candidate)
         cohorts = {row["case"]: row["cohorts"]["borrowed"] for row in result["comparisons"]}
         effects = guest_p95_effects(summary, upload)
         for label, case, field in GUEST_CASES:
@@ -1716,9 +1728,9 @@ def rebase_pr_summary(cache, guest=None):
             vals = [row["groups"][group]["latency_ms"] for group in ("yuanrong_prewarm", "mooncake_prewarm_windows")]
             add(f"{case} · {phase_label}", *((v["p50"], v["p95"]) for v in vals),
                 row["call_latency_paired_95_ms"]["direct_minus_concurrent_mooncake"]["p95"])
-    lines += ["", f"[缓存四窗与吞吐]({page}#candidate-cache-community-rebase)"]
+    lines += ["", f"[缓存四窗与吞吐]({page}#{cache_section})"]
     if guest is not None:
-        lines[-1] += f" · [Guest 与分段]({page}#candidate-guest-perf-rebase)"
+        lines[-1] += f" · [Guest 与分段]({page}#{guest_section})"
     print("\n".join(lines))
 
 
@@ -1788,7 +1800,13 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "guest-upload-wal", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-publish-release", "cache-startup", "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "pr-rebase-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail",
+                                         "guest-metadata-overlap", "guest-firecracker", "guest-rebase",
+                                         "guest-publish-release", "guest-upload-wal", "cache", "cache-warmup",
+                                         "cache-publication", "cache-rebase", "cache-publish-release", "cache-startup",
+                                         "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase",
+                                         "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary",
+                                         "pr-rebase-summary", "pr-publish-release-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -1809,8 +1827,11 @@ if __name__ == "__main__":
         guest_snapshot_detail_report(args.proof)
     elif args.kind == "guest-firecracker":
         firecracker_report(args.proof)
-    elif args.kind == "guest-rebase":
-        guest = guest_rebase_input(args.proof)
+    elif args.kind in ("guest-rebase", "guest-publish-release"):
+        revised = args.kind == "guest-publish-release"
+        revisions = (REBASE_PERF, PUBLISH_RELEASE) if revised else (REBASE_BASE, REBASE_PERF)
+        profile = "gion244" if revised else "gion231"
+        guest = guest_rebase_input(args.proof, revisions)
         coverage = None
         if args.guest_read_context is not None:
             coverage = json.loads(args.guest_read_context.read_bytes())
@@ -1818,7 +1839,7 @@ if __name__ == "__main__":
             assert coverage["summary_sha256"] == guest[0]["summary_sha256"]
             assert coverage["trace_sha256"] == guest[2]["trace_file_sha256"]
         guest_rebase_report(*guest, rebase_device_input(args.proof, guest[0], guest[2]),
-                            guest_rebase_read_phases(args.proof, guest[1], coverage))
+                            guest_rebase_read_phases(args.proof, guest[1], coverage, profile))
     elif args.kind == "cache-scale-rebase":
         scale_rebase_report(scale_rebase_input(args.proof))
     elif args.kind == "guest-upload-wal":
@@ -1843,9 +1864,12 @@ if __name__ == "__main__":
         if args.cache_proof is None:
             parser.error("--cache-proof is required for pr-summary")
         pr_summary(args.proof, args.cache_proof)
-    elif args.kind == "pr-rebase-summary":
-        rebase_pr_summary(cache_input(args.proof, "cache-rebase"),
-                          guest_rebase_input(args.guest_proof) if args.guest_proof else None)
+    elif args.kind in ("pr-rebase-summary", "pr-publish-release-summary"):
+        revised = args.kind == "pr-publish-release-summary"
+        cache_kind = "cache-publish-release" if revised else "cache-rebase"
+        revisions = (REBASE_PERF, PUBLISH_RELEASE) if revised else (REBASE_BASE, REBASE_PERF)
+        rebase_pr_summary(cache_input(args.proof, cache_kind),
+                          guest_rebase_input(args.guest_proof, revisions) if args.guest_proof else None)
     elif args.kind == "warmup-page":
         if args.site_page is None:
             parser.error("--site-page is required for warmup-page")
