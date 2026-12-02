@@ -97,6 +97,12 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 每窗校验真实进程角色、端点数量、实际请求端点和后端退出收据。缓存写入分布按窗、后端、并发和首波／复用独立汇总。归约器以历史六窗原始样本验证了端点计数和波次边界。新测输入清单 SHA-256 为 `6b42e7e6ea2abd616551c4eaef17b7161cd8eb917edcac55286441a8cec9732d`。新测完成后用 `cache-scale-rebase` 入口生成 ECharts 与吞吐、p95、端点分布表。
 
+234 终态 `reduce=0`、队列 `verify=0`，六窗 15,552 次校验全部通过，结果清单 SHA-256 为 `c8f6be7c456e4430f6c7b8cb1091c42c5686a6b36e20eabd99b62147e11226d7`。并发 8 复用 4 MiB Put 里，元戎 1／2／4 实例吞吐 p50 为 1,943.00／2,152.46／2,279.25 MiB/s，Mooncake 为 1,584.23／1,681.40／1,823.46 MiB/s。四实例每侧客户端端点每窗各承接 24 次请求。增加实例时两侧总资源固定，吞吐依赖 API 与并发配置。 [扩容对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-scale-rebase)
+
+235 的 XFS 对照在执行探针前终止。`psql` 拒绝在 libpq DSN 中直接指定 `plan_cache_mode`，独立数据库已退出。239 使用同一个探针 ELF，`psql` 用 `PGOPTIONS` 设置通用计划，pgx 继续使用已校验的会话参数。239 等待 Guest 上传分段 238 退出后重测，输入清单 SHA-256 为 `47523265f45caa13568c8b9a8ac62ccbb589e59333334131073701df28f225d1`。
+
+236 终态 `verify=0`，回收 41 个历史 `gion6-*` 缓存，`/home` 可用量从 41,372,454,912 字节增加到 54,910,038,016 字节。根分区属于另一逻辑卷。回收后节点仍报告 `DiskPressure=True`。
+
 230 完成后，`cache-rebase` 生成 ECharts，`pr-rebase-summary` 从相同已验证收据生成 PR 的六行缓存对照。231 完成并校验后，向后者传入 `--guest-proof /home/worktrees/kyrmeta29/guest231-perf-rebase`，生成同时覆盖五项端到端和六项缓存读写的表格。使用历史完整收据验证了两个模式的渲染。
 
 ### 4 MiB 单并发写入外键对照
