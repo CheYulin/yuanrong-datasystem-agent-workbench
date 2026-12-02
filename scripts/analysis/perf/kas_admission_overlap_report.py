@@ -738,6 +738,7 @@ def guest_rebase_report(result, summary, upload, witnesses, device=None, read_ph
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">社区主线重放后的 Guest 端到端对照</h4>
 <p>40 对交替试次，两版各 20 对。同一对使用同一编排器、Firecracker 和输入制品。每个后端部署 1 个 12 GiB 数据实例，元戎另外部署 Coordinator 和 PostgreSQL 各 1 个。目录使用同步提交和 8 条空闲连接。两版分别观测到 {maps[0]} 和 {maps[1]} 个匹配的共享 memfd，240 次 4 MiB 读回均通过内容校验。</p>
+<p>本地读取使用 SDK 借用缓冲时，数据来自 worker 与 SDK 的共享映射。<code>ReadAt</code> 将所需范围复制到调用方缓冲区。满足本地缓存条件的 4 MiB 文件分片可直接读入 SDK 可写缓冲区，目录确认登记后才发布。Guest 的虚机、文件服务和传输另计。</p>
 {chart(anchor,data,"复用前端恢复至完整读回",(REBASE_BASE,REBASE_PERF))}
 {table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选减 Mooncake p95 差值 95% 区间"),rows)}
 <p>每格为元戎 / 同窗 Mooncake。区间对完整 ABBA 块重抽样，保持后端配对与先后顺序。Firecracker 创建快照包含于编排器准备，阶段分位数独立计算。</p>
