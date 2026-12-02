@@ -764,6 +764,53 @@ def guest_rebase_report(result, summary, upload, witnesses, device=None, read_ph
 </section>''')
 
 
+def guest_upload_wal_report(root, probe):
+    assert (root / "terminal").read_text().strip() == "bench=0 cleanup=0"
+    assert (root / "controller-terminal").read_text().strip() == "verify=0"
+    assert (probe / "reduction-terminal").read_text().strip() == "verify=0"
+    verify(root, "results.sha256")
+    verify(probe, "reduction-results.sha256")
+    phases = read(probe, "wal-phases.json")
+    assert phases["status"] == "PASS"
+    assert phases["stages_sha256"] == sha256((root / "summary-stages.json").read_bytes()).hexdigest()
+    assert phases["kernel_sha256"] == sha256((probe / "events.log").read_bytes()).hexdigest()
+    stages = read(root, "summary-stages.json")
+    assert stages["diagnostic_only"] and stages["verified_4mib_reads"] == 48 and stages["snapshot_count"] == 16
+    observed = {row["pair"]: row for row in phases["rows"]}
+    assert len(observed) == phases["covered_pairs"]
+    assert not set(observed).intersection(phases["before_probe"])
+    pairs = sorted(set(observed) | set(phases["before_probe"]))
+    assert pairs == list(range(1, 9))
+    uploads = {(row["pair"], row["provider"]): row for row in stages["rows"]}
+    assert len(uploads) == 16
+
+    durations = [[uploads[pair, side]["sync_upload_ns"] / 1e6 for side in SIDES] for pair in pairs]
+    upload_rows = [(f"第 {pair} 对", paired(durations[pair-1]), "覆盖" if pair in observed else "—") for pair in pairs]
+    sql_rows = []
+    for pair, row in observed.items():
+        assert [row[f"{side}_upload_ns"] / 1e6 for side in SIDES] == durations[pair-1]
+        name = row["last_artifact"]
+        for stage, label in (("admission", "初始登记"), ("publish", "发布")):
+            calls = row["catalog"][name][stage]
+            assert calls
+            fields = ("wall_ns", "wal_lock_ns", "wal_fdatasync_ns", "peer_fdatasync_during_wait_ns", "sql_executor_ns")
+            sql_rows.append((f"第 {pair} 对 · {name} · {label}",
+                             *(f'{sum(r.get(key,0) for r in calls)/1e6:,.2f}' for key in fields)))
+    anchor = "candidate-guest-rebase-upload-wal"
+    categories = [f"第 {pair} 对" for pair in pairs]
+    data = {"同步上传": {"耗时": series(durations)}}
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">Guest 同步上传的目录 SQL 与 WAL 等待</h4>
+<p>候选 <code>{REBASE_PERF[:7]}</code> 的诊断构建在两侧各 1 个数据实例上运行 8 对。48 次 4 MiB 读回和 16 个快照通过。WAL 探针覆盖元戎的 {len(observed)} 对，按请求、制品和 PostgreSQL 连接 PID 对齐。正式时延见<a href="#candidate-guest-perf-rebase">40 对对照</a>。</p>
+{chart(anchor,data,"同步上传",category_labels=categories)}
+{table(("试次", "同步上传 · 元戎 / Mooncake（ms）", "元戎 WAL 探针"), upload_rows)}
+<details><summary>元戎每对最后完成的制品</summary>
+{table(("制品与阶段（ms）", "SQL 墙钟", "WAL 锁等待", "本连接刷盘", "锁等待与其他连接刷盘重叠", "SQL 执行"), sql_rows)}
+<p>其他连接刷盘重叠时间包含在 WAL 锁等待内。多个制品并发，各制品的目录耗时不能直接相加。</p>
+</details>
+</section>''')
+
+
 def scale_rebase_input(root):
     bench = root / "matrix"
     assert (bench / "terminal").read_text().strip() == "reduce=0"
@@ -1736,12 +1783,13 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-startup", "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "pr-rebase-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "guest-upload-wal", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-startup", "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "pr-rebase-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
     parser.add_argument("--guest-proof", type=Path)
     parser.add_argument("--guest-read-context", type=Path)
+    parser.add_argument("--wal-proof", type=Path)
     parser.add_argument("--site-page", type=Path)
     args = parser.parse_args()
     if args.kind == "guest":
@@ -1768,6 +1816,10 @@ if __name__ == "__main__":
                             guest_rebase_read_phases(args.proof, guest[1], coverage))
     elif args.kind == "cache-scale-rebase":
         scale_rebase_report(scale_rebase_input(args.proof))
+    elif args.kind == "guest-upload-wal":
+        if args.wal_proof is None:
+            parser.error("--wal-proof is required for guest-upload-wal")
+        guest_upload_wal_report(args.proof, args.wal_proof)
     elif args.kind == "cache-startup":
         cache_startup_report(args.proof)
     elif args.kind == "cache-upload-fk":
