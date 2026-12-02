@@ -617,6 +617,7 @@ def rebase_device_input(root, result, upload):
 
 def guest_rebase_tail(device, upload):
     by_pair = {(r["pair"], r["provider"]): r for r in device["rows"]}
+    uploads = {(row["pair"], row["provider"]): row for row in upload["rows"]}
     assert len(by_pair) == len(device["rows"]) == len(upload["rows"]) == 2 * device["pairs"]
     for row in upload["rows"]:
         context = by_pair[row["pair"], row["provider"]]
@@ -638,11 +639,26 @@ def guest_rebase_tail(device, upload):
                    for value in ("util_pct", "write_await_ms")]
         rows.append((label, durations, *metrics))
     total = paired([by_pair[pair, side]["snapshot_ns"]/1e6 for side in SIDES])
+    upload_tails = sorted(candidates, key=lambda n: uploads[n, SIDES[0]]["sync_upload_ns"]
+                          - uploads[n, SIDES[1]]["sync_upload_ns"], reverse=True)[:5]
+    upload_rows = []
+    for trial in upload_tails:
+        stages = [uploads[trial, side] for side in SIDES]
+        context = [by_pair[trial, side]["upload"] for side in SIDES]
+        metrics = [" / ".join(f"{r[field]:,.2f}" if r["coverage"] == 1 else "—" for r in context)
+                   for field in ("util_pct", "write_await_ms")]
+        upload_rows.append((str(trial), paired([r["sync_upload_ns"]/1e6 for r in stages]),
+                            *(paired([r["artifacts_ns"][kind]/1e6 for r in stages])
+                              for kind in ("memfile-body", "rootfs-body", "metadata", "rootfs-header")), *metrics))
     return f'''<details><summary>候选快照差值最大的一对</summary>
 <p>第 {pair} 对快照 API 为 {total} ms。表中每格为元戎 / Mooncake。整盘数据来自同时间窗的一秒采样，覆盖不足的格留空。</p>
 {table(("阶段","耗时（ms）","整盘利用率（%）","整盘写等待（ms）"),rows)}
 {table(("编排器准备子阶段","耗时（ms）","前一段到本段的间隔（ms）"),prepare_rows(by_pair,pair))}
 <p>整盘采样表征与请求重叠的设备活动。上传跨度包含适配层与存储后端，目录同步单独取证。<a href="#candidate-cache-wal-scheduler-wait">目录 WAL 分段</a></p>
+</details>
+<details id="candidate-guest-upload-tail-pairs"><summary>同步上传差值最大的五对</summary>
+{table(("试次", "同步上传（ms）", "内存正文（ms）", "rootfs 正文（ms）", "元数据（ms）", "rootfs 头部（ms）", "整盘利用率（%）", "整盘写等待（ms）"), upload_rows)}
+<p>每格为元戎 / Mooncake。制品并发上传，表中各列会重叠。整盘一秒采样记录同窗活动，制品跨度还包含适配层、目录和后端调用。</p>
 </details>'''
 
 
