@@ -2,7 +2,7 @@
 
 import json
 import re
-from time import perf_counter_ns
+from time import monotonic, perf_counter_ns, sleep
 from uuid import UUID
 
 from e2b.sandbox_sync.filesystem.filesystem import ENVD_API_FILES_ROUTE
@@ -60,6 +60,29 @@ def correlate_file_read(measurements, records):
     if durations.keys() != expected:
         raise ValueError(f"missing completion timings: {', '.join(sorted(expected - durations.keys()))}")
     return {**measurements, "response_completion_ns": durations}
+
+
+def wait_for_file_read_completion(measurements, sandbox_id, guest_log, client_log, sandbox_log, *, timeout=8):
+    """Collect one read's completion receipts before stopping its Guest."""
+    request_id = measurements["file_timing_id"]
+    deadline = monotonic() + timeout
+    while True:
+        records = []
+        with guest_log.open() as lines:
+            for line in lines:
+                if request_id in line and line.endswith("\n"):
+                    record = json.loads(line)
+                    if record["file_timing_id"] == request_id:
+                        if record["instance_id"] != sandbox_id:
+                            raise ValueError("file timing event belongs to another Guest")
+                        records.append(record)
+        for role, path in (("client", client_log), ("sandbox", sandbox_log)):
+            with path.open() as lines:
+                records.extend(proxy_completion_records(
+                    (line for line in lines if request_id in line and line.endswith("\n")), role))
+        if len(records) >= 3 or monotonic() >= deadline:
+            return correlate_file_read(measurements, records)
+        sleep(0.1)
 
 
 def lab_server_timing(header_values):

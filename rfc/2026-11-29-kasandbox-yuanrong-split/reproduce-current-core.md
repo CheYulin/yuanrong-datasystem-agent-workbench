@@ -422,6 +422,8 @@ ssh "$host" "cd '$proof_root' && (cd guest && sha256sum -c proof.sha256) && (cd 
 
 envd 通过宿主编排器的 `/logs` 投递 JSON。隔离前端设置 `LOGS_COLLECTOR_ADDRESS` 为 `kas_guest_envd_timing_receiver.py PORT RECEIPTS` 输出的本机地址，接收器记录请求 ID、Guest ID 和 `serve_after_open_ns`。代理完成事件分别从前端 `proxy.log` 和 `orchestrator.log` 读取，解析器校验日志角色。天梯回环通过有效和无效请求、只保留诊断字段、JSON 与 Zap 控制台格式和三层关联。两侧先在 Guest 存活时收齐同一请求，再执行环境清理。
 
+212 的 `run-correlated.sh` 在 206 完成和构建校验后运行四对。每侧固定上述诊断 ELF、同一原版 Firecracker、1 个数据实例和 12 GiB 容量，沿用 24 个输入对象、XFS 空模板缓存、8 条目录空闲连接和同步提交。人工计时区间结束后再等待同一 UUID 的三层日志，检查 envd 日志的 Guest ID 后清理。已在天梯验证延迟投递、错 Guest 和缺失日志三种情况。控制器清单 SHA-256 为 `989973cd953dc9b0b67aaf0df42f7c228112e990c86e67668a07f4a57cd35de8`，Guest 读回脚本清单为 `005da1e57f1e77e6a6b51a415762de7e93299acb5dffff5fff61fc5a1161466a`。结束后要求 `diagnostic-terminal=verify=0`、24 次完整读回、16 次缓存回收及 `diagnostic-results.sha256`；分组只报中位数和最大值。
+
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
 ## 早期归档与薄接入静态复建
