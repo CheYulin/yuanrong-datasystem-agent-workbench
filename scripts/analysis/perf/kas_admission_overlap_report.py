@@ -1436,6 +1436,44 @@ def pr_summary(guest_root, cache_root):
     print("\n".join(lines))
 
 
+def rebase_pr_summary(cache, guest=None):
+    """Format the current candidate's paired latency evidence for the PR."""
+    page = "https://yche.me/ops/kasandbox-pr258-split-20261129.html"
+    lines = [f"#### 主线性能候选 `{REBASE_PERF[:7]}`", "",
+             "缓存每侧 4 实例，同配置四窗 13,056 次字节校验通过。目录使用 8 条空闲连接和同步提交。"]
+    if guest is not None:
+        lines.append("Guest 每侧 1 实例，40 对端到端试次、240 次 4 MiB 读回均正确，两版均观察到共享 memfd。")
+    lines += ["", "| 场景 | 元戎 p50/p95 ms | Mooncake p50/p95 ms | p95 差 95% 区间 ms |",
+              "| --- | ---: | ---: | ---: |"]
+
+    def add(name, yr, mc, interval):
+        low, high = interval
+        lines.append(f"| {name} | {yr[0]:.2f}/{yr[1]:.2f} | {mc[0]:.2f}/{mc[1]:.2f} | [{low:+.2f}, {high:+.2f}] |")
+
+    if guest is not None:
+        result, summary, upload, _ = guest
+        cohorts = {row["case"]: row["cohorts"]["borrowed"] for row in result["comparisons"]}
+        effects = guest_p95_effects(summary, upload)
+        for label, case, field in GUEST_CASES:
+            statistics = cohorts[case][field]
+            values = [(statistics[side]["p50_ms"], statistics[side]["p95_ms"]) for side in SIDES]
+            delta, lo, hi = effects[label]["candidate"]
+            assert abs(delta - values[0][1] + values[1][1]) < .001
+            add(label, *values, (lo, hi))
+    rows = {(r["blob_kib"], r["concurrency"], r["phase"]): r for r in cache["rows"]}
+    assert len(rows) == 6
+    for size, concurrency, case in CACHE_CASES:
+        for phase, phase_label in (("first_wave", "首波"), ("reused_context", "复用")):
+            row = rows[size, concurrency, phase]
+            vals = [row["groups"][group]["latency_ms"] for group in ("yuanrong_prewarm", "mooncake_prewarm_windows")]
+            add(f"{case} · {phase_label}", *((v["p50"], v["p95"]) for v in vals),
+                row["call_latency_paired_95_ms"]["direct_minus_concurrent_mooncake"]["p95"])
+    lines += ["", f"[缓存四窗与吞吐]({page}#candidate-cache-community-rebase)"]
+    if guest is not None:
+        lines[-1] += f" · [Guest 与分段]({page}#candidate-guest-perf-rebase)"
+    print("\n".join(lines))
+
+
 class PageIndex(HTMLParser):
     def __init__(self, source):
         super().__init__()
@@ -1502,10 +1540,11 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "pr-rebase-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
+    parser.add_argument("--guest-proof", type=Path)
     parser.add_argument("--site-page", type=Path)
     args = parser.parse_args()
     if args.kind == "guest":
@@ -1538,6 +1577,9 @@ if __name__ == "__main__":
         if args.cache_proof is None:
             parser.error("--cache-proof is required for pr-summary")
         pr_summary(args.proof, args.cache_proof)
+    elif args.kind == "pr-rebase-summary":
+        rebase_pr_summary(cache_input(args.proof, "cache-rebase"),
+                          guest_rebase_input(args.guest_proof) if args.guest_proof else None)
     elif args.kind == "warmup-page":
         if args.site_page is None:
             parser.error("--site-page is required for warmup-page")
