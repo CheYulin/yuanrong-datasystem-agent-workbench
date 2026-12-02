@@ -14,13 +14,18 @@ READY_STAGES = ("factory_ns", "input_generate_ns", "input_hash_ns", "input_file_
 
 def last_ready(path, expected_hash, startup):
     """Use the endpoint whose ready event completes each observed group."""
-    observed, latest = defaultdict(dict), {}
+    observed, latest, selected = defaultdict(dict), {}, {}
     with path.open() as source:
         for row in map(json.loads, source):
-            if row["event"] not in ("ready", "group_startup") or row.get("case") != "blob_put":
+            if row["event"] not in ("ready", "group_startup", "sample") or row.get("case") != "blob_put":
                 continue
             group = (row["backend"], row["global_concurrency"], row["trial"])
             assert group in startup and row["instances"] == row["client_endpoint_processes"] == 4
+            if row["event"] == "sample":
+                if row["reader_phase"] == "first_wave":
+                    assert row["ok"] and group in latest and group not in selected
+                    selected[group] = row["endpoint_id"]
+                continue
             if row["event"] == "ready":
                 assert row["action"] == "worker" and row["payload_sha256"] == expected_hash
                 assert row["endpoint_id"] not in observed[group] and group not in latest
@@ -31,7 +36,9 @@ def last_ready(path, expected_hash, startup):
                 assert all(value >= 0 for value in stages) and sum(stages) <= startup[group]
                 latest[group] = dict(factory=stages[0], benchmark_input=sum(stages[1:4]), handles=stages[4],
                                      remaining=startup[group]-sum(stages), input_hash=stages[2])
-    assert set(latest) == set(observed) == set(startup)
+    assert set(latest) == set(observed) == set(startup) == set(selected)
+    for group, endpoint in selected.items():
+        latest[group]["selected_factory"] = observed[group][endpoint][0]
     return latest
 
 
@@ -63,7 +70,7 @@ def measure(root):
     selected, = [r for r in reduced["rows"] if r["blob_kib"] == 4096 and r["phase"] == "first_wave"]
     samples = {k: [] for k in ("startup", "api", "startup_plus_first_wave")}
     table = {}
-    ready_table = {}
+    ready_table, selected_factory = {}, {}
     for name, side, indices in groups:
         current = {metric: [] for metric in samples}
         preparation = defaultdict(list)
@@ -81,6 +88,7 @@ def measure(root):
                 for stage, elapsed in ready[index][tag[:-1]].items():
                     preparation[stage].append(elapsed/1e6)
         table[name] = {metric: loader["stats"](values) for metric, values in current.items()}
+        selected_factory[name] = loader["stats"](preparation.pop("selected_factory"))
         ready_table[name] = {stage: loader["stats"](values) for stage, values in preparation.items()}
         assert table[name]["api"] == selected["groups"][name]["latency_ms"]
         assert table[name]["startup_plus_first_wave"] == selected["groups"][name]["startup_plus_api_wave_ms"]
@@ -90,7 +98,7 @@ def measure(root):
                  for metric, values in samples.items()}
     return {"status": "PASS", "pairs_per_arm": 2*count, "source": reduced["source"],
             "window_sha256": reduced["windows_sha256"], "groups": table, "paired_95_ms": intervals,
-            "last_ready_endpoint_ms": ready_table}
+            "last_ready_endpoint_ms": ready_table, "selected_endpoint_factory_ms": selected_factory}
 
 
 if __name__ == "__main__":

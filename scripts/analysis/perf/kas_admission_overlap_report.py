@@ -549,6 +549,10 @@ def cache_startup_report(proof):
                          ("remaining", "组启动剩余时间")):
         assert all(side[field]["n"] == 96 for side in ready)
         preparation.append((label, *(paired([side[field][q] for side in ready]) for q in ("p50", "p95"))))
+    selected = [report["selected_endpoint_factory_ms"][group] for group in groups[1]]
+    assert all(side["n"] == 96 for side in selected)
+    selected_p50 = paired([side["p50"] for side in selected])
+    selected_p95 = paired([side["p95"] for side in selected])
     anchor = "candidate-cache-client-startup"
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">4 MiB 单并发的客户端启动与首波写入</h4>
@@ -559,6 +563,7 @@ def cache_startup_report(proof):
 <details><summary>客户端就绪前的初始化分段</summary>
 <p>每组取控制器最后收到 Ready 的端点。组启动剩余时间包含进程启动、组调度与控制器接收等未独立计时的部分。各行分别计算分位数。</p>
 {table(("候选初始化阶段（ms）","p50 元戎 / Mooncake","p95 元戎 / Mooncake"),preparation)}
+<p>实际承载单并发请求的客户端端点，Provider 初始化 p50 为 {selected_p50} ms，p95 为 {selected_p95} ms。整个客户端组的计时包含等待四个端点就绪。</p>
 <p>两侧验证器都在计时 API 之前生成相同载荷、计算 SHA-256 并落入临时输入文件。此处的 SHA-256 来自验证器，后端写入配置中的可选载荷校验关闭。</p>
 </details>
 </section>''')
