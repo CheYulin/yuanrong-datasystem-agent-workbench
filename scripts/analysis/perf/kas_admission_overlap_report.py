@@ -872,6 +872,52 @@ def catalog_flush_report(root):
 </section>''')
 
 
+def guest_snapshot_detail_report(root):
+    """Render the additional envd and snapshot timings from the verified trace."""
+    assert (root / "diagnostic-terminal").read_text().strip() == "verify=0"
+    assert (root / "run-terminal").read_text().strip() == "bench=0 cleanup=0"
+    verify(root, "snapshot-detail.sha256", "diagnostic-results.sha256")
+    snapshot = read(root, "snapshot-detail.json")
+    correlation = read(root, "correlation-summary.json")
+    assert snapshot["status"] == correlation["status"] == "PASS"
+    assert correlation["diagnostic_only"] and correlation["readbacks"] == 24 and snapshot["pairs"] == 4
+    assert correlation["source"] == PARALLEL_WARMUP
+    assert snapshot["trace_sha256"] == sha256((root / "spans.jsonl").read_bytes()).hexdigest()
+    rows = snapshot["rows"]
+    assert len(rows) == 8
+    stages = (
+        ("快照 API", "snapshot_ns"), ("编排器快照准备", "preparation_ns"),
+        ("Firecracker 创建快照", "create_vmm_ns"), ("导出内存差量", "memory_export_ns"),
+        ("处理 rootfs 差量", "rootfs_process_ns"), ("本地元数据写入", "local_metadata_ns"),
+        ("envd 进入处理至 open 前", "before_open_ns"), ("envd 用户查询", "user_lookup_ns"),
+        ("envd 路径解析", "path_resolution_ns"), ("envd stat", "stat_ns"),
+    )
+    data, cells = {}, []
+    for title, key in stages:
+        vals = [[snapshot["groups"][side][key][metric] for side in SIDES] for metric in ("p50_ms", "max_ms")]
+        for side_index, side in enumerate(SIDES):
+            subset = [row for row in rows if row["provider"] == side]
+            assert {row["pair"] for row in subset} == {1, 2, 3, 4}
+            assert (vals[0][side_index], vals[1][side_index]) == (
+                median(row[key] for row in subset) / 1e6, max(row[key] for row in subset) / 1e6,
+            )
+        data[title] = {"时延": series(vals)}
+        cells.append((title, paired(vals[0]), paired(vals[1])))
+    cold = {r["provider"]: r["metrics"]["file_read_ns"]["p50_ms"] for r in correlation["rows"]
+            if r["phase"] == "written_snapshot_readback"}
+    yr_tail, mc_tail = (max((row for row in rows if row["provider"] == side),
+                            key=lambda row: row["snapshot_ns"]) for side in SIDES)
+    anchor = "candidate-guest-snapshot-detail"
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">Guest 冷读与快照准备细分</h4>
+<p>延续三层诊断的配置和 4 对请求。24 次字节校验、同请求 UUID 关联及共享 memfd 核对通过。新快照空缓存文件请求 p50 为 {paired([cold[side] for side in SIDES])} ms。envd 在 open 前为 {paired(data["envd 进入处理至 open 前"]["时延"]["pairs"][0])} ms，此轮快慢方向与上一轮相反。</p>
+<p>元戎第 {yr_tail["pair"]} 对的快照 API 用时 {yr_tail["snapshot_ns"]/1e6:,.2f} ms，其中本地元数据写入 {yr_tail["local_metadata_ns"]/1e6:,.2f} ms。Mooncake 第 {mc_tail["pair"]} 对 API 用时 {mc_tail["snapshot_ns"]/1e6:,.2f} ms，其中 Firecracker 创建快照 {mc_tail["create_vmm_ns"]/1e6:,.2f} ms。本地元数据跨度包含序列化、写入和同步落盘，Firecracker 跨度包含创建接口等待。</p>
+<p>各阶段的最大值可能来自不同试次。envd 的子阶段包含在 open 前；Firecracker、内存、rootfs 和元数据在快照准备之内。</p>
+{chart(anchor, data, "本地元数据写入", category_labels=("p50", "最大值"))}
+{table(("阶段", "元戎 / Mooncake p50（ms）", "元戎 / Mooncake 最大值（ms）"), cells)}
+</section>''')
+
+
 def prepare_rows(devices, pair):
     samples = [devices[pair, side] for side in SIDES]
     timelines = [sample["preparation_timeline"] for sample in samples]
@@ -1103,7 +1149,7 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-firecracker", "cache", "cache-warmup", "cache-publication", "cache-c1-wal", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-firecracker", "cache", "cache-warmup", "cache-publication", "cache-c1-wal", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -1115,6 +1161,8 @@ if __name__ == "__main__":
         guest_http_report(*guest_http_input(args.proof))
     elif args.kind == "guest-correlated-http":
         guest_correlated_report(args.proof)
+    elif args.kind == "guest-snapshot-detail":
+        guest_snapshot_detail_report(args.proof)
     elif args.kind == "guest-firecracker":
         firecracker_report(args.proof)
     elif args.kind == "cache-c1-wal":
