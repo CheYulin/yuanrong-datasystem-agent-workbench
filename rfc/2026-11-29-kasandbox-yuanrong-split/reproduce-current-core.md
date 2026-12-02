@@ -18,6 +18,14 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 224 在 223 门禁通过后，在 `/home/worktrees/kas-guest-rebase-build224` 使用固定 consumer 和 SDK 构建，外置 modfile 精确选择 `5990416:storage-yr`，核对 module owner、链接和运行中 ELF。在 `/home/worktrees/kas-full-guest224` 从同一固定提交运行最新 `start.sh --skip-install test-e2e --all`，使用 E2B SDK 2.50.0、一个元戎 worker、独立目录和真实 Firecracker。验证当前上游的套件、资源回收及原前端恢复。构建和 Guest 输入清单 SHA-256 分别为 `3e63c69681e4b624fd102301d286154b53c9872f0704c25ff6465c3a8e4609bc` 与 `29de38357721f1b7630561c03004ca02f0015e9084ba3bc22de5cb09d4c8030b`。
 
+224 完整执行 116 项，113 项通过、3 项失败。PRC-010 与 PRC-011 恢复后在 `/tmp` 读不到标记；PRC-015 使用原数据面对象发起命令时返回 Sandbox not found。LSB-005 元数据查询本轮通过。实际捕获 71 个 Firecracker 进程及 16 个 SDK / worker 共享 memfd 匹配。53 项登记资源全部清理，配额和原前端恢复。控制器终态 `run=1 cleanup=0`。原始结果在 224 的 `suite/results/20261202-140004-c682d1/result.json`，核对清单在 228 的 `stock-evidence.sha256`。
+
+226 将验证器修复独立记录为 `9391b77532872777cc73c6f22aca2356e31df4b1`，只改两份测试文件。保留 116 个用例标识，优先使用 Sandbox v1 的 `autoResume.enabled`，保留旧模式回退。filesystem 恢复使用 `/var/tmp` 并验证精确内容，LSB-005 移到 120 秒 fixture 创建之后。独立验证通过，覆盖请求 payload、marker 缺陷回归和用例顺序。228 使用该验证器和 224 **同一 ELF** 再跑 `start.sh --skip-install test-e2e --all`，核对三项失败各自的终态、完整清理和共享映射。228 输入清单 SHA-256 为 `e134dba25bf7671c772dfbd8f2cb52b7ba6ce096dd4d07cfaca3759852ed4742`。[验证器分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/guest-validator-sandbox-v1-dec02)
+
+### 性能候选重放
+
+将 `610861b` 的性能提交重放到 `5990416`，得到 `38444389fc488fc7150e31b3dcb676b907101f75`。7 个非合并补丁全等，保留合并提交。相对 5990416 修改 7 个已有 `storage-yr` 文件，相对社区基线仍为同一组 29 个文件。最终 `storage-yr` 树 `fe60744af6727fc16634ed5cfba25ac0d04cbd45` 与 610861b 相同。227 官方单测、15 个真实 PostgreSQL race 用例和原生 SDK 模块 race 全部通过，结果清单 SHA-256 为 `dfc4f19ac636768b52dee0503cb88c1eddf7d379f8fce526d837be6df3b53e21`。229 等 228 环境恢复后从候选精确源码重新链接同一个消费端，报告中继续注明已有性能数据对应的原始 610861b 构建。[性能重放分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-perf-rebase-66ed085)
+
 ### 4 MiB 单并发写入外键对照
 
 在 `/home/worktrees/kas-cache-upload-fk222/bench` 使用同一个 `610861b` ELF 做四窗交替对照。两侧各部署四个实例，每波使用一个实例。PostgreSQL 使用同步提交、fdatasync、fsync 和完整页写入。候选库仅去除上传表到命名空间的直接外键，保留复合外键链。每窗执行正常上传与跨命名空间拒绝探针，四窗共 768 次写后读回通过，清单 SHA-256 为 `a06aff522c0f1fa2127264c6fe456d50e513ec3d4f54dd1cd1ea28019cdf1855`。
