@@ -49,6 +49,10 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 233 已在 `/home/worktrees/kas-c1-xfs-phases233` 排队，等待 232 清理和前端恢复后执行。在精确候选 `3844438` 上复用单并发 4 MiB 的 48 对、192 次内容校验，并记录 PostgreSQL 同线程进入 XFS、数据等待、XFS 日志强制写入和块层显式 flush 的子跨度。先验证目标内核符号和探针附着，之后只在该试验数据库的 WAL 同步窗口计时。子阶段可嵌套，异步设备工作也可能由其他线程执行。结果单列为诊断数据，不并入 230 的正式计时。输入清单 SHA-256 为 `aa0a520718a5fecc689ec8d4fd6713c0a80277f6fb50eae2ea8f152e38680ba9`。[WAL 调度等待表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-wal-scheduler-wait)
 
+### 发布提交与解锁的往返对照
+
+235 的探针在 `/home/worktrees/kas-publish-unlock235` 已离线构建。它从精确 `3844438` 导出真实发布、解锁 SQL 和 schema，在独立 PostgreSQL、同步提交、`fdatasync` 与通用计划下对照串行两次调用和一个 pgx Batch。批次按 `BEGIN → 发布 → COMMIT → 解锁` 执行。96 对交替试次在计时前提交完整登记，计时后由另一连接核对两把锁和已发布指针，并额外核对不完整清单从未发布。走私有 Unix socket，结果只刻画目录发布加解锁开销。控制器等待正式压测退出，输入清单 SHA-256 为 `c7b6d4e77a1955bdc106fce56cf96fb44c9a0f11bfe07dc183c228d32bb4cb21`。是否值得做产品候选，以该实测收益及失败、取消语义的后续验证为准。
+
 ### 1、2、4 实例复验
 
 234 已在 `/home/worktrees/kas-cache-scale-rebase234/matrix` 排队，等待 232 完成及 233 退出，并确认两轮都完成后端清理。精确源码 `3844438`、同一个验证器 ELF，按 1、2、4、4、2、1 实际重部署。两侧各保持 8 CPU、24 GiB 服务内存、12 GiB 载荷容量和同一客户端内存上限，元戎目录固定 2 CPU、8 条空闲连接、XFS、`fdatasync` 与同步提交。整组覆盖 Put、整读、4 KiB 与 4 MiB 范围读、Size、16 MiB 文件写，两个并发、首波与复用，共计划 15,552 次内容或长度校验。
