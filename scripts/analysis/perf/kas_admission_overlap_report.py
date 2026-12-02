@@ -646,7 +646,7 @@ def guest_rebase_tail(device, upload):
 </details>'''
 
 
-def guest_rebase_read_phases(root, summary):
+def guest_rebase_read_phases(root, summary, coverage=None):
     records = {(row["pair"], row["provider"], row["phase"]): row for row in summary["rows"]}
     suffixes = dict(zip(SIDES, ("yr", "mc")))
     for written in summary["snapshot_write"]:
@@ -668,6 +668,14 @@ def guest_rebase_read_phases(root, summary):
         assert 0 < sum(http[key] for key in fields[1:]) == http[fields[0]] <= row["file_read_ns"]
 
     selected = [pair for pair in pairs if summary["variant_by_pair"][str(pair)] == "borrowed"]
+    spans = {}
+    if coverage is not None:
+        spans = {(row["pair"], row["provider"], row["phase"]): row for row in coverage["rows"]}
+        assert len(spans) == len(coverage["rows"]) == 6 * len(selected)
+        assert set(spans) == {key for key in records if key[0] in selected}
+        for key, row in spans.items():
+            assert row["file_http"] == records[key]["file_http"]
+            assert 0 <= row["cache_span_union_ns"] <= row["post_create_pre_delete_ns"]
     stages, tails = [], []
     for case, label in HTTP_READ_CASES:
         def difference(pair, key):
@@ -675,7 +683,10 @@ def guest_rebase_read_phases(root, summary):
             return (yr - mc) / 1e6
 
         tail = max(selected, key=lambda pair: difference(pair, fields[0]))
-        tails.append((label, str(tail), *(f"{difference(tail, key):+,.2f}" for key in fields)))
+        tail_row = (label, str(tail), *(f"{difference(tail, key):+,.2f}" for key in fields))
+        if spans:
+            tail_row += (" / ".join(f'{spans[tail, side, case]["cache_span_union_ns"]/1e6:,.2f}' for side in SIDES),)
+        tails.append(tail_row)
         for key, stage in HTTP_READ_STAGES:
             samples = [sorted(records[pair, side, case]["file_http"][key] / 1e6 for pair in selected) for side in SIDES]
             stages.append((f"{label} · {stage}", paired([median(group) for group in samples]),
@@ -713,11 +724,16 @@ def guest_rebase_report(result, summary, upload, witnesses, device=None, read_ph
     reads = ""
     if read_phases is not None:
         stages, tails = read_phases
+        has_spans = len(tails[0]) == 7
+        tail_headers = ("读回场景", "试次", "文件请求 Δ", "准备 Δ", "响应头 Δ", "响应体与 SDK 返回 Δ")
+        if has_spans:
+            tail_headers += ("缓存读取覆盖 · 元戎 / Mooncake",)
+        scope = "缓存覆盖按同一 Guest 的 Create 返回至 Delete 开始之间的已上报读取跨度取并集。" if has_spans else ""
         reads = f'''<details id="candidate-guest-rebase-read-phases">
 <summary>Guest 文件读回的 HTTP 分段</summary>
 {table(("候选读回阶段（ms）", "p50 元戎 / Mooncake", "p95 元戎 / Mooncake"), stages)}
-{table(("读回场景", "试次", "文件请求 Δ", "准备 Δ", "响应头 Δ", "响应体与 SDK 返回 Δ"), tails)}
-<p>第二张表选取各场景中单对文件请求差值最大的一对，单位为 ms，正值表示元戎耗时更多。响应头等待和响应体包含 Guest 文件服务、传输以及下游分块读取，同一段可覆盖多项操作。</p>
+{table(tail_headers, tails)}
+<p>第二张表选取各场景中单对文件请求差值最大的一对，单位为 ms，正值表示元戎耗时更多。响应头等待和响应体包含 Guest 文件服务、传输以及下游分块读取，同一段可覆盖多项操作。{scope}</p>
 </details>'''
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">社区主线重放后的 Guest 端到端对照</h4>
@@ -1678,6 +1694,7 @@ if __name__ == "__main__":
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
     parser.add_argument("--guest-proof", type=Path)
+    parser.add_argument("--guest-read-context", type=Path)
     parser.add_argument("--site-page", type=Path)
     args = parser.parse_args()
     if args.kind == "guest":
@@ -1694,8 +1711,14 @@ if __name__ == "__main__":
         firecracker_report(args.proof)
     elif args.kind == "guest-rebase":
         guest = guest_rebase_input(args.proof)
+        coverage = None
+        if args.guest_read_context is not None:
+            coverage = json.loads(args.guest_read_context.read_bytes())
+            assert coverage["status"] == "PASS" and coverage["pairs"] == guest[0]["pairs"]
+            assert coverage["summary_sha256"] == guest[0]["summary_sha256"]
+            assert coverage["trace_sha256"] == guest[2]["trace_file_sha256"]
         guest_rebase_report(*guest, rebase_device_input(args.proof, guest[0], guest[2]),
-                            guest_rebase_read_phases(args.proof, guest[1]))
+                            guest_rebase_read_phases(args.proof, guest[1], coverage))
     elif args.kind == "cache-scale-rebase":
         scale_rebase_report(scale_rebase_input(args.proof))
     elif args.kind == "cache-startup":

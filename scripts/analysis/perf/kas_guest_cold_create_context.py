@@ -178,7 +178,7 @@ def replay_reused(run, logs):
     return {"summary_sha256": sha256(raw).hexdigest(), "pairs": selected, "rows": rows}
 
 
-def replay_http_tails(run, logs, completed_prefix, all_pairs=False):
+def replay_http_tails(run, logs, completed_prefix, all_pairs=False, profile_prefix="gion201"):
     raw = (run / "summary.json").read_bytes()
     summary = json.loads(raw)
     count = summary["pairs_complete"]
@@ -193,7 +193,7 @@ def replay_http_tails(run, logs, completed_prefix, all_pairs=False):
     raw_files, profile_owners = {}, {}
     for trial in candidates:
         for side, suffix in SIDES.items():
-            profile = f"gion201-{trial:02d}-{suffix}"
+            profile = f"{profile_prefix}-{trial:02d}-{suffix}"
             restored = json.loads((run / f"{profile}-restore.json").read_bytes())
             assert tuple(r["phase"] for r in restored) == HTTP_CASES[:2]
             for r in restored:
@@ -202,7 +202,7 @@ def replay_http_tails(run, logs, completed_prefix, all_pairs=False):
                 raw_files[trial, side, r["phase"]] = (profile, r)
             (cold,) = json.loads((run / f"{profile}-write-verify.json").read_bytes())
             assert cold["phase"] == HTTP_CASES[2] and cold["complete_ns"] == snapshots[trial, side]["cold_restore_ns"]
-            cold_profile = f"gion201-{trial:02d}-verify-{suffix}"
+            cold_profile = f"{profile_prefix}-{trial:02d}-verify-{suffix}"
             raw_files[trial, side, cold["phase"]] = (cold_profile, cold)
             written = json.loads((run / f"{profile}-written.json").read_bytes())
             assert written["snapshot_ns"] == snapshots[trial, side]["snapshot_ns"]
@@ -286,7 +286,7 @@ if __name__ == "__main__":
     selection.add_argument("--pair", type=int)
     selection.add_argument("--reused-file", action="store_true")
     selection.add_argument("--http-tails", action="store_true")
-    parser.add_argument("--profile-prefix", default="gion190", help="run identifier for cold Create replay")
+    parser.add_argument("--profile-prefix", help="run identifier for cold Create or HTTP readback replay")
     parser.add_argument("--completed-prefix", action="store_true", help="inspect completed pairs before the HTTP run ends")
     parser.add_argument("--all-pairs", action="store_true", help="match every candidate pair for the HTTP readback cases")
     args = parser.parse_args()
@@ -295,9 +295,10 @@ if __name__ == "__main__":
     if args.all_pairs and not args.http_tails:
         parser.error("--all-pairs requires --http-tails")
     if args.http_tails:
-        result = replay_http_tails(args.run, args.logs, args.completed_prefix, args.all_pairs)
+        result = replay_http_tails(args.run, args.logs, args.completed_prefix, args.all_pairs,
+                                   args.profile_prefix or "gion201")
     elif args.reused_file:
         result = replay_reused(args.run, args.logs)
     else:
-        result = replay(args.run, args.logs, args.pair, args.profile_prefix)
+        result = replay(args.run, args.logs, args.pair, args.profile_prefix or "gion190")
     print(json.dumps(result, indent=2, sort_keys=True))
