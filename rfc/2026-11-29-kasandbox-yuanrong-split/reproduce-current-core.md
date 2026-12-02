@@ -14,9 +14,20 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 当前 PR 源 `54e5d8b92e9e257e8e579bb8863637a0527358c9` 基于社区 `199dcfb`。社区 master 更新到 `66ed08500ab259b4b813c4c10f297eb5d595a89d` 后，在独立 worktree 运行 `git rebase --rebase-merges --onto 66ed085 199dcfb`，得到 `5990416b55b10f6ac549c231580e5a59a81be527`。24 个非合并提交的 range-diff 全等，重新生成 3 个合并，仍为 27 个提交。变更路径与 PR 的 29 项逐一相同，`storage-yr/` 树 ID、Helm、`deploy/.env` 及官方单测入口均与 PR 源一致。部署 README 自动合入上游用户指南链接。
 
-223 在 `/home/worktrees/kas-pr300-rebase-223` 等待 222 后执行官方 `run-ut.sh -p storage-yr`、真实 PostgreSQL 目录 race、原生 SDK race、16 个 Helm 配置断言和两份 DaemonSet 的服务端严格 dry-run。针对上游校验器增加下载读取期间本地文件被创建、显式覆盖及全新文件三种入口验证。源码 bundle SHA-256 为 `66e3acfe29f7cc4f7679f52e571de67cc95654dee713945222c7907dbe3bde8a`，门禁等待同机缓存实验进程及其服务退出后启动，校验独立执行。当前输入清单 SHA-256 为 `249e4c0abf12c765fddaba3a9d6479815d36cab2854177caba7e28c8dfb5429a`。结果以独立运行收据为准。[个人 fork 重放分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-rebase-66ed085)
+223 在 `/home/worktrees/kas-pr300-rebase-223` 完成并通过官方 `run-ut.sh -p storage-yr`、真实 PostgreSQL 目录 race、原生 SDK race、16 个 Helm 配置断言和两份 DaemonSet 的服务端严格 dry-run。针对上游校验器增加下载读取期间本地文件被创建、显式覆盖及全新文件三种入口验证。源码 bundle SHA-256 为 `66e3acfe29f7cc4f7679f52e571de67cc95654dee713945222c7907dbe3bde8a`，门禁等待同机缓存实验进程及其服务退出后启动，校验独立执行。当前输入清单 SHA-256 为 `249e4c0abf12c765fddaba3a9d6479815d36cab2854177caba7e28c8dfb5429a`。终态为 `verify=0 cleanup=0`，`evidence.sha256` 全部通过复核。[个人 fork 重放分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-rebase-66ed085)
 
-224 待 223 门禁通过后，在 `/home/worktrees/kas-guest-rebase-build224` 使用固定 consumer 和 SDK 构建，外置 modfile 精确选择 `5990416:storage-yr`，核对 module owner、链接和运行中 ELF。在 `/home/worktrees/kas-full-guest224` 从同一固定提交运行最新 `start.sh --skip-install test-e2e --all`，使用 E2B SDK 2.50.0、一个元戎 worker、独立目录和真实 Firecracker。验证当前上游的套件、资源回收及原前端恢复。构建和 Guest 输入清单 SHA-256 分别为 `3e63c69681e4b624fd102301d286154b53c9872f0704c25ff6465c3a8e4609bc` 与 `29de38357721f1b7630561c03004ca02f0015e9084ba3bc22de5cb09d4c8030b`。
+224 在 223 门禁通过后，在 `/home/worktrees/kas-guest-rebase-build224` 使用固定 consumer 和 SDK 构建，外置 modfile 精确选择 `5990416:storage-yr`，核对 module owner、链接和运行中 ELF。在 `/home/worktrees/kas-full-guest224` 从同一固定提交运行最新 `start.sh --skip-install test-e2e --all`，使用 E2B SDK 2.50.0、一个元戎 worker、独立目录和真实 Firecracker。验证当前上游的套件、资源回收及原前端恢复。构建和 Guest 输入清单 SHA-256 分别为 `3e63c69681e4b624fd102301d286154b53c9872f0704c25ff6465c3a8e4609bc` 与 `29de38357721f1b7630561c03004ca02f0015e9084ba3bc22de5cb09d4c8030b`。
+
+### 4 MiB 单并发写入外键对照
+
+在 `/home/worktrees/kas-cache-upload-fk222/bench` 使用同一个 `610861b` ELF 做四窗交替对照。两侧各部署四个实例，每波使用一个实例。PostgreSQL 使用同步提交、fdatasync、fsync 和完整页写入。候选库仅去除上传表到命名空间的直接外键，保留复合外键链。每窗执行正常上传与跨命名空间拒绝探针，四窗共 768 次写后读回通过，清单 SHA-256 为 `a06aff522c0f1fa2127264c6fe456d50e513ec3d4f54dd1cd1ea28019cdf1855`。
+
+| 场景 | 保留外键 p95 元戎 / Mooncake（ms） | 移除外键 p95 元戎 / Mooncake（ms） |
+| --- | ---: | ---: |
+| 首波 | 15.88 / 15.52 | 15.45 / 15.68 |
+| 复用 | 10.05 / 9.64 | 9.85 / 10.57 |
+
+移除外键的元戎首波 p95 配对差值 95% 区间为 −1.57 到 −0.16 ms，复用 p95 区间为 −0.85 到 +2.77 ms，复用 p99 区间为 +0.16 到 +2.64 ms。保留现有约束。[可交互图表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-upload-namespace-fk)
 
 ## 当前文件范围
 

@@ -827,32 +827,30 @@ def guest_correlated_report(root):
 </section>''')
 
 
-def wal_sync_report(root):
-    """Render the same-source WAL synchronization comparison."""
+def put_4mib_windows(root, variants):
+    """Verify that paired 4 MiB windows executed the same client binary."""
     assert (root / "terminal").read_text().strip() == "verify=0"
     verify(root, "results.sha256")
     report = read(root, "summary.json")
     raw = (root / "windows.jsonl").read_bytes()
     assert report["windows_sha256"] == sha256(raw).hexdigest()
     assert report["status"] == "PASS" and report["samples"] == 768 and report["windows"] == 4
-    methods = ("fdatasync", "open_datasync")
-    assert report["source"] == dict.fromkeys(methods, PUBLICATION_LOCK)
-    assert report["pool_min_idle_by_variant"] == dict.fromkeys(methods, 8)
+    assert report["source"] == dict.fromkeys(variants, PUBLICATION_LOCK)
+    assert report["pool_min_idle_by_variant"] == dict.fromkeys(variants, 8)
     windows = [json.loads(line) for line in raw.splitlines()]
-    assert [w["variant"] for w in windows] == [methods[0], methods[1], methods[1], methods[0]]
-    binaries, wal_rows = set(), []
-    for index, window in enumerate(windows, start=1):
+    assert [w["variant"] for w in windows] == [variants[0], variants[1], variants[1], variants[0]]
+    binaries = set()
+    for window in windows:
         w, = window["measurements"]
         assert w["source"] == PUBLICATION_LOCK and w["samples"] == 192 and w["instances"] == 4
         assert w["blob_kib"] == 4096 and w["pool_min_idle_conns"] == 8
-        assert w["settings"]["sync_method"] == window["variant"]
         assert all(w["settings"][k] == "on" for k in ("fsync", "commit", "full_page_writes"))
         binaries.add(w["binary_sha256"])
-        wal = w["wal_delta"]
-        wal_rows.append((f"第 {index} 窗 · {window['variant']}", str(wal["write_calls"]), str(wal["sync_calls"]),
-                         f"{wal['write_ms']:.2f}", f"{wal['sync_ms']:.2f}"))
     assert len(binaries) == 1
-    rows = {r["phase"]: r for r in report["rows"]}
+    return windows, {r["phase"]: r for r in report["rows"]}
+
+
+def put_4mib_latency_rows(rows, variants):
     phases = {"first_wave": "4 MiB 写入 · 并发 1 · 首波", "reused_context": "4 MiB 写入 · 并发 1 · 复用"}
     assert set(rows) == set(phases)
     table_rows, data = [], {}
@@ -861,7 +859,7 @@ def wal_sync_report(root):
         assert row["blob_kib"] == 4096 and row["concurrency"] == 1
         groups = row["groups"]
         stages = [[groups[f"yuanrong_{method}"]["latency_ms"],
-                   groups[f"mooncake_{method}_windows"]["latency_ms"]] for method in methods]
+                   groups[f"mooncake_{method}_windows"]["latency_ms"]] for method in variants]
         assert all(stat["n"] == 96 for pair in stages for stat in pair)
         data[label] = {q: series([[stat[q] for stat in pair] for pair in stages]) for q in ("p50", "p95", "p99")}
         base, other = data[label]["p95"]["pairs"]
@@ -869,6 +867,21 @@ def wal_sync_report(root):
         own_low, own_high = row["call_latency_paired_95_ms"]["direct_minus_baseline"]["p95"]
         table_rows.append((label, paired(base), paired(other), f"[{low:+.2f}, {high:+.2f}]",
                            f"[{own_low:+.2f}, {own_high:+.2f}]"))
+    return phases, table_rows, data
+
+
+def wal_sync_report(root):
+    """Render the same-source WAL synchronization comparison."""
+    methods = ("fdatasync", "open_datasync")
+    windows, rows = put_4mib_windows(root, methods)
+    wal_rows = []
+    for index, window in enumerate(windows, start=1):
+        w, = window["measurements"]
+        assert w["settings"]["sync_method"] == window["variant"]
+        wal = w["wal_delta"]
+        wal_rows.append((f"第 {index} 窗 · {window['variant']}", str(wal["write_calls"]), str(wal["sync_calls"]),
+                         f"{wal['write_ms']:.2f}", f"{wal['sync_ms']:.2f}"))
+    phases, table_rows, data = put_4mib_latency_rows(rows, methods)
     for scene in data.values():
         assert all(yr > mc for yr, mc in scene["p95"]["pairs"])
     assert all(yr < mc for yr, mc in data[phases["first_wave"]]["p50"]["pairs"])
@@ -888,6 +901,38 @@ def wal_sync_report(root):
 <p>这是 PostgreSQL 每窗的累积时间。同步时间为 0 的两个窗口也记录了 WAL 写入耗时，两个字段需一起读。</p>
 {table(("窗口", "写入次数", "同步次数", "写入累计（ms）", "同步累计（ms）"), wal_rows)}
 </details>
+</section>''')
+
+
+def upload_fk_report(root):
+    """Render the experiment that removes the redundant namespace constraint."""
+    variants = ("with_fk", "without_fk")
+    windows, rows = put_4mib_windows(root, variants)
+    for window in windows:
+        w, = window["measurements"]
+        assert w["settings"] == windows[0]["measurements"][0]["settings"]
+        assert w["settings"]["sync_method"] == "fdatasync"
+        assert w["schema_proof"] == {
+            "uploads_namespace_fk": window["variant"] == "with_fk",
+            "uploads_object_fk": True,
+            "object_namespace_fk": True,
+            "current_upload_fk": True,
+        }
+    phases, table_rows, data = put_4mib_latency_rows(rows, variants)
+    first = rows["first_wave"]["call_latency_paired_95_ms"]["direct_minus_baseline"]
+    reused = rows["reused_context"]["call_latency_paired_95_ms"]["direct_minus_baseline"]
+    first_low, first_high = first["p95"]
+    tail_low, tail_high = reused["p99"]
+    assert first_high < 0 and reused["p95"][0] <= 0 <= reused["p95"][1] and tail_low > 0
+    anchor = "candidate-cache-upload-namespace-fk"
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">4 MiB 写入的目录外键对照</h4>
+<p>四窗固定同一个 610861b 客户端 ELF，两侧各部署四个实例。仅在候选的独立测试库移除上传表到命名空间的直接外键。上传到对象的复合外键、对象到命名空间的外键和已发布上传指针外键保留。每窗验证有效上传能登记、跨命名空间上传被复合外键拒绝，四窗合计通过 768 次写后读回校验。</p>
+<p>所有窗口保留同步提交、fdatasync、fsync 和完整页写入。Mooncake 取同窗数据，差值按候选元戎减对照端计算。</p>
+<p>移除外键后，元戎首波 p95 降低，配对 95% 区间为 {first_low:+.2f} 至 {first_high:+.2f} ms。复用 p95 的区间跨零，复用 p99 的区间为 {tail_low:+.2f} 至 {tail_high:+.2f} ms。综合两种场景，保留现有约束。</p>
+{chart(anchor, data, phases["first_wave"], category_labels=("保留", "移除冗余外键"))}
+{table(("场景", "保留 p95（ms）", "移除 p95（ms）", "候选减同窗 Mooncake 95% 区间（ms）",
+        "候选减元戎基线 95% 区间（ms）"), table_rows)}
 </section>''')
 
 
@@ -1301,7 +1346,7 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "cache", "cache-warmup", "cache-publication", "cache-c1-wal", "cache-wal-sync", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "cache", "cache-warmup", "cache-publication", "cache-c1-wal", "cache-wal-sync", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -1319,6 +1364,8 @@ if __name__ == "__main__":
         guest_snapshot_detail_report(args.proof)
     elif args.kind == "guest-firecracker":
         firecracker_report(args.proof)
+    elif args.kind == "cache-upload-fk":
+        upload_fk_report(args.proof)
     elif args.kind == "cache-wal-sync":
         wal_sync_report(args.proof)
     elif args.kind == "cache-c1-wal":
