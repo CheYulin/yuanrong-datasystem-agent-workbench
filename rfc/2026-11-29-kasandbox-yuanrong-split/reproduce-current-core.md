@@ -14,7 +14,9 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 当前 PR 源 `54e5d8b92e9e257e8e579bb8863637a0527358c9` 基于社区 `199dcfb`。社区 master 更新到 `66ed08500ab259b4b813c4c10f297eb5d595a89d` 后，在独立 worktree 运行 `git rebase --rebase-merges --onto 66ed085 199dcfb`，得到 `5990416b55b10f6ac549c231580e5a59a81be527`。24 个非合并提交的 range-diff 全等，重新生成 3 个合并，仍为 27 个提交。变更路径与 PR 的 29 项逐一相同，`storage-yr/` 树 ID、Helm、`deploy/.env` 及官方单测入口均与 PR 源一致。部署 README 自动合入上游用户指南链接。
 
-223 在 `/home/worktrees/kas-pr300-rebase-223` 等待 222 后执行官方 `run-ut.sh -p storage-yr`、真实 PostgreSQL 目录 race、原生 SDK race、16 个 Helm 配置断言和两份 DaemonSet 的服务端严格 dry-run。针对上游校验器增加下载读取期间本地文件被创建、显式覆盖及全新文件三种入口验证。源码 bundle SHA-256 为 `66e3acfe29f7cc4f7679f52e571de67cc95654dee713945222c7907dbe3bde8a`，门禁输入清单 SHA-256 为 `69203e82c62890b49283df47a6924b6517dc0b3cb4f3829a3ae56d64c03ed3ee`。结果以独立运行收据为准。
+223 在 `/home/worktrees/kas-pr300-rebase-223` 等待 222 后执行官方 `run-ut.sh -p storage-yr`、真实 PostgreSQL 目录 race、原生 SDK race、16 个 Helm 配置断言和两份 DaemonSet 的服务端严格 dry-run。针对上游校验器增加下载读取期间本地文件被创建、显式覆盖及全新文件三种入口验证。源码 bundle SHA-256 为 `66e3acfe29f7cc4f7679f52e571de67cc95654dee713945222c7907dbe3bde8a`，门禁输入清单 SHA-256 为 `69203e82c62890b49283df47a6924b6517dc0b3cb4f3829a3ae56d64c03ed3ee`。结果以独立运行收据为准。[个人 fork 重放分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-rebase-66ed085)
+
+224 待 223 门禁通过后，在 `/home/worktrees/kas-guest-rebase-build224` 使用固定 consumer 和 SDK 构建，外置 modfile 精确选择 `5990416:storage-yr`，核对 module owner、链接和运行中 ELF。在 `/home/worktrees/kas-full-guest224` 从同一固定提交运行最新 `start.sh --skip-install test-e2e --all`，使用 E2B SDK 2.50.0、一个元戎 worker、独立目录和真实 Firecracker。验证当前上游的套件、资源回收及原前端恢复。构建和 Guest 输入清单 SHA-256 分别为 `3e63c69681e4b624fd102301d286154b53c9872f0704c25ff6465c3a8e4609bc` 与 `29de38357721f1b7630561c03004ca02f0015e9084ba3bc22de5cb09d4c8030b`。
 
 ## 当前文件范围
 
