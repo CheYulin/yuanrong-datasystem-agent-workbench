@@ -1,0 +1,83 @@
+{
+  "status": "PASS",
+  "window_sha256": "0ab430dda8d93dc3a76cb6fdf31b37fdd9a5fe90e022c65108545e4044bfe5b9",
+  "source": "38444389fc488fc7150e31b3dcb676b907101f75",
+  "rows": [
+    {
+      "phase": "first_wave",
+      "window": 2,
+      "mc_pooled_p95_ms": 15.320347,
+      "yuanrong_p95_ms": 15.999732,
+      "mooncake_p95_ms": 15.320347,
+      "yuanrong_above_pooled_mooncake_p95_by_client_endpoint": {
+        "yr1": 2,
+        "yr2": 1,
+        "yr3": 3,
+        "yr4": 0
+      },
+      "paired_median_delta_ms": -1.1083215,
+      "yuanrong_slower_requests": 16,
+      "provider_order": {
+        "mc_first": 24,
+        "yr_first": 24
+      }
+    },
+    {
+      "phase": "first_wave",
+      "window": 3,
+      "mc_pooled_p95_ms": 15.320347,
+      "yuanrong_p95_ms": 15.617981,
+      "mooncake_p95_ms": 14.998816,
+      "yuanrong_above_pooled_mooncake_p95_by_client_endpoint": {
+        "yr1": 1,
+        "yr2": 2,
+        "yr3": 1,
+        "yr4": 0
+      },
+      "paired_median_delta_ms": -1.7251885,
+      "yuanrong_slower_requests": 14,
+      "provider_order": {
+        "mc_first": 24,
+        "yr_first": 24
+      }
+    },
+    {
+      "phase": "reused_context",
+      "window": 2,
+      "mc_pooled_p95_ms": 9.787129,
+      "yuanrong_p95_ms": 10.837812,
+      "mooncake_p95_ms": 9.787129,
+      "yuanrong_above_pooled_mooncake_p95_by_client_endpoint": {
+        "yr1": 3,
+        "yr2": 0,
+        "yr3": 3,
+        "yr4": 2
+      },
+      "paired_median_delta_ms": 0.140934,
+      "yuanrong_slower_requests": 27,
+      "provider_order": {
+        "mc_first": 24,
+        "yr_first": 24
+      }
+    },
+    {
+      "phase": "reused_context",
+      "window": 3,
+      "mc_pooled_p95_ms": 9.787129,
+      "yuanrong_p95_ms": 10.523028,
+      "mooncake_p95_ms": 9.732942,
+      "yuanrong_above_pooled_mooncake_p95_by_client_endpoint": {
+        "yr1": 0,
+        "yr2": 1,
+        "yr3": 1,
+        "yr4": 1
+      },
+      "paired_median_delta_ms": 0.528753,
+      "yuanrong_slower_requests": 29,
+      "provider_order": {
+        "mc_first": 24,
+        "yr_first": 24
+      }
+    }
+  ]
+}
