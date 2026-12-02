@@ -142,7 +142,21 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 264 最新 `4e76a6e` 的官方单测、五遍 21 分片专项、15 项真实 PostgreSQL race、native SDK race 通过，终态 `verify=0 cleanup=0`。结果清单 SHA-256 为 `57f98311608a5d2320c4e1ba3fa00a5979be4b8fe5f93a300dbbdbe410a45501`。265 编排器发布构建通过，产物清单 SHA-256 为 `b7d1ee80ce39746b0cf1a3c4511c96307b5d5df246c7e89feb6fbdf370624b4d`。
 
-266 用同一编排器 ELF 对照每一对的两个真实后端。基线 ELF SHA-256 为 `e39ea1393f180576593bf11859db50a8eddc0bba991d6fb014629feab4532455`，候选为 `ba24f1a2935eba536a6f0d1f0c4d6fa78d46e8a259ee3e90eaa6240ac8dfd090`。先完成双方 24 个固定制品的全量镜像读回。归约从实际 Checkpoint 根跨度匹配同步上传及六份制品，分开汇总候选与基线的中位数、最大值及同窗元戎减 Mooncake。每版四对，统计不以 p95 宣称不劣化。独立归约脚本与 live memfd 匹配脚本的输入清单 SHA-256 分别为 `6da41045aff859167191d6ab28b8411da995972b439973c9e9fc1921d8c7fcd7` 和 `dfa5ef9c318495e02b5e9f4c8bd32814be2cd320ac2325561882fb3ba55e48db`。实际测量与共享内存收据要等终态复核。[PR #300 性能对照与进展](https://gitcode.com/openeuler/KASandbox/pull/300#与-mooncake-store-的性能对照及进展)
+266 用同一编排器 ELF 对照每一对的两个真实后端。基线 ELF SHA-256 为 `e39ea1393f180576593bf11859db50a8eddc0bba991d6fb014629feab4532455`，候选为 `ba24f1a2935eba536a6f0d1f0c4d6fa78d46e8a259ee3e90eaa6240ac8dfd090`。先完成双方 24 个固定制品的全量镜像读回。归约从实际 Checkpoint 根跨度匹配同步上传及六份制品，分开汇总候选与基线的中位数、最大值及同窗元戎减 Mooncake。每版四对，统计不以 p95 宣称不劣化。独立归约脚本与 live memfd 匹配脚本的输入清单 SHA-256 分别为 `6da41045aff859167191d6ab28b8411da995972b439973c9e9fc1921d8c7fcd7` 和 `dfa5ef9c318495e02b5e9f4c8bd32814be2cd320ac2325561882fb3ba55e48db`。实际测量与共享内存收据见下。[PR #300 性能对照与进展](https://gitcode.com/openeuler/KASandbox/pull/300#与-mooncake-store-的性能对照及进展)
+
+266 的 8 对均完成，48 次 4 MiB 字节读回、16 个快照和 32 份试次缓存清理通过。原前端恢复，临时服务和 PostgreSQL 已退出，两版分别匹配 SDK 与 worker 的 16 个共享 memfd。主结果、独立对照和共享内存收据 SHA-256 分别为 `1bcbd99602ce9803d463e4e000d8d8cffeab5c1e11be055abb3a8eea7622d9d5`、`56bf3b5a2f5a22d314f4d3943c50714fba124a3121a0fae4b9063cecb8fcffce`、`036a1ec781d651119cd3fe88352cdf42dfb465e537817ad1328fde0d6e4a8a01`。在运行目录核对 `results.sha256`、`comparison/results.sha256` 并执行 `PYTHONPATH=/home/worktrees/kyrmeta29/gpair6 python3 -B comparison/reduce.py | cmp - comparison/summary.json`。
+
+| 每版四对，单位 ms | 基线元戎 / Mooncake | 候选元戎 / Mooncake |
+| --- | ---: | ---: |
+| 同步上传中位数 | 102.38 / 89.35 | 46.97 / 94.85 |
+| 同步上传最大值 | 405.82 / 132.11 | 167.12 / 135.69 |
+| 快照 API 中位数 | 1,911.72 / 1,557.12 | 1,160.32 / 1,656.79 |
+| 快照 API 最大值 | 2,931.33 / 10,321.10 | 5,114.94 / 2,584.79 |
+| 新前端启动至完整读回中位数 | 5,806.42 / 5,603.07 | 5,802.55 / 5,643.14 |
+
+候选第 7 对为最慢上传，同窗元戎 / Mooncake 为 167.12 / 70.90 ms。五份元戎制品的结束时刻相距不到 0.4 ms，最后完成的是 rootfs 正文。该次快照 API 的元戎 / Mooncake 结果为 5,114.94 / 2,122.23 ms，本地元数据阶段为 3,678.69 / 10.67 ms，准备为 538.52 / 1,393.27 ms。上传窗口整盘采样利用率约 85.86% / 2.80%，采样涵盖宿主其他 I/O，无法单独归因到 PostgreSQL。四对中候选同步上传快于同期 Mooncake 三次。扩大样本前保留上述慢例。[复验图和分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-initial-inventory-abba)
+
+261 修正后的官方单测、专项 race、真实 PostgreSQL 和 SDK race 已通过，262 编排器构建通过。263 正跑双分片缓存四窗。267 待 263 退出后对 `4e76a6e` 与 `3844438` 复跑 32 KiB C8 读、4 MiB C1 Put、16 MiB C8 和 82 MiB C1 文件写，预计 13,824 次校验。82 MiB 跨过 16 个分片上限。268 复用 `9391b77` 验证器执行 `start.sh --skip-install test-e2e --all`，从同一候选 ELF 运行 116 项并检查共享映射、Firecracker、资源和原前端恢复。269 通过功能门后做十组 ABBA，40 对共计划 240 次 4 MiB 读回、80 个快照。p95 差按整组 ABBA 重采样，保留同期 Mooncake 对照。267–269 控制输入清单 SHA-256 为 `f365f0fec147907a9665a9f1c4b026437ebe2a620a2178d68019eed1e452bb25`、`9ae9f8e4be24802917d23ded1b558007453ea6e38dd41eceebbadceaa7653209`、`9df7c9819558b86ce8a8a726aab3a936049d82d30b435c75951962a4c424fecc`。
 
 239 的 XFS 发布和解锁对照通过 192 次发布和两个不完整清单负例。两次调用和合批 p95 分别为 5.490 和 3.644 ms，配对差 95% 区间为 [−2.003, −0.983] ms。240 用精确目录接口比较 `commit_delay=0` 与 `1 ms`，1,248 次发布可由另一连接读到。六并发中位数从 15.482 降至 14.349 ms，p95 的配对区间跨零。继续使用原配置。结果清单 SHA-256 分别为 `6f285372209c5697a2b83e76d41dfa8dc5e33e1991b0935b09c40e6d77229cab` 与 `2de81a7b26da6ee333d5f72c6632cd7b0c358d33450a34b2fa4e568755f22e41`。
 
