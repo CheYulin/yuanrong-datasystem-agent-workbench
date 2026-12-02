@@ -170,6 +170,12 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 252 在 `/home/worktrees/kyrmeta29/guest252-rootfs-advice` 按默认、随机、随机、默认重复两组，每对元戎和 Mooncake 使用同一个 ELF 和同一档设置。覆盖 48 次完整 4 MiB 读回、16 个快照以及启动、复用和快照后的读取。运行中从 `/proc` 验证执行文件和生效环境，再将 rootfs inode 与内核预读见证关联。结果须核对 `controller-terminal`、`results.sha256`、`advice-results.sha256` 及实际命中映射。脚本清单 SHA-256 为 `afb97a4836e65b0120205fd7317656de62e421865a327c706c487a6a67984c35`。
 
+252 的前两对快照均已完整读回。首对采用默认设置，元戎和 Mooncake 的快照 API 分别为 6,267.63 / 1,152.91 ms，同步上传为 126.83 / 77.33 ms。Firecracker 生成快照为 2,936.08 / 91.67 ms，本地元数据为 1,119.76 / 9.44 ms。Checkpoint 内两侧的 `sda` 加权利用率分别为 95.53% / 6.38%，该样本的磁盘负载差异应保留。阶段收据 SHA-256 为 `0272b5cf3c6a752b1f0144e9d4845d208fe34ffa1a7e2a001cd18c90be5bba3f`。
+
+第二对 `MADV_RANDOM` 在两侧各 5 个目标映射应用成功，但同步上传区间同 inode 仍各有 62 笔块层预读提交。内核栈捕获 rootfs 预读经 `pread64 → xfs_file_buffered_read → filemap_get_pages` 触发。用户态栈确认命中 KAS `readUploadPart`（首分片与后续分片）和 Mooncake `StoreFile → storeChunks`。这些路径分别打开实际上传文件，映射建议与文件描述符建议独立。首个内核栈脚本的字符串筛选未通过 BPF 验证器，缩短读取后启动成功。前两对前缀收据 SHA-256 为 `fc40fd103c8b2422fb62f410b37f355bc3994a2919e79687b6bd9f5091e4a564`。[Linux madvise 文档](https://man7.org/linux/man-pages/man2/madvise.2.html) · [Linux fadvise 文档](https://man7.org/linux/man-pages/man2/posix_fadvise.2.html)
+
+253 仅在外部构建覆盖中，于两侧已有的 `StoreFile` 打开 rootfs 后选择默认或 `FADV_RANDOM`。保留相同 ELF、工作树、目录提交语义和两侧业务配置。构建等待 252 终态、环境恢复与上述两条实际调用栈证据。254 在 `/home/worktrees/kyrmeta29/guest254-rootfs-fadvise` 等待构建，通过后按默认、随机、随机、默认重复两组运行真实 Guest，并核对 fd 建议成功与实际块层请求。构建及验证脚本输入清单 SHA-256 分别为 `db7c2c0a67642e9e70d3cbabde14408e3026162f46f8f85253958e208dd1662f`、`8b9f0e5912af8f9f0d98eda055ec1dd39c1eb1a02a77b83e22be552872735670`。
+
 ## 当前文件范围
 
 原 #258 的 `31bc202` 以 `7e8d1b8` 为基线，涉及 96 个文件，其中 `packages/` 68 个、`tests/` 16 个、`migrate-tool/` 7 个、`docs/` 1 个和根目录 4 个。#300 按更新后的社区基线保留独立模块、部署和单测入口。编排器的薄接入和性能验证在各自工作区维护。
