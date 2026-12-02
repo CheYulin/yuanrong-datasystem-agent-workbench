@@ -121,7 +121,8 @@ def chart(anchor, data, default, revisions=(BASE, HEAD), names=("基线", "候�
     function choose() {{
       const labels=Object.keys(data[scene.value]), previous=metric.value;
       metric.replaceChildren(...labels.map(label=>new Option(label,label)));
-      metric.value=labels.includes(previous) ? previous : 'p95';
+      const defaultLabel=labels.includes('p95') ? 'p95' : labels[0];
+      metric.value=labels.includes(previous) ? previous : defaultLabel;
       draw();
     }}
     choose(); scene.addEventListener('change',choose); metric.addEventListener('change',draw);
