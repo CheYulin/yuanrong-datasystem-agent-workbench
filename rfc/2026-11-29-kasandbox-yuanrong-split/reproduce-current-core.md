@@ -184,6 +184,10 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 254 的随机设置已在首对随机设置组的实际 fd 上应用成功，两侧字节读回均通过。初步块层记录仍有 `RA` 标志。上游 Linux 的同步读取缺失缓存页的路径也可用带该标志的读取来满足显式需求，所以用文件模式位与 lookahead 参数判断是否仍存在超前读，不能只比较 `RA` 数。254 运行途中已附加只读探针，以同一文件 inode 和请求跨度核对这两项，同时采集本地 XFS 文件同步。前两对收据 SHA-256 为 `f6dbdc4b44a6ebb1abf051a4b7ecbedd35eee87936ccb5ab2f4797ce978da7e1`。[Linux 5.14 预读实现](https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/refs/tags/v5.14-rc5/mm/readahead.c)
 
+254 终态 `completed=0`、`bench=0 cleanup=0`，48 次 4 MiB 读回与 16 个快照通过。两侧全部实际上传 fd 的建议调用成功，后半程探针复核了同步上传窗口的 `FMODE_RANDOM`。默认与随机组的元戎同步上传 p50 / 最大值分别为 150.87 / 268.35 ms 和 171.34 / 300.83 ms，Mooncake 分别为 80.04 / 158.76 ms 和 69.86 / 77.37 ms。元戎的目标 inode 读入字节中位数为 10,821,632 / 10,842,112。在四对每组的规模下，保留默认配置。验证、建议、读入、内核阶段清单 SHA-256 依次为 `ea7fa0556e2db6bb16f55ea163e76c0b5c0572acc1fe981403ec2dc122d5eb80`、`ffbf41aa63448a3f1eefd1e39e06ed1c5fd6beecc9d399b6b8a903e1d97f5a6e`、`45ce89eb563f60f1d8e9b3e17021b2131c230b4ee825b4d91642763da0202f6f`、`f88bfeee8a9045257dd2c50b099902136ddca75d2bdf8243fb83d0d12bb8cfd5`。
+
+254 第 8 对元戎快照 API 耗时 8,009.15 ms，快照准备 5,863.35 ms，同步上传 256.96 ms。同请求直接捕获到 COW 导出后的 rootfs 文件同步 1,190.63 ms，以及本地 metadata 文件同步 3,398.37 ms。metadata 的同步事件按同一 Checkpoint 与文件名匹配，其中部分不落在标名的 `checkpoint-control-local-metadata` 区间。按请求归约的文件收据 SHA-256 为 `15fe35f073b3e791cdaa1b0deba3b977ce9fdfba5b10d13c06572e74ea7f3b28`。
+
 ## 当前文件范围
 
 原 #258 的 `31bc202` 以 `7e8d1b8` 为基线，涉及 96 个文件，其中 `packages/` 68 个、`tests/` 16 个、`migrate-tool/` 7 个、`docs/` 1 个和根目录 4 个。#300 按更新后的社区基线保留独立模块、部署和单测入口。编排器的薄接入和性能验证在各自工作区维护。
