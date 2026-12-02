@@ -91,9 +91,10 @@ def table(columns, rows):
     return f'<div class="split-scroll" tabindex="0"><table><thead><tr>{heads}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
-def chart(anchor, data, default, revisions=(BASE, HEAD), names=("基线", "候选")):
+def chart(anchor, data, default, revisions=(BASE, HEAD), names=("基线", "候选"), *, category_labels=None):
     options = "".join(f'<option{" selected" if name == default else ""}>{escape(name)}</option>' for name in data)
-    categories = json.dumps([f"{r[:7]} {name}" for r, name in zip(revisions, names)], ensure_ascii=False)
+    categories = json.dumps(category_labels or [f"{r[:7]} {name}" for r, name in zip(revisions, names)],
+                            ensure_ascii=False)
     return f'''<div class="split-controls"><label for="{anchor}-case">场景</label><select id="{anchor}-case">{options}</select>
 <label for="{anchor}-metric">指标</label><select id="{anchor}-metric"></select></div>
 <figure><div class="split-chart" id="{anchor}-chart" style="height:320px" role="img" aria-label="元戎与同组 Mooncake 对比"></div>
@@ -736,6 +737,140 @@ def guest_http_input(root):
     return results, summary, upload, groups, records, maps["witnesses"], tails, devices, create, controls
 
 
+def guest_correlated_report(root):
+    """Verify the fixed diagnostic run and chart nested per-request spans."""
+    assert (root / "diagnostic-terminal").read_text().strip() == "verify=0"
+    assert (root / "run-terminal").read_text().strip() == "bench=0 cleanup=0"
+    verify(root, "diagnostic-results.sha256")
+    result, summary, maps = (read(root, path) for path in
+                             ("correlation-summary.json", "summary.json", "shared-memfd-observation.json"))
+    assert result["status"] == summary["status"] == maps["status"] == "PASS"
+    assert result["diagnostic_only"] and result["readbacks"] == 24
+    assert result["summary_sha256"] == sha256((root / "summary.json").read_bytes()).hexdigest()
+    assert result["source"] == summary["kas_by_variant"]["baseline"] == PARALLEL_WARMUP
+    assert result["runtime"] == (root / "runtime-head").read_text().strip()
+    assert summary["pool_min_idle_conns"] == 8 and summary["file_bytes"] == 4 << 20
+    assert summary["objects"] == 24 and summary["pairs_complete"] == summary["pairs_planned"] == 4
+    assert summary["reclaimed_trial_caches"] == 16 and not summary["cache_reclaim_errors"]
+    assert summary["original_config_preserved"] and summary["original_provider_idle"]
+    witness = maps["witnesses"]["baseline"]
+    assert witness["kas"] == PARALLEL_WARMUP
+    assert witness["elf_sha256"] == summary["orchestrator_sha256_by_variant"]["baseline"]
+    assert any(span["bytes"] >= 4 << 20 for card in witness["shared_memfd_files"] for span in card["overlaps"])
+
+    guest_receipts = [json.loads(row) for row in (root / "guest-envd.jsonl").read_text().splitlines()]
+    guests = {r["file_timing_id"]: r["serve_after_open_ns"] for r in guest_receipts}
+    assert len(guest_receipts) == len(guests) == 24
+    samples = list(summary["rows"])
+    for row in summary["snapshot_write"]:
+        suffix = {"yuanrong": "yr", "mooncake": "mc"}[row["provider"]]
+        sample, = read(root, f'gion216-{row["pair"]:02d}-{suffix}-write-verify.json')
+        assert row["byte_correct"] and row["snapshot_cleanup"]
+        assert row["cold_restore_ns"] == sample["complete_ns"]
+        samples.append(sample | {key: row[key] for key in ("pair", "provider")})
+    assert len(samples) == 24
+    sample_groups = {}
+    for sample in samples:
+        assert sample["correct"] and sample["cleanup"] and sample["bytes"] == summary["file_bytes"]
+        assert sample["sha256"] == summary["file_sha256"]
+        assert sample["vmm_execution"]["sha256"] == summary["firecracker_sha256_by_variant"]["baseline"]
+        sdk = sample["file_http"]
+        body = sdk["response_completion_ns"]
+        assert guests.pop(sdk["file_timing_id"]) == body["envd_serve_after_open_ns"]
+        key = sample["phase"], sample["provider"]
+        values = {k: v for k, v in sdk.items() if k.endswith("_ns") and isinstance(v, int)}
+        assert values["file_read_ns"] == sum(v for k, v in values.items() if k != "file_read_ns")
+        sample_groups.setdefault(key, []).append((sample["pair"], values | sdk["proxy_timing_ns"] | body))
+    assert not guests
+    groups = {(r["phase"], r["provider"]): r["metrics"] for r in result["rows"]}
+    assert len(groups) == len(sample_groups) == 6
+    for key, samples in sample_groups.items():
+        assert len(samples) == 4 and {pair for pair, _ in samples} == set(range(1, 5))
+        for metric, aggregates in groups[key].items():
+            values = [row[metric] for _, row in samples]
+            assert aggregates == {"p50_ms": median(values) / 1e6, "max_ms": max(values) / 1e6}
+
+    measurements = (
+        ("SDK 文件读取", "file_read_ns"),
+        ("SDK 等响应头", "response_header_wait_ns"),
+        ("SDK 响应体至返回", "response_body_and_sdk_return_ns"),
+        ("Guest 代理等上游首字节", "kas_sandbox_upstream_headers"),
+        ("envd 进入处理至 open 前", "kas_envd_before_open"),
+        ("envd open", "kas_envd_open"),
+        ("envd 打开后处理至返回", "envd_serve_after_open_ns"),
+        ("Guest 代理转发响应", "sandbox_response_forward_ns"),
+        ("客户端代理转发响应", "client_response_forward_ns"),
+    )
+    labels = dict(HTTP_READ_CASES)
+    data, rows = {}, []
+    for title, metric in measurements:
+        data[title] = {}
+        cells = []
+        for phase, label in labels.items():
+            stats = [[groups[phase, side][metric][stat] for side in SIDES] for stat in ("p50_ms", "max_ms")]
+            data[title][label] = series(stats)
+            cells.append(paired(stats[0]) + "<br>" + paired(stats[1]))
+        rows.append((title, *cells))
+
+    anchor = "candidate-guest-correlated-http"
+    cold = data["SDK 文件读取"]["新快照空缓存恢复"]["pairs"][0]
+    headers = data["SDK 等响应头"]["新快照空缓存恢复"]["pairs"][0]
+    before_open = data["envd 进入处理至 open 前"]["新快照空缓存恢复"]["pairs"][0]
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">Guest 文件读取三层分段</h4>
+<p>每侧一个 12 GiB 数据实例，元戎另启 Coordinator 和 PostgreSQL，目录保留 8 条空闲连接和同步提交。两侧固定同一 Firecracker 和编排器，使用 envd 0.8.2 诊断构建。4 对请求各包含三类 4 MiB 文件读取，24 次字节校验及同请求 UUID 关联均通过。元戎 SDK 与 worker 的共享 memfd 由映射交集确认。</p>
+<p>新快照空缓存读回时，元戎 / Mooncake 的文件请求 p50 为 {paired(cold)} ms，等响应头为 {paired(headers)} ms，envd 在 open 前为 {paired(before_open)} ms。两个代理的响应转发耗时相近。envd 的前置处理包含用户查询、路径解析和 stat，仍需分别计时。</p>
+<p>envd、两级代理及 SDK 的时间窗相互交叠，各段的 p50 也来自各自排序。表中每格上行为 p50，下行为最大值，单位 ms。此轮带探针，用于分段归因。</p>
+{chart(anchor, data, "SDK 文件读取", category_labels=("p50", "最大值"))}
+{table(("阶段", *labels.values()), rows)}
+</section>''')
+
+
+def catalog_flush_report(root):
+    """Compare per-request SQL and SDK spans in the instrumented 4 MiB run."""
+    assert (root / "terminal").read_text().strip() == "verify=0"
+    verify(root, "results.sha256")
+    receipt, summary = (read(root, name) for name in ("window.jsonl", "summary.json"))
+    assert receipt["source"] == summary["source"] == PUBLICATION_LOCK
+    assert summary["status"] == "PASS" and summary["diagnostic_only"]
+    assert receipt["samples"] == summary["verified_samples"] == 192
+    assert receipt["instances"] == 4 and receipt["pool_min_idle_conns"] == 8
+    assert receipt["settings"]["commit"] == "on" and receipt["settings"]["sync_method"] == "fdatasync"
+    assert summary["matched_fdatasync"] > 0
+    groups = {(r["backend"], r["phase"]): r["milliseconds"] for r in summary["groups"]}
+    cases = {"first_wave": "首波", "reused_context": "复用"}
+    assert set(groups) == {(side, phase) for side in ("yr", "mc") for phase in cases}
+    overview = []
+    for phase, label in cases.items():
+        overview.append((label, *(paired([groups[side, phase]["operation"][stat] for side in ("yr", "mc")])
+                                  for stat in ("p50", "p95", "max"))))
+
+    stages = (
+        ("目录准入", "overlap.admission"),
+        ("目录准入内的 WAL 刷盘", "overlap.admission_fdatasync"),
+        ("SDK 共享缓冲准备", "sdk_buffer_prepare"),
+        ("SDK 载荷与 manifest 发布", "sdk_publish_union"),
+        ("目录发布", "publish"),
+        ("目录发布内的 WAL 刷盘", "publish_fdatasync"),
+        ("目录解锁", "close"),
+    )
+    breakdown = [(title, *(f'{groups["yr", phase][stage][stat]:.2f}'
+                           for phase in cases for stat in ("p50", "p95"))) for title, stage in stages]
+    tail = summary["slow_cold"][0]
+    assert tail["operation_ns"] / 1e6 == groups["yr", "first_wave"]["operation"]["max"]
+    tail_times = [tail[stage] / 1e6 for stage in ("operation_ns", "overlap.admission_ns",
+                  "overlap.admission_fdatasync_ns", "sdk_buffer_prepare_ns")]
+    total, admission, flush, prepare = tail_times
+    anchor = "candidate-cache-c1-wal-phases"
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">4 MiB 单并发写入的目录、WAL 和 SDK 分段</h4>
+<p>两侧各部署四个数据实例，单并发请求每波使用一个实例。元戎目录使用 8 条空闲连接、通用计划、同步提交和 fdatasync。同一请求的 PostgreSQL PID 与 WAL 刷盘区间关联，192 次写后读回校验通过，匹配 {summary["matched_fdatasync"]} 次刷盘。该轮带探针，正式性能用上面的无探针四窗结果。</p>
+{table(("元戎 / Mooncake", "p50（ms）", "p95（ms）", "最大值（ms）"), overview)}
+{table(("元戎分段（ms）", "首波 p50", "首波 p95", "复用 p50", "复用 p95"), breakdown)}
+<p>候选最慢首波请求为 {total:.2f} ms，同一请求准入 {admission:.2f} ms，包含 {flush:.2f} ms WAL 刷盘，SDK 缓冲准备为 {prepare:.2f} ms。缓冲准备与准入有交叠，刷盘包含在目录阶段内。首波的准入尾延迟在发布行锁改动后仍可见。</p>
+</section>''')
+
+
 def prepare_rows(devices, pair):
     samples = [devices[pair, side] for side in SIDES]
     timelines = [sample["preparation_timeline"] for sample in samples]
@@ -967,7 +1102,7 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-firecracker", "cache", "cache-warmup", "cache-publication", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-firecracker", "cache", "cache-warmup", "cache-publication", "cache-c1-wal", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -977,8 +1112,12 @@ if __name__ == "__main__":
         guest_report(*guest_input(args.proof))
     elif args.kind == "guest-http":
         guest_http_report(*guest_http_input(args.proof))
+    elif args.kind == "guest-correlated-http":
+        guest_correlated_report(args.proof)
     elif args.kind == "guest-firecracker":
         firecracker_report(args.proof)
+    elif args.kind == "cache-c1-wal":
+        catalog_flush_report(args.proof)
     elif args.kind in ("cache", "cache-warmup", "cache-publication"):
         cache_report(cache_input(args.proof, args.kind))
     elif args.kind in ("progressive", "range-batch"):
