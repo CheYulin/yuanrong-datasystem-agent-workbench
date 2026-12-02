@@ -121,6 +121,12 @@ KASandbox 验证分支 `d7d5138` 接受两种二进制容器并保留内容逐�
 
 镜像 tag 为 `localhost/kasandbox/shm-probe:20261130-k40`，CRI image ID 为 `sha256:7ad57ecab0f8701479cf1cd2ce58de4edccfcda102cded13af046d6e1bb64357`。镜像启动前在其根文件系统执行 loader `--list`，确认补充的 `libbsd.so.0` 与 `libmd.so.0` 可解析。`pod-proof.json` SHA-256 为 `63eb853868efc3878dc1f6f6bd37a0f2b63a30d281d23061228f7c5e6555d293`，`backend-exit.json` 为 `fa82b614f106d08794168ecec0c0225c97ffa9a9106676221049b16d0618908a`。[部署视图和取证范围](https://yche.me/ops/kasandbox-pr258-split-20261129.html#kube-pod-shm-proof)
 
+`k211n1` 在磁盘压力解除后复验候选 `539af5f`。在已验收的容器镜像中替换由此提交构建的 `readback`，SDK 动态库与候选 Guest 使用的版本 SHA-256 相同。Kubernetes 回读两个容器实际 image ID 均为 `sha256:cd72750be54be2928d2a0024ffebba4758fd2ffe18a39ddf4d9e993311c83c43`。4 MiB 写后读回正确，借用地址和 worker 共享同一 memfd 文件区间。Pod、临时 Secret 和后端已清理。天梯 `/home/worktrees/kas-pod-current539.SoBGUJ` 的 `pod-results.sha256` 校验通过，`pod-proof.json` SHA-256 为 `a1960f7cc187617d8e16ef9d8f3bafb7c20040cf036bf2922dcc28e49eca64d3`。
+
+站点提交 `5dc0dd1ae73da3a9d9de83b198eee633d1d7f483` 同步该取证、四窗范围读批量对照和带探针的写入分段。部署文件 SHA-256 为 `c8053c0c35ce960d0da19b0178417dfc031f69ed8e67a97ea853d324000b1de2`。线上验证了 ECharts 的首波 p95 与吞吐切换。[Pod 复验](https://yche.me/ops/kasandbox-pr258-split-20261129.html#kube-pod-shm-proof-539) [范围读](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-range-read-batch) [写入分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-c1-put-wal-539)
+
+旧测试 Deployment 的唯一缺失 hostPath `sdk` 已从旧构建路径修正到已验证的保留 SDK。修复及回滚补丁保存在天梯 `/home/worktrees/kas-k8s-sdk-repair.KosBP3`，服务端 dry-run 只变更该路径。旧 Deployment 仍需其原先固定的 CentOS 镜像。节点本地无此镜像，Quay 对该摘要返回 `MANIFEST_UNKNOWN`。`k211n1` 使用独立 Pod 和本地固定镜像完成。
+
 ## 候选 Guest 的本地元数据落盘
 
 天梯 `guest38` 固定 `e2d4e98`，复用早期三处已验证的追踪覆盖层。6 对交替完成，24 次恢复与 12 次新快照读回全通过，原前端已恢复。第 1 对元戎 Snapshot 耗时 8,920.119 ms。Orchestrator 从 envd 就绪至同步上传前耗时 7,755.714 ms，实际本地元数据文件 fsync 为 7,735.584 ms，目录 fsync 为 16.750 ms。该次同步上传为 54.186 ms。6 对的同步上传中位数为元戎 54.697 ms、Mooncake 60.807 ms。第 3 对 Mooncake 的 4,390.945 ms 慢样本主要出现在进入恢复前，快照准备为 3,257.863 ms。这轮单独提供了上传前本地落盘造成长尾的证据。正式 20 对的第 5 和第 15 对仍需在相同时序中复现细分阶段。
