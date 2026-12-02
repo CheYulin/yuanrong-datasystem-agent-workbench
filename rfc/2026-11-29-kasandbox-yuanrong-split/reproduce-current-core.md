@@ -416,6 +416,8 @@ ssh "$host" "cd '$proof_root' && (cd guest && sha256sum -c proof.sha256) && (cd 
 
 205 的离线构建补上同一 RPM 的 libclang 22 和资源头路径，构建缓存放在天梯 tmpfs，源码提交不变。发布构建、脏页位图 Rust 回归及动态依赖检查通过。`results.sha256` 自身 SHA-256 为 `83e46b71cf059da0979d53cf08247e791d050b05bbd98f2e308722efb4f9d272`。206 启动前解码两侧已有 GNU 诊断构建的 seccomp 输出，按 API、vCPU、VMM 三类逐指令比对一致，规范化 SHA-256 为 `797b76cd5b8160aebd585605706abd972f3fb4bec9ff00176d70f1772586e8e6`。这轮使用原实验的隔离配置。
 
+完成 206 后用 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py guest-firecracker PROOF_DIR` 生成 ECharts 标题、端到端及快照准备表。生成器同时核对终态、结果和过滤器清单、实际 Firecracker 两套摘要、两档共享 memfd 证据和 96 份 HTTP 读回。每档 8 对，p95 等于最大样本，解读需参考 p50 和配对区间。
+
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
 ## 早期归档与薄接入静态复建

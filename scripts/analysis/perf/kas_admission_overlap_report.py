@@ -135,6 +135,65 @@ def series(pairs, unit="ms", higher=False):
     return {"pairs": pairs, "unit": unit, "higher": higher}
 
 
+def firecracker_report(root):
+    assert (root / "terminal").read_text().strip() == "bench=0 cleanup=0"
+    assert (root / "controller-terminal").read_text().strip() == "reduce=0"
+    verify(root, "results.sha256", "security-preflight.sha256")
+    summary_digest = sha256((root / "summary.json").read_bytes()).hexdigest()
+    guest = read(root, "comparison.json")
+    dirty = read(root, "dirty-phases.json")
+    http = read(root, "http-phases.json")
+    assert all(r["status"] == "PASS" and r["summary_sha256"] == summary_digest for r in (guest, dirty, http))
+    assert guest["pairs"] == dirty["pairs"] == 16 and guest["restores"] == 64
+    assert guest["snapshots"] == guest["cold_snapshots"] == dirty["requests"] == 32 and http["readbacks"] == 96
+    assert guest["source"] == dict.fromkeys(ARMS, PARALLEL_WARMUP)
+    fc = read(root, "firecracker-assets.json")
+    assert guest["firecracker_sha256_by_variant"] == {arm: fc[arm]["sha256"] for arm in ARMS}
+    assert len(set(guest["firecracker_sha256_by_variant"].values())) == 2
+    witness = read(root, "shared-memfd-observation.json")
+    assert witness["status"] == "PASS" and set(witness["witnesses"]) == set(ARMS)
+    assert read(root, "security-preflight.json")["thread_classes"] == ["api", "vcpu", "vmm"]
+
+    comparisons = {r["case"]: r for r in guest["comparisons"]}
+    phases = (
+        ("Firecracker 读取脏页", "dirty_ns"), ("编排器快照准备", "prepare_ns"),
+        ("VMM 创建快照", "vmm_create_ns"), ("内存差量导出", "memory_export_ns"),
+        ("rootfs 差量导出", "rootfs_export_ns"),
+    )
+    comparisons["snapshot_preparation"] = dirty["timings"]
+    data, tables = {}, []
+    for cases in (GUEST_CASES, tuple((label, "snapshot_preparation", key) for label, key in phases)):
+        rows = []
+        for label, case, key in cases:
+            block = comparisons[case]
+            arms = [block["cohorts"][arm][key] for arm in ARMS]
+            assert all(arm[side]["n"] == 8 for arm in arms for side in SIDES)
+            intervals = [arm["paired_ratio_bootstrap_95"] for arm in arms]
+            effect = block["ratio_of_paired_ratios"][key]
+            values = {metric: [[arm[side][f"{metric}_ms"] for side in SIDES] for arm in arms]
+                      for metric in ("p50", "p95", "max")}
+            data[label] = {metric: series(pairs) for metric, pairs in values.items()}
+            rows.append((label, *(paired(pair) for metric in ("p50", "p95") for pair in values[metric]),
+                         *(f"[{lo:.3f}, {hi:.3f}]" for lo, hi in intervals),
+                         f'{effect["estimate"]:.3f} [{effect["ci95"][0]:.3f}, {effect["ci95"][1]:.3f}]'))
+        tables.append(table(("场景", "原版 p50（ms）", "批量版 p50（ms）", "原版 p95（ms）", "批量版 p95（ms）",
+                             "原版元戎/Mooncake 配对区间", "批量版元戎/Mooncake 配对区间", "批量版相对原版的比值变化"), rows))
+
+    anchor = "candidate-firecracker-dirty-batch"
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">Firecracker 批量读脏页的 Guest 端到端对照</h4>
+<p>16 对按原版、批量版、批量版、原版重复四组。每对两边使用相同的 Firecracker 和 <code>539af5f</code> 编排器。元戎与 Mooncake 各 1 个数据实例和 12 GiB 容量，使用同一组 24 个输入制品、XFS 缓存，元戎目录保持 8 条空闲连接及同步提交。</p>
+<p>64 次原制品恢复和 32 次新快照空缓存读回均逐字节正确。实际 Firecracker 由宿主 PID、设备号、inode 和构建摘要验证，两档元戎都取得共享 memfd 证据。</p>
+{chart(anchor, data, "快照 API", ("80183d8", "8b5f3e1"), ("原版", "批量版"))}
+<p>表内时延为元戎 / Mooncake。各档只有 8 对，经验 p95 与最大值相同。最后一列按四个实验组重采样，衡量元戎相对同组 Mooncake 的时延比如何随 Firecracker 版本变化。低于 1 表示元戎相对改善。</p>
+{tables[0]}
+<details><summary>Firecracker 与编排器快照准备分段</summary>
+{tables[1]}
+<p>脏页扫描位于快照准备内。各阶段按其本身样本计算分位数。</p>
+</details>
+</section>''')
+
+
 def guest_p95_effects(summary, upload, draws=10000):
     count = summary["pairs_complete"]
     assert count >= 4 and count % 4 == 0
@@ -892,7 +951,7 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "cache", "cache-warmup", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-firecracker", "cache", "cache-warmup", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -902,6 +961,8 @@ if __name__ == "__main__":
         guest_report(*guest_input(args.proof))
     elif args.kind == "guest-http":
         guest_http_report(*guest_http_input(args.proof))
+    elif args.kind == "guest-firecracker":
+        firecracker_report(args.proof)
     elif args.kind in ("cache", "cache-warmup"):
         cache_report(cache_input(args.proof, parallel=args.kind == "cache-warmup"))
     elif args.kind in ("progressive", "range-batch"):
