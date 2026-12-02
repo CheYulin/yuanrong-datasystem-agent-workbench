@@ -584,6 +584,7 @@ def guest_rebase_input(root):
     assert result["summary_sha256"] == sha256((root / "summary.json").read_bytes()).hexdigest()
     assert result["artifact_receipt_sha256"] == sha256((artifact / "artifacts.sha256").read_bytes()).hexdigest()
     assert (result["pairs"], result["restores"], result["cold_snapshots"]) == (40, 160, 80)
+    assert summary["pairs_complete"] == summary["pairs_planned"] == result["pairs"]
     assert summary["objects"] == 24 and summary["file_bytes"] == 4 << 20
     assert summary["reclaimed_trial_caches"] == 160 and not summary["cache_reclaim_errors"]
     assert summary["original_config_preserved"] and summary["original_provider_idle"]
@@ -645,7 +646,44 @@ def guest_rebase_tail(device, upload):
 </details>'''
 
 
-def guest_rebase_report(result, summary, upload, witnesses, device=None):
+def guest_rebase_read_phases(root, summary):
+    records = {(row["pair"], row["provider"], row["phase"]): row for row in summary["rows"]}
+    suffixes = dict(zip(SIDES, ("yr", "mc")))
+    for written in summary["snapshot_write"]:
+        pair, side = written["pair"], written["provider"]
+        restored, = read(root, f"gion231-{pair:02d}-{suffixes[side]}-write-verify.json")
+        assert restored["phase"] == "written_snapshot_readback"
+        assert restored["complete_ns"] == written["cold_restore_ns"] and written["byte_correct"]
+        records[pair, side, restored["phase"]] = {**restored, "variant": written["variant"]}
+
+    pairs = range(1, summary["pairs_complete"] + 1)
+    assert len(records) == len(summary["rows"]) + len(summary["snapshot_write"])
+    assert set(records) == {(pair, side, case) for pair in pairs for side in SIDES for case, _ in HTTP_READ_CASES}
+    fields = [key for key, _ in HTTP_READ_STAGES]
+    for (pair, _, _), row in records.items():
+        assert row["correct"] and row["cleanup"] and row["bytes"] == summary["file_bytes"]
+        assert row["sha256"] == summary["file_sha256"] and row["variant"] == summary["variant_by_pair"][str(pair)]
+        http = row["file_http"]
+        assert set(http) == set(fields) and all(http[key] >= 0 for key in fields)
+        assert 0 < sum(http[key] for key in fields[1:]) == http[fields[0]] <= row["file_read_ns"]
+
+    selected = [pair for pair in pairs if summary["variant_by_pair"][str(pair)] == "borrowed"]
+    stages, tails = [], []
+    for case, label in HTTP_READ_CASES:
+        def difference(pair, key):
+            yr, mc = (records[pair, side, case]["file_http"][key] for side in SIDES)
+            return (yr - mc) / 1e6
+
+        tail = max(selected, key=lambda pair: difference(pair, fields[0]))
+        tails.append((label, str(tail), *(f"{difference(tail, key):+,.2f}" for key in fields)))
+        for key, stage in HTTP_READ_STAGES:
+            samples = [sorted(records[pair, side, case]["file_http"][key] / 1e6 for pair in selected) for side in SIDES]
+            stages.append((f"{label} · {stage}", paired([median(group) for group in samples]),
+                           paired([group[ceil(.95 * len(group)) - 1] for group in samples])))
+    return stages, tails
+
+
+def guest_rebase_report(result, summary, upload, witnesses, device=None, read_phases=None):
     anchor = "candidate-guest-perf-rebase"
     cases = {row["case"]: row["cohorts"] for row in result["comparisons"]}
     effects = guest_p95_effects(summary, upload)
@@ -672,6 +710,15 @@ def guest_rebase_report(result, summary, upload, witnesses, device=None):
                            paired([values[ceil(.95 * len(values)) - 1] for values in samples])))
     maps = [len(witnesses[arm]["shared_memfd_files"]) for arm in ARMS]
     tail = guest_rebase_tail(device, upload) if device is not None else ""
+    reads = ""
+    if read_phases is not None:
+        stages, tails = read_phases
+        reads = f'''<details id="candidate-guest-rebase-read-phases">
+<summary>Guest 文件读回的 HTTP 分段</summary>
+{table(("候选读回阶段（ms）", "p50 元戎 / Mooncake", "p95 元戎 / Mooncake"), stages)}
+{table(("读回场景", "试次", "文件请求 Δ", "准备 Δ", "响应头 Δ", "响应体与 SDK 返回 Δ"), tails)}
+<p>第二张表选取各场景中单对文件请求差值最大的一对，单位为 ms，正值表示元戎耗时更多。响应头等待和响应体包含 Guest 文件服务、传输以及下游分块读取，同一段可覆盖多项操作。</p>
+</details>'''
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">社区主线重放后的 Guest 端到端对照</h4>
 <p>40 对交替试次，两版各 20 对。同一对使用同一编排器、Firecracker 和输入制品。每个后端部署 1 个 12 GiB 数据实例，元戎另外部署 Coordinator 和 PostgreSQL 各 1 个。目录使用同步提交和 8 条空闲连接。两版分别观测到 {maps[0]} 和 {maps[1]} 个匹配的共享 memfd，240 次 4 MiB 读回均通过内容校验。</p>
@@ -679,6 +726,7 @@ def guest_rebase_report(result, summary, upload, witnesses, device=None):
 {table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选减 Mooncake p95 差值 95% 区间"),rows)}
 <p>每格为元戎 / 同窗 Mooncake。区间对完整 ABBA 块重抽样，保持后端配对与先后顺序。Firecracker 创建快照包含于编排器准备，阶段分位数独立计算。</p>
 {table(("候选快照分段（ms）","p50 元戎 / Mooncake","p95 元戎 / Mooncake"),stage_rows)}
+{reads}
 {tail}
 </section>''')
 
@@ -1646,7 +1694,8 @@ if __name__ == "__main__":
         firecracker_report(args.proof)
     elif args.kind == "guest-rebase":
         guest = guest_rebase_input(args.proof)
-        guest_rebase_report(*guest, rebase_device_input(args.proof, guest[0], guest[2]))
+        guest_rebase_report(*guest, rebase_device_input(args.proof, guest[0], guest[2]),
+                            guest_rebase_read_phases(args.proof, guest[1]))
     elif args.kind == "cache-scale-rebase":
         scale_rebase_report(scale_rebase_input(args.proof))
     elif args.kind == "cache-startup":
