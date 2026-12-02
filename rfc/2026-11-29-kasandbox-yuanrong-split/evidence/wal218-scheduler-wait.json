@@ -1,0 +1,213 @@
+{
+  "status": "PASS",
+  "diagnostic_only": true,
+  "result_source": "610861b6b52aaa644b60c3c124ae39cf6005b3ab",
+  "matched_requests": 96,
+  "state_semantics": "uninterruptible within fdatasync, not device attribution",
+  "rows": [
+    {
+      "phase": "first_wave",
+      "stage": "admission",
+      "milliseconds": {
+        "operation": {
+          "p50": 15.7217375,
+          "p95": 20.577283,
+          "max": 30.724582
+        },
+        "sql": {
+          "p50": 8.490165,
+          "p95": 13.448552,
+          "max": 16.029131
+        },
+        "wal_fdatasync": {
+          "p50": 3.025481,
+          "p95": 6.415054,
+          "max": 8.463713
+        },
+        "wal_interruptible": {
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "wal_other_or_oncpu": {
+          "p50": 0.08280100000000001,
+          "p95": 0.104624,
+          "max": 0.239203
+        },
+        "wal_runnable": {
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "wal_uninterruptible": {
+          "p50": 2.9400395,
+          "p95": 6.330602,
+          "max": 8.381581
+        }
+      },
+      "slowest_operation": {
+        "trial": 4,
+        "operation_ns": 30724582,
+        "sql_ns": 16029131,
+        "wal_fdatasync_ns": 5712720,
+        "wal_uninterruptible_ns": 5473517,
+        "wal_interruptible_ns": 0,
+        "wal_runnable_ns": 0,
+        "wal_other_or_oncpu_ns": 239203
+      }
+    },
+    {
+      "phase": "first_wave",
+      "stage": "publication",
+      "milliseconds": {
+        "operation": {
+          "p50": 15.7217375,
+          "p95": 20.577283,
+          "max": 30.724582
+        },
+        "sql": {
+          "p50": 4.3340295,
+          "p95": 5.402667,
+          "max": 7.284278
+        },
+        "wal_fdatasync": {
+          "p50": 2.261189,
+          "p95": 2.900448,
+          "max": 3.191025
+        },
+        "wal_interruptible": {
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "wal_other_or_oncpu": {
+          "p50": 0.055358000000000004,
+          "p95": 0.075993,
+          "max": 0.190244
+        },
+        "wal_runnable": {
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "wal_uninterruptible": {
+          "p50": 2.213432,
+          "p95": 2.824503,
+          "max": 3.138388
+        }
+      },
+      "slowest_operation": {
+        "trial": 4,
+        "operation_ns": 30724582,
+        "sql_ns": 7284278,
+        "wal_fdatasync_ns": 1997030,
+        "wal_uninterruptible_ns": 1806786,
+        "wal_interruptible_ns": 0,
+        "wal_runnable_ns": 0,
+        "wal_other_or_oncpu_ns": 190244
+      }
+    },
+    {
+      "phase": "reused_context",
+      "stage": "admission",
+      "milliseconds": {
+        "operation": {
+          "p50": 10.7703785,
+          "p95": 19.061142,
+          "max": 24.259702
+        },
+        "sql": {
+          "p50": 4.7789945,
+          "p95": 7.080233,
+          "max": 9.421374
+        },
+        "wal_fdatasync": {
+          "p50": 2.3325025,
+          "p95": 3.653084,
+          "max": 3.879149
+        },
+        "wal_interruptible": {
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "wal_other_or_oncpu": {
+          "p50": 0.0621325,
+          "p95": 0.075978,
+          "max": 0.33633
+        },
+        "wal_runnable": {
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "wal_uninterruptible": {
+          "p50": 2.266464,
+          "p95": 3.438186,
+          "max": 3.827528
+        }
+      },
+      "slowest_operation": {
+        "trial": 4,
+        "operation_ns": 24259702,
+        "sql_ns": 9421374,
+        "wal_fdatasync_ns": 3774516,
+        "wal_uninterruptible_ns": 3438186,
+        "wal_interruptible_ns": 0,
+        "wal_runnable_ns": 0,
+        "wal_other_or_oncpu_ns": 336330
+      }
+    },
+    {
+      "phase": "reused_context",
+      "stage": "publication",
+      "milliseconds": {
+        "operation": {
+          "p50": 10.7703785,
+          "p95": 19.061142,
+          "max": 24.259702
+        },
+        "sql": {
+          "p50": 4.117127,
+          "p95": 6.542337,
+          "max": 13.810337
+        },
+        "wal_fdatasync": {
+          "p50": 2.32673,
+          "p95": 4.814579,
+          "max": 8.468874
+        },
+        "wal_interruptible": {
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "wal_other_or_oncpu": {
+          "p50": 0.0594875,
+          "p95": 0.069411,
+          "max": 0.246743
+        },
+        "wal_runnable": {
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "wal_uninterruptible": {
+          "p50": 2.2614514999999997,
+          "p95": 4.75097,
+          "max": 8.410007
+        }
+      },
+      "slowest_operation": {
+        "trial": 4,
+        "operation_ns": 24259702,
+        "sql_ns": 6276202,
+        "wal_fdatasync_ns": 2214060,
+        "wal_uninterruptible_ns": 1967317,
+        "wal_interruptible_ns": 0,
+        "wal_runnable_ns": 0,
+        "wal_other_or_oncpu_ns": 246743
+      }
+    }
+  ]
+}

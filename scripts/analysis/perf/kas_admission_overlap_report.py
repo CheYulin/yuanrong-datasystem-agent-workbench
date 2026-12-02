@@ -18,6 +18,8 @@ HEAD = "f24ce0d5aea2464662d838c3fed4480e7906f673"
 POOL = "11f6f36de8968cc1b332d7b4d28c745b87764f83"
 PARALLEL_WARMUP = "539af5ff2ebff829fbacb951d95f195946b178c0"
 PUBLICATION_LOCK = "610861b6b52aaa644b60c3c124ae39cf6005b3ab"
+REBASE_BASE = "5990416b55b10f6ac549c231580e5a59a81be527"
+REBASE_PERF = "38444389fc488fc7150e31b3dcb676b907101f75"
 SIDES = ("yuanrong", "mooncake")
 ARMS = ("baseline", "borrowed")
 GUEST_CASES = (
@@ -460,16 +462,22 @@ def cache_input(root, kind):
         "cache": (BASE, HEAD, 2, "overlap191"),
         "cache-warmup": (HEAD, PARALLEL_WARMUP, 8, "warmup202"),
         "cache-publication": (PARALLEL_WARMUP, PUBLICATION_LOCK, 8, "publish214"),
+        "cache-rebase": (REBASE_BASE, REBASE_PERF, 8, "perf230"),
     }[kind]
     assert report["source"] == {"baseline": baseline, "prewarm": candidate}
     assert report["pool_min_idle_by_variant"] == {"baseline": min_idle, "prewarm": min_idle}
     window_bytes = (bench / "windows.jsonl").read_bytes()
     assert report["windows_sha256"] == sha256(window_bytes).hexdigest()
-    if kind == "cache-publication":
+    if kind in ("cache-publication", "cache-rebase"):
         windows = [json.loads(row) for row in window_bytes.splitlines()]
         assert [w["variant"] for w in windows] == ["baseline", "prewarm", "prewarm", "baseline"]
         for window in windows:
             assert {m["source"] for m in window["measurements"]} == {report["source"][window["variant"]]}
+            assert len(window["measurements"]) == len(CACHE_CASES)
+            for sample in window["measurements"]:
+                assert sample["instances"] == 4 and sample["fd_prewarm_client"] == 0
+                assert sample["settings"]["sync_method"] == "fdatasync"
+                assert all(sample["settings"][key] == "on" for key in ("fsync", "full_page_writes", "commit"))
     for window in range(1, 5):
         for size, _, _ in CACHE_CASES:
             mem = read(root / f"{prefix}-{window}", f"client-memory-{size}.json")
@@ -487,6 +495,9 @@ def cache_report(report):
                            "<p>两版都固定 8 条空闲连接。候选由最终 UPDATE 获取上传行锁。"
                            "4 MiB 首波写入候选 p50 较低，p95 仍较高。按 202 的同配置历史结果，"
                            "元戎基线首波 p95 曾为 15.89 ms，比较时需考虑四窗之间的波动。</p>\n"),
+        REBASE_PERF: ("candidate-cache-community-rebase", "社区主线重放后的缓存四窗",
+                      "<p>两版从固定提交分别构建。每个窗口保留同窗 Mooncake 对照。"
+                      "两版均运行在 XFS，目录使用 8 条空闲连接和 fdatasync。</p>\n"),
     }[sources["prewarm"]]
     reports = {(r["blob_kib"], r["concurrency"], r["phase"]): r for r in report["rows"]}
     assert len(reports) == 6
@@ -506,7 +517,7 @@ def cache_report(report):
             low, high = row["call_latency_paired_95_ms"]["direct_minus_concurrent_mooncake"]["p95"]
             rows.append((scene, paired(data[scene]["p95"]["pairs"][0]), paired(data[scene]["p50"]["pairs"][1]),
                          paired(data[scene]["p95"]["pairs"][1]), f"[{low:+.2f}, {high:+.2f}]", paired(throughputs[1], True)))
-    default = ("4 MiB 写入 · 并发 1 · 首波" if sources["prewarm"] == PUBLICATION_LOCK
+    default = ("4 MiB 写入 · 并发 1 · 首波" if sources["prewarm"] in (PUBLICATION_LOCK, REBASE_PERF)
                else "16 MiB 文件写入 · 并发 8 · 首波")
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">{title}</h4>
@@ -514,6 +525,76 @@ def cache_report(report):
 {context}<p>16 MiB 用例每 8 对试次读回完成后，两侧同样清理该批写入，清理不计入 API 时延。每批每侧新增 2 GiB 逻辑数据。接近容量上限时的分配失败另行记录。</p>
 {chart(anchor,data,default,(sources["baseline"],sources["prewarm"]))}
 {table(("场景","基线 p95（ms）","候选 p50（ms）","候选 p95（ms）","候选减同窗 Mooncake p95 差值 95% 区间（ms）","候选吞吐 p50（MiB/s）"),rows)}
+</section>''')
+
+
+def guest_rebase_input(root):
+    """Verify the actual paired Guest runs and both live shared mappings."""
+    assert (root / "terminal").read_text().strip() == "bench=0 cleanup=0"
+    assert (root / "controller-terminal").read_text().strip() == "reduce=0"
+    verify(root, "results.sha256", "scripts.sha256")
+    artifact = root / "orchestrators"
+    verify(artifact, "artifacts.sha256")
+    result, summary, upload, maps, ready = (
+        read(root, name) for name in ("comparison.json", "summary.json", "upload-phases.json",
+                                      "shared-memfd-observation.json", "ready.json"))
+    assert result["status"] == summary["status"] == maps["status"] == "PASS"
+    assert result["source"] == summary["kas_by_variant"] == dict(zip(ARMS, (REBASE_BASE, REBASE_PERF)))
+    assert result["summary_sha256"] == sha256((root / "summary.json").read_bytes()).hexdigest()
+    assert result["artifact_receipt_sha256"] == sha256((artifact / "artifacts.sha256").read_bytes()).hexdigest()
+    assert (result["pairs"], result["restores"], result["cold_snapshots"]) == (40, 160, 80)
+    assert summary["objects"] == 24 and summary["file_bytes"] == 4 << 20
+    assert summary["reclaimed_trial_caches"] == 160 and not summary["cache_reclaim_errors"]
+    assert summary["original_config_preserved"] and summary["original_provider_idle"]
+    assert ready["instances"] == 1 and ready["capacity_gib_per_side"] == 12
+    assert read(root, "backend-exit.json") == dict(status="PASS", backend_controllers_gone=2,
+                                                data_roles_gone=4, postgres_gone=True)
+    assert summary["pool_min_idle_conns"] == 8 and summary["yr_client_fd_prewarm"] == 0
+    assert result["plan_proof"] == dict(plan_cache_mode="force_generic_plan", synchronous_commit="on")
+    assert set(maps["witnesses"]) == set(ARMS)
+    for arm in ARMS:
+        witness = maps["witnesses"][arm]
+        assert witness["kas"] == result["source"][arm]
+        assert witness["elf_sha256"] == summary["orchestrator_sha256_by_variant"][arm]
+        assert summary["variant_by_pair"][str(witness["pair"])] == arm
+        assert any(region["bytes"] >= 4 << 20 for item in witness["shared_memfd_files"]
+                   for region in item["overlaps"])
+    return result, summary, upload, maps["witnesses"]
+
+
+def guest_rebase_report(result, summary, upload, witnesses):
+    anchor = "candidate-guest-perf-rebase"
+    cases = {row["case"]: row["cohorts"] for row in result["comparisons"]}
+    effects = guest_p95_effects(summary, upload)
+    data, rows = {}, []
+    for label, case, field in GUEST_CASES:
+        arms = [cases[case][arm][field] for arm in ARMS]
+        assert all(arm[side]["n"] == 20 for arm in arms for side in SIDES)
+        data[label] = {q: series([[arm[side][q + "_ms"] for side in SIDES] for arm in arms])
+                       for q in ("p50", "p95")}
+        yr, mc = data[label]["p95"]["pairs"][1]
+        delta, lower, upper = effects[label]["candidate"]
+        assert abs(delta - yr + mc) < .001
+        rows.append((label, *(paired(data[label][q]["pairs"][i]) for i in range(2) for q in ("p50", "p95")),
+                     f"[{lower:+,.2f}, {upper:+,.2f}]"))
+    active = [r for r in upload["rows"] if summary["variant_by_pair"][str(r["pair"])] == "borrowed"]
+    assert len(active) == 40
+    stages = (("snapshot_preparation_ns", "编排器快照准备"), ("firecracker_snapshot_api_ns", "Firecracker 创建快照"),
+              ("sync_upload_ns", "适配层及后端同步上传"), ("upload_finish_ns", "通知上传完成"))
+    stage_rows = []
+    for key, label in stages:
+        samples = [sorted(r[key] / 1e6 for r in active if r["provider"] == side) for side in SIDES]
+        assert all(len(values) == 20 for values in samples)
+        stage_rows.append((label, paired([median(values) for values in samples]),
+                           paired([values[ceil(.95 * len(values)) - 1] for values in samples])))
+    maps = [len(witnesses[arm]["shared_memfd_files"]) for arm in ARMS]
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">社区主线重放后的 Guest 端到端对照</h4>
+<p>40 对交替试次，两版各 20 对。同一对使用同一编排器、Firecracker 和输入制品。每个后端部署 1 个 12 GiB 数据实例，元戎另外部署 Coordinator 和 PostgreSQL 各 1 个。目录使用同步提交和 8 条空闲连接。两版分别观测到 {maps[0]} 和 {maps[1]} 个匹配的共享 memfd，240 次 4 MiB 读回均通过内容校验。</p>
+{chart(anchor,data,"复用前端恢复至完整读回",(REBASE_BASE,REBASE_PERF))}
+{table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选减 Mooncake p95 差值 95% 区间"),rows)}
+<p>每格为元戎 / 同窗 Mooncake。区间对完整 ABBA 块重抽样，保持后端配对与先后顺序。Firecracker 创建快照包含于编排器准备，阶段分位数独立计算。</p>
+{table(("候选快照分段（ms）","p50 元戎 / Mooncake","p95 元戎 / Mooncake"),stage_rows)}
 </section>''')
 
 
@@ -1346,7 +1427,7 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "cache", "cache-warmup", "cache-publication", "cache-c1-wal", "cache-wal-sync", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-c1-wal", "cache-wal-sync", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -1364,13 +1445,15 @@ if __name__ == "__main__":
         guest_snapshot_detail_report(args.proof)
     elif args.kind == "guest-firecracker":
         firecracker_report(args.proof)
+    elif args.kind == "guest-rebase":
+        guest_rebase_report(*guest_rebase_input(args.proof))
     elif args.kind == "cache-upload-fk":
         upload_fk_report(args.proof)
     elif args.kind == "cache-wal-sync":
         wal_sync_report(args.proof)
     elif args.kind == "cache-c1-wal":
         catalog_flush_report(args.proof)
-    elif args.kind in ("cache", "cache-warmup", "cache-publication"):
+    elif args.kind in ("cache", "cache-warmup", "cache-publication", "cache-rebase"):
         cache_report(cache_input(args.proof, args.kind))
     elif args.kind in ("progressive", "range-batch"):
         progressive_report(args.proof, by_batch=args.kind == "range-batch")
