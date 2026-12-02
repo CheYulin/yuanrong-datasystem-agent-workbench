@@ -1,5 +1,6 @@
 """Time a normal E2B file read through its installed HTTP transport."""
 
+import json
 import re
 from time import perf_counter_ns
 from uuid import UUID
@@ -10,6 +11,26 @@ from e2b.sandbox_sync.filesystem.filesystem import ENVD_API_FILES_ROUTE
 LAB_PHASES = {f"kas_{role}_{phase}" for role in ("client", "sandbox") for phase in ("acquire", "write", "upstream_headers")}
 LAB_PHASES.update(("kas_envd_before_open", "kas_envd_open"))
 LAB_METRIC = re.compile(r"(kas_[a-z_]+);dur=(\d+)\.(\d{3})")
+PROXY_COMPLETION_MESSAGE = "KAS file response forwarded"
+
+
+def proxy_completion_records(lines, role):
+    """Read completion fields from the proxy's JSON or Zap console log."""
+    for line in lines:
+        if PROXY_COMPLETION_MESSAGE not in line:
+            continue
+        if line.lstrip().startswith("{"):
+            record = json.loads(line)
+            if record.get("message", record.get("msg")) != PROXY_COMPLETION_MESSAGE:
+                continue
+        else:
+            _, marker, fields = line.partition(f"  {PROXY_COMPLETION_MESSAGE}  ")
+            if not marker:
+                continue
+            record = json.loads(fields)
+        if record.get("proxy_role") != role:
+            raise ValueError(f"unexpected file timing role in {role} log")
+        yield {key: record[key] for key in ("file_timing_id", "proxy_role", "response_forward_ns")}
 
 
 def correlate_file_read(measurements, records):
