@@ -936,6 +936,94 @@ def catalog_flush_report(root):
 </section>''')
 
 
+def guest_metadata_overlap_report(root):
+    """Render exact paired measurements from both metadata write schedules."""
+    assert (root / "diagnostic-terminal").read_text().strip() == "verify=0"
+    assert (root / "run-terminal").read_text().strip() == "bench=0 cleanup=0"
+    verify(root, "diagnostic-results.sha256", "overlap-results.sha256")
+    run, result, coverage, correlation = (read(root, name) for name in (
+        "summary.json", "overlap-summary.json", "shared-memfd-observation.json", "correlation-summary.json",
+    ))
+    assert run["status"] == result["status"] == coverage["status"] == correlation["status"] == "PASS"
+    assert run["pairs_complete"] == run["pairs_planned"] == result["pairs"] == 8
+    assert run["reclaimed_trial_caches"] == 32 and not run["cache_reclaim_errors"]
+    assert correlation["readbacks"] == 48 and correlation["diagnostic_only"]
+    assert correlation["summary_sha256"] == sha256((root / "summary.json").read_bytes()).hexdigest()
+    arms = ("baseline", "overlap")
+    sequence = [run["variant_by_pair"][str(pair)] for pair in range(1, 9)]
+    assert sequence == ["baseline", "overlap", "overlap", "baseline"] * 2
+    assert run["kas_by_variant"] == dict.fromkeys(arms, PARALLEL_WARMUP)
+    for digest_field in ("orchestrator_sha256_by_variant", "firecracker_sha256_by_variant"):
+        assert set(run[digest_field]) == set(arms) and len(set(run[digest_field].values())) == 1
+    assert set(coverage["witnesses"]) == set(arms)
+    for arm in arms:
+        witness = coverage["witnesses"][arm]
+        assert witness["kas"] == PARALLEL_WARMUP and sequence[witness["pair"]-1] == arm
+        assert witness["elf_sha256"] == run["orchestrator_sha256_by_variant"][arm]
+        assert any(region["bytes"] >= 4 << 20
+                   for obj in witness["shared_memfd_files"] for region in obj["overlaps"])
+
+    cases = (
+        ("前端启动至完整读回", "start_plus_read_ns", "fresh_frontend"),
+        ("复用前端恢复至完整读回", "complete_ns", "reused_frontend_new_vm"),
+        ("新快照空缓存读回", "cold_restore_ns", None),
+        ("快照 API", "snapshot_ns", None),
+        ("编排器快照准备", "prepare_ns", None),
+        ("Firecracker 创建快照", "vmm_ns", None),
+        ("处理 rootfs 差量", "rootfs_ns", None),
+        ("本地元数据写入", "metadata_ns", None),
+        ("rootfs 处理结束至准备完成", "after_rootfs_ns", None),
+    )
+    request_keys = {(pair, side) for pair in range(1, 9) for side in SIDES}
+    by_snapshot = {(r["pair"], r["provider"]): r for r in result["rows"]}
+    assert len(result["rows"]) == len(by_snapshot) == len(request_keys) and set(by_snapshot) == request_keys
+    original_snapshots = run["snapshot_write"]
+    assert len(original_snapshots) == len(request_keys)
+    assert {(row["pair"], row["provider"]) for row in original_snapshots} == request_keys
+    for item in original_snapshots:
+        trace = by_snapshot[item["pair"], item["provider"]]
+        assert item["byte_correct"] and item["snapshot_cleanup"]
+        assert all(item[k] == trace[k] for k in ("variant", "snapshot_ns", "cold_restore_ns"))
+    chart_data, display_rows = {}, []
+    for label, key, phase in cases:
+        measurements = run["rows"] if phase else result["rows"]
+        selected = [row for row in measurements if not phase or row["phase"] == phase]
+        assert len(selected) == len(request_keys)
+        assert {(row["pair"], row["provider"]) for row in selected} == request_keys
+        assert all(row["variant"] == sequence[row["pair"]-1] for row in selected)
+        data = {}
+        for metric, calculate in (("p50", median), ("最大值", max)):
+            stat = [[calculate([row[key] for row in selected if row["variant"] == arm and row["provider"] == side])
+                     / 1e6 for side in SIDES] for arm in arms]
+            data[metric] = series(stat)
+        chart_data[label] = data
+        display_rows.append((label, *(paired(pair) for metric in data.values() for pair in metric["pairs"])))
+
+    for arm in arms:
+        for side in SIDES:
+            times = [r["overlap_ns"] for r in result["rows"] if r["variant"] == arm and r["provider"] == side]
+            assert len(times) == 4
+            assert result["groups"][arm][side]["overlap_ns"]["p50_ms"] == median(times) / 1e6
+            if arm == "baseline":
+                assert all(time == 0 for time in times)
+    yr_coverage, mc_coverage = (result["groups"]["overlap"][side]["overlap_ns"]["p50_ms"] for side in SIDES)
+    snapshot_timing = chart_data["快照 API"]
+    prepare_timing = chart_data["编排器快照准备"]["p50"]["pairs"]
+    post_rootfs = chart_data["rootfs 处理结束至准备完成"]["p50"]["pairs"]
+    assert all(a < b for a, b in zip(*snapshot_timing["最大值"]["pairs"]))
+    assert prepare_timing[0][0] < prepare_timing[1][0]
+    assert post_rootfs[0][0] > post_rootfs[1][0]
+    anchor = "candidate-metadata-write-overlap"
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">本地元数据写入与快照准备并行</h4>
+<p>同一编排器、Firecracker 和后端配置下，串行、并行、并行、串行重复两组。每侧一个 12 GiB 数据实例，元戎另启 Coordinator 和 PostgreSQL。48 次字节校验与同一 UUID 三层日志关联通过，两档均取得元戎共享 memfd 收据。</p>
+<p>候选提前开始元数据写入，快照发布与错误清理均等待写入完成。同步落盘保留。并行组本地元数据写入与 Firecracker、内存及 rootfs 阶段的实际重叠 p50 为元戎 {yr_coverage:.2f} ms、Mooncake {mc_coverage:.2f} ms。</p>
+<p>元戎 rootfs 结束至准备完成 p50 由 {post_rootfs[0][0]:.2f} ms 降至 {post_rootfs[1][0]:.2f} ms。元戎准备总耗时 p50 上升，两侧快照 API 最大值也上升。本次每档四对，保留串行默认值。</p>
+{chart(anchor, chart_data, "快照 API", category_labels=("串行", "并行"))}
+{table(("阶段", "串行 p50（ms）", "并行 p50（ms）", "串行最大值（ms）", "并行最大值（ms）"), display_rows)}
+</section>''')
+
+
 def guest_snapshot_detail_report(root):
     """Render the additional envd and snapshot timings from the verified trace."""
     assert (root / "diagnostic-terminal").read_text().strip() == "verify=0"
@@ -1213,7 +1301,7 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-firecracker", "cache", "cache-warmup", "cache-publication", "cache-c1-wal", "cache-wal-sync", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "cache", "cache-warmup", "cache-publication", "cache-c1-wal", "cache-wal-sync", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -1225,6 +1313,8 @@ if __name__ == "__main__":
         guest_http_report(*guest_http_input(args.proof))
     elif args.kind == "guest-correlated-http":
         guest_correlated_report(args.proof)
+    elif args.kind == "guest-metadata-overlap":
+        guest_metadata_overlap_report(args.proof)
     elif args.kind == "guest-snapshot-detail":
         guest_snapshot_detail_report(args.proof)
     elif args.kind == "guest-firecracker":

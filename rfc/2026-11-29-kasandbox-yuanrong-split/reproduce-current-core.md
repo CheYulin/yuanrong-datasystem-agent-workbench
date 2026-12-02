@@ -470,6 +470,8 @@ envd 通过宿主编排器的 `/logs` 投递 JSON。隔离前端设置 `LOGS_COL
 
 221 在 `/home/worktrees/kas-guest-metadata-overlap221` 排队构建与运行。诊断控制以相同 KAS `539af5f`、编排器 ELF 和 Firecracker，按两组 ABBA 做 8 对，逐次通过宿主机实际进程环境确认重叠开关，计划 48 次字节校验与两档共享内存收据。诊断候选在元数据字段固定后启动原有写入与同步，返回前和清理前都等待写入结果。完成后以父跨度关联 VMM、内存、rootfs 和元数据，计算同请求实际覆盖长度。构建输入 SHA-256 为 `6bf0547e332ae11e1dda97b59fb68510eb0e24cc4e552db6c97df5facca6d38d`，诊断输入为 `9f09ac286a8b9e452016c4c843c478a1b1ea7b398102646ab3811e368f96ae9e`，后置归约脚本为 `0bfa3b0140d0f11a3af207ebb05946ee618b3667348a70d8058fa5cad2e6e4ac`。归约保留因调度延迟而没有实际重叠的试次。已用前两对收据确认两档共享 memfd，基线无交集，候选第 2 对两侧均观察到写入和快照准备交叠。构建产物清单 SHA-256 为 `24ccfeaf07b00560085d2f882813cb80f2950ac721c177859982b1f2279ba0a2`。
 
+221 的八对全部完成，48 次字节校验、32 份缓存清理、两档共享 memfd 和三层日志关联通过。并行组元戎 / Mooncake 的实际重叠 p50 为 66.86 / 16.03 ms，元戎 rootfs 处理结束至准备完成 p50 由 151.34 降至 0.03 ms。元戎快照准备 p50 由 1,406.84 升至 1,488.21 ms。快照 API p50 串行为 3,398.18 / 1,902.31 ms，并行为 3,107.26 / 2,239.13 ms；最大值串行为 7,847.76 / 4,903.16 ms，并行为 9,009.42 / 10,777.98 ms。每档四对，本轮保留串行。独立归约逐字节一致，结果清单 SHA-256 为 `be828eb64127c151b2bc217758d0807dbe0bc417601a0a6ecdf83ddf7ffd616e`。报告入口 `guest-metadata-overlap`，站点提交 `c9cc997faa731005c426d68f0ddaf90e437ab0a6`，已核对公网页和 PR 描述。[快照并行对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-metadata-write-overlap)
+
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
 ## 早期归档与薄接入静态复建
