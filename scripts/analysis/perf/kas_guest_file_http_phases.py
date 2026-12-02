@@ -2,6 +2,7 @@
 
 import re
 from time import perf_counter_ns
+from uuid import UUID
 
 from e2b.sandbox_sync.filesystem.filesystem import ENVD_API_FILES_ROUTE
 
@@ -39,7 +40,8 @@ def measure_file_read(filesystem, path, *, include_proxy_timing=False):
         if requests and response.request is requests[-1][0]:
             received = perf_counter_ns()
             timings = response.headers.get_list("server-timing") if include_proxy_timing else ()
-            responses.append((response.request, received, timings))
+            ids = response.headers.get_list("x-kas-file-timing-id") if include_proxy_timing else ()
+            responses.append((response.request, received, timings, ids))
 
     client.event_hooks["request"].append(started)
     client.event_hooks["response"].append(headers)
@@ -52,7 +54,7 @@ def measure_file_read(filesystem, path, *, include_proxy_timing=False):
         client.event_hooks["response"].remove(headers)
 
     (request, sent), = requests
-    (answered, received, timing_headers), = responses
+    (answered, received, timing_headers, timing_ids), = responses
     assert request is answered and begin <= sent <= received <= end
     measurements = {
         "file_read_ns": end - begin,
@@ -62,4 +64,8 @@ def measure_file_read(filesystem, path, *, include_proxy_timing=False):
     }
     if include_proxy_timing:
         measurements["proxy_timing_ns"] = lab_server_timing(timing_headers)
+        if timing_ids:
+            if len(timing_ids) != 1 or str(UUID(timing_ids[0])) != timing_ids[0]:
+                raise ValueError("invalid file timing ID")
+            measurements["file_timing_id"] = timing_ids[0]
     return data, measurements
