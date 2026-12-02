@@ -10,7 +10,13 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 | `deploy`、`helm` | 部署和配套配置 |
 | 薄接入 | Consumer 的 provider 选择和接口适配。构建时外置 modfile 绑定 KAS 模块 |
 
-### 当前文件范围
+### 社区主线重放预览
+
+当前 PR 源 `54e5d8b92e9e257e8e579bb8863637a0527358c9` 基于社区 `199dcfb`。社区 master 更新到 `66ed08500ab259b4b813c4c10f297eb5d595a89d` 后，在独立 worktree 运行 `git rebase --rebase-merges --onto 66ed085 199dcfb`，得到 `5990416b55b10f6ac549c231580e5a59a81be527`。24 个非合并提交的 range-diff 全等，重新生成 3 个合并，仍为 27 个提交。变更路径与 PR 的 29 项逐一相同，`storage-yr/` 树 ID、Helm、`deploy/.env` 及官方单测入口均与 PR 源一致。部署 README 自动合入上游用户指南链接。
+
+223 在 `/home/worktrees/kas-pr300-rebase-223` 等待 222 后执行官方 `run-ut.sh -p storage-yr`、真实 PostgreSQL 目录 race、原生 SDK race、16 个 Helm 配置断言和两份 DaemonSet 的服务端严格 dry-run。针对上游校验器增加下载读取期间本地文件被创建、显式覆盖及全新文件三种入口验证。源码 bundle SHA-256 为 `66e3acfe29f7cc4f7679f52e571de67cc95654dee713945222c7907dbe3bde8a`，门禁输入清单 SHA-256 为 `69203e82c62890b49283df47a6924b6517dc0b3cb4f3829a3ae56d64c03ed3ee`。结果以独立运行收据为准。
+
+## 当前文件范围
 
 原 #258 的 `31bc202` 以 `7e8d1b8` 为基线，涉及 96 个文件，其中 `packages/` 68 个、`tests/` 16 个、`migrate-tool/` 7 个、`docs/` 1 个和根目录 4 个。#300 按更新后的社区基线保留独立模块、部署和单测入口。编排器的薄接入和性能验证在各自工作区维护。
 
