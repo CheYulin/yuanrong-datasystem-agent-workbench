@@ -22,11 +22,15 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 226 将验证器修复独立记录为 `9391b77532872777cc73c6f22aca2356e31df4b1`，只改两份测试文件。保留 116 个用例标识，优先使用 Sandbox v1 的 `autoResume.enabled`，保留旧模式回退。filesystem 恢复使用 `/var/tmp` 并验证精确内容，LSB-005 移到 120 秒 fixture 创建之后。独立验证通过，覆盖请求 payload、marker 缺陷回归和用例顺序。228 使用该验证器和 224 **同一 ELF** 再跑 `start.sh --skip-install test-e2e --all`，核对三项失败各自的终态、完整清理和共享映射。228 输入清单 SHA-256 为 `e134dba25bf7671c772dfbd8f2cb52b7ba6ce096dd4d07cfaca3759852ed4742`。[验证器分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/guest-validator-sandbox-v1-dec02)
 
+228 终态为 `verify=0 cleanup=0`。116 项全部通过，PRC-010、PRC-011、PRC-015 和 LSB-005 均通过。ELF SHA-256 为 `336c6e9676d3f44e565cea9e5947c5df7fb1dd0857d1ba1aefd7a425bf65a918`，与 224 一致。观察到 73 个真实 Firecracker 进程和 16 个 SDK / worker 共享 memfd 匹配，53 项资源全部清理，原前端恢复。结果清单 SHA-256 为 `a2c8c4af11866262597d1e1cb77043530169d57a87c29ee0117ba0e756d81641`。[验证报告](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-community-rebase)
+
 ### 性能候选重放
 
 将 `610861b` 的性能提交重放到 `5990416`，得到 `38444389fc488fc7150e31b3dcb676b907101f75`。7 个非合并补丁全等，保留合并提交。相对 5990416 修改 7 个已有 `storage-yr` 文件，相对社区基线仍为同一组 29 个文件。最终 `storage-yr` 树 `fe60744af6727fc16634ed5cfba25ac0d04cbd45` 与 610861b 相同。227 官方单测、15 个真实 PostgreSQL race 用例和原生 SDK 模块 race 全部通过，结果清单 SHA-256 为 `dfc4f19ac636768b52dee0503cb88c1eddf7d379f8fce526d837be6df3b53e21`。229 等 228 环境恢复后从候选精确源码重新链接同一个消费端，报告中继续注明已有性能数据对应的原始 610861b 构建。[性能重放分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-perf-rebase-66ed085)
 
 229 构建输入清单 SHA-256 为 `8052e0d30d39dd55553b28f73dce6975668e57e84eaa4a6d74ddbfbeca53c32e`。230 在 `/home/worktrees/kas-cache-perf-rebase230/bench` 等待 229 和 Guest 环境恢复，再依次测量 `5990416 / 3844438 / 3844438 / 5990416`。每窗两侧各四个数据实例，固定资源、载荷、目录配置，保留同窗 Mooncake。32 KiB C8 整读、4 MiB C1 Put、16 MiB C8 文件写的首波和复用共计划 13,056 次内容校验。结果按同窗配对并归约，避免把已发布的旧构建统计当成这轮实测。控制脚本清单 SHA-256 为 `8f4bb8dcacc98d2a3a15e81e68e48f0de8363824bf88789fba243734d33e794d`。
+
+231 在 `/home/worktrees/kyrmeta29/guest231-perf-rebase` 等待 228、229 与 230 的终态和结果清单。使用 224、229 各自校验的 ELF，同一对的元戎和 Mooncake 使用同一个 ELF。计划按十组 ABBA 进行 40 对，各 20 对，交替后端先后。两侧各一个 12 GiB 数据实例、同一 Firecracker、同一 24 个输入制品、XFS 冷缓存，元戎保留同步目录提交和 8 条目录空闲连接。每对测两个后端的冷启动、复用编排器的新 Guest 读回、快照创建和空缓存读回，共 240 次 4 MiB 内容校验。两版都在运行中验证 SDK 与 worker 的共享 memfd、占用范围和执行 ELF。完成后独立复算 `compare-core.py`，校验 `results.sha256`、后端退出和原前端恢复。脚本清单 SHA-256 为 `80b4746337b970c844e2eac07d0819b3946bc24be128f2571f3a070828082e9a`。
 
 ### 4 MiB 单并发写入外键对照
 
