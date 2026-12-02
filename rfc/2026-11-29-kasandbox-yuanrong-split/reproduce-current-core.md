@@ -133,10 +133,12 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 | 候选 | 改动及预计覆盖 | 运行证据 |
 | --- | --- | --- |
-| `03750a2` | `StoreFile` 最多提前填充两个完整分片。共用准入确认门，未知结果时取消并等待所有缓冲区释放。两处文件。 | 261 官方单测、专项 admission race、真实 PostgreSQL 与 SDK race。262 编排器构建。263 以 `3844438 / 03750a2 / 03750a2 / 3844438` 四窗对照 32 KiB 读、4 MiB Put 和 16 MiB 文件写。 |
-| `5bc2152` | PostgreSQL 支持在 known file 首次同步登记最多 32 份分片 intent。后续 batch 与流式路径仍使用 16，其他 catalog 实现可以沿用原限额。五处文件。 | 264 保留早期 21 分片的回归和真实 PostgreSQL 的 32 分片发布验证。265 编排器构建。266 在同一对内用同一 ELF 切换元戎和真实 Mooncake，按 ABBA 两组跑八对，验证 24 个固定制品、48 次 4 MiB 读回和 16 个新快照。 |
+| `56ee52b` | `StoreFile` 最多提前填充两个完整分片。共用准入确认门，未知结果时取消并等待所有缓冲区释放。两处文件。 | 261 官方单测、专项 admission race、真实 PostgreSQL 与 SDK race。262 编排器构建。263 以 `3844438 / 56ee52b / 56ee52b / 3844438` 四窗对照 32 KiB 读、4 MiB Put 和 16 MiB 文件写。 |
+| `4e76a6e` | PostgreSQL 支持在 known file 首次同步登记最多 32 份分片 intent。后续 batch 与流式路径仍使用 16，其他 catalog 实现可以沿用原限额。五处文件。 | 264 保留早期 21 分片的回归和真实 PostgreSQL 的 32 分片发布验证。265 编排器构建。266 在同一对内用同一 ELF 切换元戎和真实 Mooncake，按 ABBA 两组跑八对，验证 24 个固定制品、48 次 4 MiB 读回和 16 个新快照。 |
 
-261、263、264 和 266 的输入清单 SHA-256 依次为 `e04133a22b96ef89c160785bf9a40d521fc05c4ed08f3da119e07fad19a84014`、`14a30975693e18021c5383e151d8d3c1655a8c94807119dbcb027d42fef99f1b`、`e662b6fc73a1db353d936b2ef0ffc5d6b30c185ab596565072dac531c58f5eb7` 和 `150b19ca5f8858531d3524a1f9f59b99bc9533f5db3ac40c5b28b656452e6fdc`。各轮串行执行，阶段终态与校验清单均独立保留。[开两份共享缓冲的分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-two-part-admission) [扩大首次登记的分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-initial-file-inventory)
+261、263、264 的输入清单和 266 的 replay 输入清单 SHA-256 依次为 `060159d211a1f5b7aee6ce109b4f4bef0a322400a00240ee8c55e6ea5a1596a5`、`49a876ef60b1c61f7bf42b891d64d9e6981047bc108007cab1a18cb7213a79d1`、`417e561b5dc323f4bd5a7f948d0b43fb1fdaec10bc660eb3f2ef02917473d963` 和 `866c083a3a647a5defb8cf9e816b0103e470883a1417e1c943eee6e24b9e6a7a`。各轮串行执行，阶段终态与校验清单均独立保留。[开两份共享缓冲的分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-two-part-admission) [扩大首次登记的分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-initial-file-inventory)
+
+双分片候选首次编译发现局部变量名冲突，首次登记候选的测试缺少格式化包 import。两处均以独立提交修正，首次及后续等待失败的收据放在各自的 `attempt-1/` 与 `attempt-2/`。复验先跑 264–266，再跑 261–263，避免同一盘上的工作负载相互影响。
 
 239 的 XFS 发布和解锁对照通过 192 次发布和两个不完整清单负例。两次调用和合批 p95 分别为 5.490 和 3.644 ms，配对差 95% 区间为 [−2.003, −0.983] ms。240 用精确目录接口比较 `commit_delay=0` 与 `1 ms`，1,248 次发布可由另一连接读到。六并发中位数从 15.482 降至 14.349 ms，p95 的配对区间跨零。继续使用原配置。结果清单 SHA-256 分别为 `6f285372209c5697a2b83e76d41dfa8dc5e33e1991b0935b09c40e6d77229cab` 与 `2de81a7b26da6ee333d5f72c6632cd7b0c358d33450a34b2fa4e568755f22e41`。
 
