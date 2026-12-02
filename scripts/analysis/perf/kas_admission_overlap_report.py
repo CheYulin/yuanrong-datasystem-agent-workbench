@@ -17,6 +17,7 @@ BASE = "95078042fb73e32c2ac8e1b2c6b09a27d0c08dff"
 HEAD = "f24ce0d5aea2464662d838c3fed4480e7906f673"
 POOL = "11f6f36de8968cc1b332d7b4d28c745b87764f83"
 PARALLEL_WARMUP = "539af5ff2ebff829fbacb951d95f195946b178c0"
+PUBLICATION_LOCK = "610861b6b52aaa644b60c3c124ae39cf6005b3ab"
 SIDES = ("yuanrong", "mooncake")
 ARMS = ("baseline", "borrowed")
 GUEST_CASES = (
@@ -447,18 +448,26 @@ def guest_report(results, controls, summary, maps, upload, config, device, cold_
 </section>''')
 
 
-def cache_input(root, parallel=False):
+def cache_input(root, kind):
     bench = root / "bench"
     assert (bench / "terminal").read_text().strip() == "verify=0"
     verify(bench, "results.sha256")
     report = read(bench, "summary.json")
     assert report["status"] == "PASS" and report["samples"] == 13056 and report["windows"] == 4
-    baseline, candidate = (HEAD, PARALLEL_WARMUP) if parallel else (BASE, HEAD)
+    baseline, candidate, min_idle, prefix = {
+        "cache": (BASE, HEAD, 2, "overlap191"),
+        "cache-warmup": (HEAD, PARALLEL_WARMUP, 8, "warmup202"),
+        "cache-publication": (PARALLEL_WARMUP, PUBLICATION_LOCK, 8, "publish214"),
+    }[kind]
     assert report["source"] == {"baseline": baseline, "prewarm": candidate}
-    min_idle = 8 if parallel else 2
     assert report["pool_min_idle_by_variant"] == {"baseline": min_idle, "prewarm": min_idle}
-    assert report["windows_sha256"] == sha256((bench / "windows.jsonl").read_bytes()).hexdigest()
-    prefix = "warmup202" if parallel else "overlap191"
+    window_bytes = (bench / "windows.jsonl").read_bytes()
+    assert report["windows_sha256"] == sha256(window_bytes).hexdigest()
+    if kind == "cache-publication":
+        windows = [json.loads(row) for row in window_bytes.splitlines()]
+        assert [w["variant"] for w in windows] == ["baseline", "prewarm", "prewarm", "baseline"]
+        for window in windows:
+            assert {m["source"] for m in window["measurements"]} == {report["source"][window["variant"]]}
     for window in range(1, 5):
         for size, _, _ in CACHE_CASES:
             mem = read(root / f"{prefix}-{window}", f"client-memory-{size}.json")
@@ -468,10 +477,15 @@ def cache_input(root, parallel=False):
 
 def cache_report(report):
     sources = report["source"]
-    parallel = sources["prewarm"] == PARALLEL_WARMUP
-    anchor = "candidate-cache-parallel-warmup" if parallel else "candidate-catalog-admission-overlap"
-    title = "目录并行预热的缓存四窗结果" if parallel else "共享缓冲区预填充的缓存四窗结果"
-    warmup = "<p>两版都固定 8 条空闲连接，对照串行和并行准备目录计划。</p>\n" if parallel else ""
+    anchor, title, context = {
+        HEAD: ("candidate-catalog-admission-overlap", "共享缓冲区预填充的缓存四窗结果", ""),
+        PARALLEL_WARMUP: ("candidate-cache-parallel-warmup", "目录并行预热的缓存四窗结果",
+                          "<p>两版都固定 8 条空闲连接，对照串行和并行准备目录计划。</p>\n"),
+        PUBLICATION_LOCK: ("candidate-cache-publication-lock", "目录发布行锁的缓存四窗结果",
+                           "<p>两版都固定 8 条空闲连接。候选由最终 UPDATE 获取上传行锁。"
+                           "4 MiB 首波写入候选 p50 较低，p95 仍较高。按 202 的同配置历史结果，"
+                           "元戎基线首波 p95 曾为 15.89 ms，比较时需考虑四窗之间的波动。</p>\n"),
+    }[sources["prewarm"]]
     reports = {(r["blob_kib"], r["concurrency"], r["phase"]): r for r in report["rows"]}
     assert len(reports) == 6
     groups = (("yuanrong_baseline", "mooncake_baseline_windows"), ("yuanrong_prewarm", "mooncake_prewarm_windows"))
@@ -490,11 +504,13 @@ def cache_report(report):
             low, high = row["call_latency_paired_95_ms"]["direct_minus_concurrent_mooncake"]["p95"]
             rows.append((scene, paired(data[scene]["p95"]["pairs"][0]), paired(data[scene]["p50"]["pairs"][1]),
                          paired(data[scene]["p95"]["pairs"][1]), f"[{low:+.2f}, {high:+.2f}]", paired(throughputs[1], True)))
+    default = ("4 MiB 写入 · 并发 1 · 首波" if sources["prewarm"] == PUBLICATION_LOCK
+               else "16 MiB 文件写入 · 并发 8 · 首波")
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">{title}</h4>
 <p>两版各两窗，每窗每场景 48 对，共 13,056 次字节校验。两侧各 4 数据实例、12 GiB、8 CPU、24 GiB，元戎另有 Coordinator 和目录，目录占 2 CPU。压缩、可选载荷校验和 FD 预热均关闭，目录保留同步提交和通用计划。</p>
-{warmup}<p>16 MiB 用例每 8 对试次读回完成后，两侧同样清理该批写入，清理不计入 API 时延。每批每侧新增 2 GiB 逻辑数据。接近容量上限时的分配失败另行记录。</p>
-{chart(anchor,data,"16 MiB 文件写入 · 并发 8 · 首波",(sources["baseline"],sources["prewarm"]))}
+{context}<p>16 MiB 用例每 8 对试次读回完成后，两侧同样清理该批写入，清理不计入 API 时延。每批每侧新增 2 GiB 逻辑数据。接近容量上限时的分配失败另行记录。</p>
+{chart(anchor,data,default,(sources["baseline"],sources["prewarm"]))}
 {table(("场景","基线 p95（ms）","候选 p50（ms）","候选 p95（ms）","候选减同窗 Mooncake p95 差值 95% 区间（ms）","候选吞吐 p50（MiB/s）"),rows)}
 </section>''')
 
@@ -849,7 +865,7 @@ def guest_http_report(results, summary, upload, groups, records, witnesses, tail
 
 def pr_summary(guest_root, cache_root):
     results, summary, upload, *_ = guest_http_input(guest_root)
-    cache = cache_input(cache_root, parallel=True)
+    cache = cache_input(cache_root, "cache-warmup")
     comparisons = {r["case"]: r["cohorts"]["borrowed"] for r in results["comparisons"]}
     effects = guest_p95_effects(summary, upload)
     lines = [f"#### 并行目录预热候选 `{PARALLEL_WARMUP[:7]}`", "",
@@ -909,7 +925,7 @@ def warmup_page(page, guest_root, cache_root):
     ]
     if cache_root is not None:
         sections.append(("candidate-cache-parallel-warmup", "目录并行预热缓存对照",
-                         cache_report, (cache_input(cache_root, parallel=True),)))
+                         cache_report, (cache_input(cache_root, "cache-warmup"),)))
     existing = PageIndex(text)
     ids = set(existing.ids)
     count = len(existing.ids)
@@ -951,7 +967,7 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-firecracker", "cache", "cache-warmup", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-firecracker", "cache", "cache-warmup", "cache-publication", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -963,8 +979,8 @@ if __name__ == "__main__":
         guest_http_report(*guest_http_input(args.proof))
     elif args.kind == "guest-firecracker":
         firecracker_report(args.proof)
-    elif args.kind in ("cache", "cache-warmup"):
-        cache_report(cache_input(args.proof, parallel=args.kind == "cache-warmup"))
+    elif args.kind in ("cache", "cache-warmup", "cache-publication"):
+        cache_report(cache_input(args.proof, args.kind))
     elif args.kind in ("progressive", "range-batch"):
         progressive_report(args.proof, by_batch=args.kind == "range-batch")
     elif args.kind == "pr-summary":
