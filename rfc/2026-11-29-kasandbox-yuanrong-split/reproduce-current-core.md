@@ -180,6 +180,10 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 253 的 ELF 和依赖核对已通过。254 已启动，端口属于本轮 OTLP 采集器，块设备探针就绪。其独立归约在 `exposure` 目录按同步上传窗口和调用方记录的 inode 统计实际预读，避免把一整个 Guest 生命周期的读入当作同步上传读入。
 
+已从 252 第 6 对的父子跨度及精确运行时源码定位未命名跨度。它对应 `process-rootfs`，总计 10,745.33 ms。子跨度 `cow-export` 为 730.03 ms，结束后到 rootfs 处理返回还有 10,015.09 ms。这个区间包含 `CloseToDiff` 的文件同步与映射，以及 rootfs header 构建。相邻两端 11.04 秒的累计块设备计数差为 452.66 MiB 写入，已采样的服务与后端 cgroup 只覆盖其中少量流量。该跑次缺少逐文件同步记录，不能把剩余时间全部记为 `fsync`。
+
+254 的随机设置已在首对随机设置组的实际 fd 上应用成功，两侧字节读回均通过。初步块层记录仍有 `RA` 标志。上游 Linux 的同步读取缺失缓存页的路径也可用带该标志的读取来满足显式需求，所以用文件模式位与 lookahead 参数判断是否仍存在超前读，不能只比较 `RA` 数。254 运行途中已附加只读探针，以同一文件 inode 和请求跨度核对这两项，同时采集本地 XFS 文件同步。前两对收据 SHA-256 为 `f6dbdc4b44a6ebb1abf051a4b7ecbedd35eee87936ccb5ab2f4797ce978da7e1`。[Linux 5.14 预读实现](https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/refs/tags/v5.14-rc5/mm/readahead.c)
+
 ## 当前文件范围
 
 原 #258 的 `31bc202` 以 `7e8d1b8` 为基线，涉及 96 个文件，其中 `packages/` 68 个、`tests/` 16 个、`migrate-tool/` 7 个、`docs/` 1 个和根目录 4 个。#300 按更新后的社区基线保留独立模块、部署和单测入口。编排器的薄接入和性能验证在各自工作区维护。
