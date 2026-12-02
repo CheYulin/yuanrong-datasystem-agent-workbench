@@ -47,6 +47,8 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 本轮同步调用的尾部主要由不可中断等待构成，可运行等待接近零。不可中断等待发生在 PostgreSQL 的同步调用内，字段不足以进一步区分 XFS、设备队列和设备服务时间。各列各自取 p95。对应的是 `610861b` 的诊断窗口，正式配对结果继续取 230 的无插桩数据。[复算入口](../../scripts/analysis/perf/kas_wal_scheduler_wait.py) [完整收据](evidence/wal218-scheduler-wait.json)
 
+233 已在 `/home/worktrees/kas-c1-xfs-phases233` 排队，等待 232 清理和前端恢复后执行。在精确候选 `3844438` 上复用单并发 4 MiB 的 48 对、192 次内容校验，并记录 PostgreSQL 同线程进入 XFS、数据等待、XFS 日志强制写入和块层显式 flush 的子跨度。先验证目标内核符号和探针附着，之后只在该试验数据库的 WAL 同步窗口计时。子阶段可嵌套，异步设备工作也可能由其他线程执行。结果单列为诊断数据，不并入 230 的正式计时。输入清单 SHA-256 为 `aa0a520718a5fecc689ec8d4fd6713c0a80277f6fb50eae2ea8f152e38680ba9`。[WAL 调度等待表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-wal-scheduler-wait)
+
 ### 4 MiB 单并发写入外键对照
 
 在 `/home/worktrees/kas-cache-upload-fk222/bench` 使用同一个 `610861b` ELF 做四窗交替对照。两侧各部署四个实例，每波使用一个实例。PostgreSQL 使用同步提交、fdatasync、fsync 和完整页写入。候选库仅去除上传表到命名空间的直接外键，保留复合外键链。每窗执行正常上传与跨命名空间拒绝探针，四窗共 768 次写后读回通过，清单 SHA-256 为 `a06aff522c0f1fa2127264c6fe456d50e513ec3d4f54dd1cd1ea28019cdf1855`。
