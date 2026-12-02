@@ -598,6 +598,81 @@ def guest_rebase_report(result, summary, upload, witnesses):
 </section>''')
 
 
+def scale_rebase_input(root):
+    bench = root / "matrix"
+    assert (bench / "terminal").read_text().strip() == "reduce=0"
+    assert (bench / "queue-terminal").read_text().strip() == "verify=0"
+    verify(bench, "results.sha256", "scripts.sha256")
+    report, receipt = (read(bench, p) for p in ("paired-summary.json", "run-receipt.json"))
+    assert report["status"] == receipt["status"] == "PASS"
+    assert report["samples"] == receipt["samples"] == 15552
+    assert report["receipt_sha256"] == sha256((bench / "run-receipt.json").read_bytes()).hexdigest()
+    windows = receipt["windows"]
+    assert [r["instances"] for r in windows] == [1, 2, 4, 4, 2, 1]
+    assert len({r["binary_sha256"] for r in windows}) == 1
+    for index, window in enumerate(windows, 1):
+        directory = root / f"scale234-{index}"
+        n = window["instances"]
+        assert window["source"] == REBASE_PERF and window["samples"] == 2592
+        assert window["roles"]["yuanrong"] == dict(worker=n, coordinator=1, catalog=1)
+        assert window["roles"]["mooncake"] == dict(standalonePool=n, master=1, embeddedHTTPMetadata=1)
+        assert window["caps"] == dict(total_cpu=8, catalog_cpu=2, native_cpu=6)
+        assert window["catalog_mount"] == ["/home", "/dev/mapper/cs-home", "xfs"]
+        assert window["pool_min_idle_conns"] == 8 and window["fd_prewarm_client"] == 0
+        assert window["settings"]["sync_method"] == "fdatasync"
+        assert all(window["settings"][key] == "on" for key in ("fsync", "full_page_writes", "commit"))
+        assert sha256((directory / "samples/samples.jsonl").read_bytes()).hexdigest() == window["sample_sha256"]
+        assert read(directory, "backend-exit.json") == dict(status="PASS", backend_controllers_gone=2,
+                                                            data_roles_gone=2*n+2, postgres_gone=True)
+    return report
+
+
+def scale_rebase_report(report):
+    anchor = "candidate-cache-scale-rebase"
+    case_names = {"blob_put": "4 MiB Put", "blob_write_to": "整读", "range_4k": "4 KiB 范围读",
+                  "range_4m": "4 MiB 范围读", "seekable_size": "Size", "seekable_store_file": "16 MiB 文件写入"}
+    phases = {"first_wave": "首波", "reused_context": "复用"}
+    instances = (1, 2, 4)
+    records = {(r["case"], r["concurrency"], r["phase"], r["instances"]): r for r in report["rows"]}
+    assert len(records) == 72
+    data, latency_rows, throughput_rows = {}, [], []
+    for case, label in case_names.items():
+        for concurrency in (1, 8):
+            for phase, phase_label in phases.items():
+                name = f"{label} · 并发 {concurrency} · {phase_label}"
+                rows = [records[case, concurrency, phase, n] for n in instances]
+                data[name] = {stat: series([[row[side]["latency_ms"][stat] for side in SIDES] for row in rows])
+                              for stat in ("p50", "p95", "p99")}
+                if case != "seekable_size":
+                    throughput = [[row[side]["throughput_mib_s"]["p50"] for side in SIDES] for row in rows]
+                    data[name]["吞吐 p50"] = series(throughput, "MiB/s", True)
+                    if concurrency == 8 and phase == "reused_context":
+                        throughput_rows.append((label, *(paired(pair, True) for pair in throughput)))
+                if (concurrency == 8 and phase == "reused_context") or (case == "blob_put" and concurrency == 1):
+                    latency_rows.append((name, *(paired(pair) for pair in data[name]["p95"]["pairs"])))
+    endpoint_rows = []
+    for sample in report["put_endpoint_distribution"]:
+        if sample["concurrency"] != 8 or sample["phase"] != "reused_context":
+            continue
+        counts = sample["requests_by_endpoint"]
+        assert len(counts) == sample["instances"] and sum(counts.values()) == 96
+        side = {"yr": "元戎", "mc": "Mooncake"}[sample["backend"]]
+        endpoint_rows.append((f'第 {sample["window"]} 窗 · {side}', str(sample["instances"]),
+                              " / ".join(f"{escape(key)} {value}" for key, value in sorted(counts.items()))))
+    assert len(endpoint_rows) == 12
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">同一性能候选的 1、2、4 实例缓存对照</h4>
+<p>3844438 同一验证器 ELF 按 1、2、4、4、2、1 实例运行。每侧固定 8 CPU、24 GiB 服务内存和 12 GiB 载荷容量。每窗按实例数重部署，元戎另启 Coordinator 和 PostgreSQL 各 1 个，Mooncake 使用 1 个 Master。15,552 次内容与长度校验通过。</p>
+{chart(anchor,data,"4 MiB Put · 并发 8 · 复用",category_labels=("1 实例","2 实例","4 实例"))}
+{table(("API p95（ms）","1 实例","2 实例","4 实例"),latency_rows)}
+{table(("并发 8 复用吞吐 p50（MiB/s）","1 实例","2 实例","4 实例"),throughput_rows)}
+<details><summary>并发 8 复用 Put 的客户端请求分布</summary>
+<p>每行是实际采样请求的目标端点计数。元戎 Coordinator 和目录开销、服务端内部路由和磁盘等待需结合分段记录解读。</p>
+{table(("窗口与后端","实际实例数","端点及请求数"),endpoint_rows)}
+</details>
+</section>''')
+
+
 def range_input(root, revisions, read_batch_kib=16):
     assert (root / "terminal").read_text().strip() == "verify=0"
     verify(root, "results.sha256")
@@ -1427,7 +1502,7 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-c1-wal", "cache-wal-sync", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-metadata-overlap", "guest-firecracker", "guest-rebase", "cache", "cache-warmup", "cache-publication", "cache-rebase", "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -1447,6 +1522,8 @@ if __name__ == "__main__":
         firecracker_report(args.proof)
     elif args.kind == "guest-rebase":
         guest_rebase_report(*guest_rebase_input(args.proof))
+    elif args.kind == "cache-scale-rebase":
+        scale_rebase_report(scale_rebase_input(args.proof))
     elif args.kind == "cache-upload-fk":
         upload_fk_report(args.proof)
     elif args.kind == "cache-wal-sync":

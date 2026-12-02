@@ -49,6 +49,12 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 233 已在 `/home/worktrees/kas-c1-xfs-phases233` 排队，等待 232 清理和前端恢复后执行。在精确候选 `3844438` 上复用单并发 4 MiB 的 48 对、192 次内容校验，并记录 PostgreSQL 同线程进入 XFS、数据等待、XFS 日志强制写入和块层显式 flush 的子跨度。先验证目标内核符号和探针附着，之后只在该试验数据库的 WAL 同步窗口计时。子阶段可嵌套，异步设备工作也可能由其他线程执行。结果单列为诊断数据，不并入 230 的正式计时。输入清单 SHA-256 为 `aa0a520718a5fecc689ec8d4fd6713c0a80277f6fb50eae2ea8f152e38680ba9`。[WAL 调度等待表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-wal-scheduler-wait)
 
+### 1、2、4 实例复验
+
+234 已在 `/home/worktrees/kas-cache-scale-rebase234/matrix` 排队，等待 232 完成及 233 退出，并确认两轮都完成后端清理。精确源码 `3844438`、同一个验证器 ELF，按 1、2、4、4、2、1 实际重部署。两侧各保持 8 CPU、24 GiB 服务内存、12 GiB 载荷容量和同一客户端内存上限，元戎目录固定 2 CPU、8 条空闲连接、XFS、`fdatasync` 与同步提交。整组覆盖 Put、整读、4 KiB 与 4 MiB 范围读、Size、16 MiB 文件写，两个并发、首波与复用，共计划 15,552 次内容或长度校验。
+
+每窗校验真实进程角色、端点数量、实际请求端点和后端退出收据。缓存写入分布按窗、后端、并发和首波／复用独立汇总。归约器以历史六窗原始样本验证了端点计数和波次边界。新测输入清单 SHA-256 为 `6b42e7e6ea2abd616551c4eaef17b7161cd8eb917edcac55286441a8cec9732d`。新测完成后用 `cache-scale-rebase` 入口生成 ECharts 与吞吐、p95、端点分布表。
+
 ### 4 MiB 单并发写入外键对照
 
 在 `/home/worktrees/kas-cache-upload-fk222/bench` 使用同一个 `610861b` ELF 做四窗交替对照。两侧各部署四个实例，每波使用一个实例。PostgreSQL 使用同步提交、fdatasync、fsync 和完整页写入。候选库仅去除上传表到命名空间的直接外键，保留复合外键链。每窗执行正常上传与跨命名空间拒绝探针，四窗共 768 次写后读回通过，清单 SHA-256 为 `a06aff522c0f1fa2127264c6fe456d50e513ec3d4f54dd1cd1ea28019cdf1855`。
