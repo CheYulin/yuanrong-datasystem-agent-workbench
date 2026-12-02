@@ -160,7 +160,11 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 248 首个元戎快照有六条制品跨度日志，但 OTLP 客户端误连 43718，采集器实际固定监听 43717。本轮退出后已恢复原前端并清理后端。仅从编排器日志与内核收据复算首个快照，最长已匹配的同库 WAL 同步为 6.85 ms。其中物理 WAL 请求从派发到完成为 6.77 ms，入队到派发为 0.019 ms。同一时间段有三笔位于 `/home` 的编排器预读与其重叠。该单次观测区分了排队和设备服务时间，无法由重叠本身确定预读导致了刷盘延迟。原始部分收据位于 `/home/worktrees/kyrmeta29/guest248-io-attribution/prefix`，缺少 OTLP 和 Mooncake 配对。
 
-249 在 `/home/worktrees/kyrmeta29/guest249-io-attribution` 复跑四对，启动前验证 43717 的监听进程确为本轮采集器，块设备和 WAL 探针就绪后才启动 Guest。以 `controller-terminal`、`results.sha256` 和 `io-results.sha256` 确认结果。
+249 在 `/home/worktrees/kyrmeta29/guest249-io-attribution` 复跑四对，启动前验证 43717 的监听进程确为本轮采集器，块设备和 WAL 探针就绪后才启动 Guest。终态为 `completed=0`、`bench=0 cleanup=0`，24 次 4 MiB 读回、8 个快照和 48 个制品跨度通过。元戎同步上传四次为 38.28–45.60 ms，Mooncake 为 60.59–74.22 ms。这四对没有复现正式 40 对中的最慢样本。
+
+逐对最长 WAL 同步为 6.645、7.825、6.902、8.821 ms。对应物理请求派发至完成为 6.502、7.694、6.859、8.680 ms，入队至派发为 0.027、0.034、0.013、0.031 ms。第 3、4 对的最慢同步分别重叠 3、7 笔已匹配到 rootfs inode 的预读。第 4 对还记录到同盘 etcd 请求。WAL 设备与预读重叠无法直接量化因果贡献。Guest、物理请求、预读来源三份清单 SHA-256 依次为 `05b90404a797a46de961a9fa6d195ec006e42ee67473664b3712d9b0c826f927`、`c006989eaa7e5fdc996446d940981e12d0dbb5a5d2d26da2b05a93081d881241`、`2afd952bd9d04e5a2dccaae1de64cf505bb823aa143b86b31f8b93ca4725df19`。[Guest 物理设备归因](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-disk-io)
+
+250 在 `/home/worktrees/kas-catalog-readahead250` 用相同候选目录，按空闲 / 默认预读 / 关闭预读 / 关闭预读 / 默认预读 / 空闲六窗测试。后台只读 384 MiB 隔离文件，按 128 KiB 调用推进，四个读取窗口均为 63.97–64.00 MiB/s。两侧目录连接均保持 best-effort 4 和同步提交。默认与关闭预读的六并发 p95 分别为 20.90、19.54 ms 和 18.56、18.99 ms，单并发分别为 9.77、10.84 ms 和 9.90、10.97 ms。7,488 次发布校验通过，终态 `verify=0 cleanup=0`，结果清单 SHA-256 为 `35cd6833163e89b6734b5afd59a63a8496460e0b7b7680db1b8d48306b930937`。该隔离读模式结果不支持直接在 Guest 或 PR 中更改预读默认。
 
 ## 当前文件范围
 
