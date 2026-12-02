@@ -56,6 +56,18 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 229 构建终态为 `verify=0`，候选编排器 ELF SHA-256 为 `e39ea1393f180576593bf11859db50a8eddc0bba991d6fb014629feab4532455`，产物清单 SHA-256 为 `cf3e92abcb0388e433bbbf72057003b40b03fa264eb37834dec9f392630224f6`。232 已在 `/home/worktrees/kas-full-guest232` 排队，等待 231 清理并恢复原前端后，以 229 的 ELF 和 226 的验证器执行全量。用例、共享内存、Firecracker、配额与环境恢复校验和 228 相同，输入清单 SHA-256 为 `b59b52a00033439b825fade0323df6243d2f520e72608064698441aec2f2a670`。
 
+#### 本轮完成收据
+
+| 验证 | 结果 | 清单 SHA-256 |
+| --- | --- | --- |
+| 231 配对 Guest | `bench=0 cleanup=0`、`reduce=0`，40 对、240 次 4 MiB 读回、80 个快照通过。两版各 16 个共享 memfd 匹配，160 份试次缓存回收，原前端恢复。 | `1dfeb200e0266765f817a4601a7415a4e1b275d5d3cf45ddb0fa1f9396b8883c` |
+| 232 候选版全量 | `verify=0 cleanup=0`，精确候选 ELF 配合 `9391b77` 通过 116/116。观测 73 个 Firecracker 进程、16 个共享 memfd 匹配，53 项资源清理，配额和原前端恢复。 | `275941b1b822630a42cd22f7a8726003a899de97443245f50cfcce4771a441c0` |
+| 233 单并发写入探针 | `verify=0`，48 对共 192 次写后校验通过。登记 WAL 同步 p95 6.519 ms，其中 XFS 回写等待 p95 6.502 ms。发布阶段对应 3.621 和 3.608 ms。 | `548d8c27b2c18330fe74bfc5c32d042c69cbc523eb887fbd93f4ee389550196d` |
+
+在各自运行目录执行 `sha256sum -c results.sha256`，232 使用 `evidence.sha256`。231 另核 `device-results.sha256` 和 `http-cache-correlation.sha256`，分别固定磁盘采样归约和 Guest 读回的缓存跨度。233 的 `cache-xfs-wal-rebase` 渲染入口核对完整探针清单。 [Guest 性能分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-perf-rebase) · [全量验证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-community-rebase) · [WAL 与 XFS](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-xfs-wal-rebase)
+
+231 候选版同步上传 p95 为元戎 301.30 ms、Mooncake 148.71 ms，配对差值区间为 [+76.14, +205.20] ms。差距最大的两对中，元戎的多个制品并发变慢，整盘利用率分别为 26.8% 和 37.9%。233 的单并发取证能定位目录 WAL 等待，Guest 并发上传需要同一请求的目录和 SDK 跨度才能归因。 [五对上传分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-upload-tail-pairs)
+
 ### 4 MiB 目录同步时的线程等待
 
 在 218 的 192 次写后读回原始收据上复算。此前的 API、目录和 WAL 归约逐字节一致。用同一 PostgreSQL PID 和 SQL 窗口关联 `XLogFlush` 内的 `fdatasync`，再按同线程的 `sched_switch` 区间求交。将可运行但被抢占的状态 256 与状态 0 一起计为可运行等待，状态 2 计为不可中断等待。96 个元戎请求各有准入和发布两个目录阶段。
