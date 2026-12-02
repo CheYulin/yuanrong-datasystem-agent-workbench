@@ -12,6 +12,35 @@ LAB_PHASES.update(("kas_envd_before_open", "kas_envd_open"))
 LAB_METRIC = re.compile(r"(kas_[a-z_]+);dur=(\d+)\.(\d{3})")
 
 
+def correlate_file_read(measurements, records):
+    """Join the Guest and proxy completion logs for one verified SDK read."""
+    request_id = measurements.get("file_timing_id")
+    if not request_id or str(UUID(request_id)) != request_id:
+        raise ValueError("correlation requires a canonical SDK file timing ID")
+    durations = {}
+    for record in records:
+        if record.get("file_timing_id") != request_id:
+            continue
+        if "serve_after_open_ns" in record:
+            name = "envd_serve_after_open_ns"
+            duration = record["serve_after_open_ns"]
+        elif "response_forward_ns" in record:
+            role = record.get("proxy_role")
+            if role not in ("client", "sandbox"):
+                raise ValueError(f"unexpected file proxy role: {role!r}")
+            name = f"{role}_response_forward_ns"
+            duration = record["response_forward_ns"]
+        else:
+            continue
+        if name in durations or type(duration) is not int or duration < 0:
+            raise ValueError(f"invalid or duplicate completion timing for {name}")
+        durations[name] = duration
+    expected = {"envd_serve_after_open_ns", "sandbox_response_forward_ns", "client_response_forward_ns"}
+    if durations.keys() != expected:
+        raise ValueError(f"missing completion timings: {', '.join(sorted(expected - durations.keys()))}")
+    return {**measurements, "response_completion_ns": durations}
+
+
 def lab_server_timing(header_values):
     timings = {}
     for entry in ",".join(header_values).split(","):

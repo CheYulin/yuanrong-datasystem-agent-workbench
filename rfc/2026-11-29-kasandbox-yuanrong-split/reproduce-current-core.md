@@ -418,6 +418,8 @@ ssh "$host" "cd '$proof_root' && (cd guest && sha256sum -c proof.sha256) && (cd 
 
 完成 206 后用 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py guest-firecracker PROOF_DIR` 生成 ECharts 标题、端到端及快照准备表。生成器同时核对终态、结果和过滤器清单、实际 Firecracker 两套摘要、两档共享 memfd 证据和 96 份 HTTP 读回。每档 8 对，p95 等于最大样本，解读需参考 p50 和配对区间。
 
+`/home/worktrees/kas-guest-http-correlation212.cpbl8J` 在 206 与图表复算退出后构建 envd 0.8.2、客户端代理和编排器。构建输入固定 runtime `f86a0e8` 及 199 的 KAS `539af5f`，沿用 207 隔离 Go overlay。输入清单 SHA-256 为 `d344b9ea796f27d8ba3b641df31cb70b1ac6dba61dd60340f1fba1e029d4a478`。关联器只接收与 SDK 收据同一个 UUID 的三条完成日志，保留 envd、编排器代理和客户端代理的独立跨度。E2B SDK 2.50.0 环境已通过关联、跨请求隔离、缺失和重复记录、无效角色与时长校验。真实 Guest 仍需同一测试读回三层日志并核对字节。
+
 190 和 191 已发布至同一报告，网站提交 `2d992b9`，部署文件 SHA-256 为 `cf21bae3dc6c2babb603db7285ade49ca3ba5b177faad762a8e2390f57a52d31`。公网两节正文与发布文件逐字节相同。PR #300 的描述已同步候选的 Guest 五项与缓存六项数据，保留 PR 同树数据、116/116 验证及历史来源。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300) [Guest 端到端及共享内存](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-admission-overlap) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-admission-overlap)
 
 ## 早期归档与薄接入静态复建
