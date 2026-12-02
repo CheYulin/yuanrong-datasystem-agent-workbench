@@ -562,7 +562,49 @@ def guest_rebase_input(root):
     return result, summary, upload, maps["witnesses"]
 
 
-def guest_rebase_report(result, summary, upload, witnesses):
+def rebase_device_input(root, result, upload):
+    assert (root / "device-terminal").read_text().strip() == "verify=0"
+    verify(root, "device-inputs.sha256", "device-results.sha256")
+    device = read(root, "device-context.json")
+    assert device["pairs"] == result["pairs"] == 40
+    assert device["summary_sha256"] == result["summary_sha256"]
+    assert device["trace_sha256"] == upload["trace_file_sha256"]
+    assert device["device_sha256"] == sha256((root / "device-iostat.log").read_bytes()).hexdigest()
+    return device
+
+
+def guest_rebase_tail(device, upload):
+    by_pair = {(r["pair"], r["provider"]): r for r in device["rows"]}
+    assert len(by_pair) == len(device["rows"]) == len(upload["rows"]) == 2 * device["pairs"]
+    for row in upload["rows"]:
+        context = by_pair[row["pair"], row["provider"]]
+        assert context["snapshot_ns"] == row["sdk_total_ns"]
+        assert context["preparation"]["duration_ns"] == row["snapshot_preparation_ns"]
+        start, end = row["upload_interval_unix_ns"]
+        assert [context["upload"]["start_ns"], context["upload"]["end_ns"]] == [start, end]
+    candidates = [r["pair"] for r in by_pair.values()
+                  if r["provider"] == "yuanrong" and r["variant"] == "borrowed"]
+    assert candidates
+    pair = max(candidates, key=lambda n: by_pair[n, SIDES[0]]["snapshot_ns"] - by_pair[n, SIDES[1]]["snapshot_ns"])
+    rows = []
+    for key, label in (("preparation", "编排器准备"), ("local_metadata", "本地元数据"),
+                       ("upload", "适配层及后端上传")):
+        stage = [by_pair[pair, side].get(key) for side in SIDES]
+        durations = paired([r["duration_ns"]/1e6 for r in stage]) if all(stage) else " / ".join(
+            f'{r["duration_ns"]/1e6:,.2f}' if r else "—" for r in stage)
+        metrics = [" / ".join(f"{r[value]:,.2f}" if r and r["coverage"] == 1 else "—" for r in stage)
+                   for value in ("util_pct", "write_await_ms")]
+        rows.append((label, durations, *metrics))
+    total = paired([by_pair[pair, side]["snapshot_ns"]/1e6 for side in SIDES])
+    return f'''<details><summary>候选快照差值最大的一对</summary>
+<p>第 {pair} 对快照 API 为 {total} ms。表中每格为元戎 / Mooncake。整盘数据来自同时间窗的一秒采样，覆盖不足的格留空。</p>
+{table(("阶段","耗时（ms）","整盘利用率（%）","整盘写等待（ms）"),rows)}
+{table(("编排器准备子阶段","耗时（ms）","前一段到本段的间隔（ms）"),prepare_rows(by_pair,pair))}
+<p>整盘采样表征与请求重叠的设备活动。上传跨度包含适配层与存储后端，目录同步单独取证。<a href="#candidate-cache-wal-scheduler-wait">目录 WAL 分段</a></p>
+</details>'''
+
+
+def guest_rebase_report(result, summary, upload, witnesses, device=None):
     anchor = "candidate-guest-perf-rebase"
     cases = {row["case"]: row["cohorts"] for row in result["comparisons"]}
     effects = guest_p95_effects(summary, upload)
@@ -588,6 +630,7 @@ def guest_rebase_report(result, summary, upload, witnesses):
         stage_rows.append((label, paired([median(values) for values in samples]),
                            paired([values[ceil(.95 * len(values)) - 1] for values in samples])))
     maps = [len(witnesses[arm]["shared_memfd_files"]) for arm in ARMS]
+    tail = guest_rebase_tail(device, upload) if device is not None else ""
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">社区主线重放后的 Guest 端到端对照</h4>
 <p>40 对交替试次，两版各 20 对。同一对使用同一编排器、Firecracker 和输入制品。每个后端部署 1 个 12 GiB 数据实例，元戎另外部署 Coordinator 和 PostgreSQL 各 1 个。目录使用同步提交和 8 条空闲连接。两版分别观测到 {maps[0]} 和 {maps[1]} 个匹配的共享 memfd，240 次 4 MiB 读回均通过内容校验。</p>
@@ -595,6 +638,7 @@ def guest_rebase_report(result, summary, upload, witnesses):
 {table(("场景（ms）","基线 p50","基线 p95","候选 p50","候选 p95","候选减 Mooncake p95 差值 95% 区间"),rows)}
 <p>每格为元戎 / 同窗 Mooncake。区间对完整 ABBA 块重抽样，保持后端配对与先后顺序。Firecracker 创建快照包含于编排器准备，阶段分位数独立计算。</p>
 {table(("候选快照分段（ms）","p50 元戎 / Mooncake","p95 元戎 / Mooncake"),stage_rows)}
+{tail}
 </section>''')
 
 
@@ -1560,7 +1604,8 @@ if __name__ == "__main__":
     elif args.kind == "guest-firecracker":
         firecracker_report(args.proof)
     elif args.kind == "guest-rebase":
-        guest_rebase_report(*guest_rebase_input(args.proof))
+        guest = guest_rebase_input(args.proof)
+        guest_rebase_report(*guest, rebase_device_input(args.proof, guest[0], guest[2]))
     elif args.kind == "cache-scale-rebase":
         scale_rebase_report(scale_rebase_input(args.proof))
     elif args.kind == "cache-upload-fk":
