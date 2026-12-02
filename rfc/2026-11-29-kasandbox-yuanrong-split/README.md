@@ -10,7 +10,17 @@ Status: In-Progress
 - 并行目录预热 `539af5f` 沿用相同 29 个路径。4 MiB 范围首波 API p95 为元戎 17.46 ms、同窗 Mooncake 32.04 ms。真实 Guest 功能验证为 116/116。两版都实测确认了 worker 与编排器 SDK 映射的 16 个共享 memfd。[已发布的范围读对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-parallel-warmup) [配对、分段与复验入口](reproduce-current-core.md)
 
 - 目录发布行锁候选 `610861b` 单文件改动。四实例无探针四窗完成 13,056 次读回，元戎 / Mooncake 的 4 MiB 单并发首波写入 p95 为 17.65 / 15.60 ms，16 MiB 八并发首波为 37.82 / 107.91 ms。WAL 对照另完成 768 次读回并保留 `fdatasync`；该轮首波 15.98 / 15.35 ms，复用 11.27 / 10.04 ms。[缓存四窗](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-publication-lock) [WAL 四窗](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-wal-sync-method)
-- 已在独立 worktree 将 PR 源提交重放到社区 `66ed085`，预览提交 `5990416`，保留 27 个提交和相同 29 个路径。独立模块 `storage-yr` 的树为 `9e5b335ac4f16cfc25611a15ed85964d7b08fe99`，与 PR 的 `54e5d8b` 一致。新基线同时更新部署文档链接与下载校验器，天梯门禁已排队，详见[复跑说明](reproduce-current-core.md#社区主线重放预览)。
+- 已在独立 worktree 将 PR 源提交重放到社区 `66ed085`，预览提交 `5990416`，保留 27 个提交和相同 29 个路径。独立模块 `storage-yr` 的树为 `9e5b335ac4f16cfc25611a15ed85964d7b08fe99`，与 PR 的 `54e5d8b` 一致。重放版已通过天梯单测、真实 PostgreSQL 和 SDK race、16 项 Helm 断言与两份 DaemonSet 严格 dry-run。同一编排器 ELF 配合修正后的验证器通过 116/116 项 Guest 验证。[重放与验证器收据](reproduce-current-core.md#社区主线重放预览)
+- 最新性能候选 `3844438` 已推送到 yche 分支，仍为 29 个变更文件。候选编排器通过 116/116 项 Guest 验证，实际观察到 SDK 与本机 worker 的 16 个共享 memfd 匹配。SDK 和 worker 共享同一缓冲区，`ReadAt` 仍将数据复制到调用方缓冲区。候选保留同步目录提交。[源码、构建与验证清单](reproduce-current-core.md#性能候选重放)
+
+| `3844438` 的正式对照 | 元戎 | 同窗 Mooncake |
+| --- | ---: | ---: |
+| 四实例，32 KiB 并发 8 首波整读 p95 | 3.25 ms | 4.84 ms |
+| 四实例，4 MiB 单并发首波 Put p95 | 15.76 ms | 15.32 ms |
+| 四实例，16 MiB 并发 8 复用文件写 p95 | 29.11 ms | 86.11 ms |
+| 单实例，Guest 同步上传 p95 | 301.30 ms | 148.71 ms |
+
+四窗缓存矩阵完成 13,056 次内容校验。独立的 1/2/4 实例复验完成 15,552 次校验，4 MiB 并发 8 复用 Put 吞吐分别为 1,943 / 2,152 / 2,279 MiB/s，相同配置的 Mooncake 为 1,584 / 1,681 / 1,823 MiB/s。双版本 Guest 共 40 对、240 次 4 MiB 读回与 80 个快照。表中同步上传数据取候选版，同盘压力对照单独记录。[缓存配置和归约](reproduce-current-core.md#124-实例复验) [Guest 配对及分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-perf-rebase)
 
 ## 2026-11-29 的拆分和验证记录（历史）
 
@@ -43,7 +53,7 @@ Status: In-Progress
 | --- | --- | --- |
 | 按当前社区边界拆分 PR，保留原提交 | KAS 原 PR `31bc202` 保留。KAS #300 包含独立核心和部署，18 路径薄 consumer 与验证材料单独维护 | #300 草稿保留 27 个提交 |
 | 模块职责清楚并减少文件数 | 独立 SDK、SQL 目录和存储 API，保留兼容、持久化及生命周期测试 | #300 共 29 个路径，其中核心模块 22 个 |
-| 性能可复现且优于 Mooncake | 固定源码、构建与输入，独立正确性、SHM 证明、配对延迟/吞吐矩阵及可执行复跑入口 | 主要复用缓存场景已经通过，端到端同步上传仍有差距 |
+| 性能可复现且优于 Mooncake | 固定源码、构建与输入，独立正确性、SHM 证明、配对延迟/吞吐矩阵及可执行复跑入口 | 候选的高并发缓存读写已有优势。4 MiB 单并发首波 Put 和 Guest 同步上传的 p95 仍有差距 |
 | 本机共享内存路径真实生效 | 实际 SDK 与 worker 的 FD/mmap backing object 对账 | 已取得读写地址级证据，候选 190 的基线和候选各匹配 16 个共享映射 |
 
 ## 早期 e2b 内置核心方案：源码边界（历史）
