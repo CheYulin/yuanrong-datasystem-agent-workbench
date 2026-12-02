@@ -827,6 +827,70 @@ def guest_correlated_report(root):
 </section>''')
 
 
+def wal_sync_report(root):
+    """Render the same-source WAL synchronization comparison."""
+    assert (root / "terminal").read_text().strip() == "verify=0"
+    verify(root, "results.sha256")
+    report = read(root, "summary.json")
+    raw = (root / "windows.jsonl").read_bytes()
+    assert report["windows_sha256"] == sha256(raw).hexdigest()
+    assert report["status"] == "PASS" and report["samples"] == 768 and report["windows"] == 4
+    methods = ("fdatasync", "open_datasync")
+    assert report["source"] == dict.fromkeys(methods, PUBLICATION_LOCK)
+    assert report["pool_min_idle_by_variant"] == dict.fromkeys(methods, 8)
+    windows = [json.loads(line) for line in raw.splitlines()]
+    assert [w["variant"] for w in windows] == [methods[0], methods[1], methods[1], methods[0]]
+    binaries, wal_rows = set(), []
+    for index, window in enumerate(windows, start=1):
+        w, = window["measurements"]
+        assert w["source"] == PUBLICATION_LOCK and w["samples"] == 192 and w["instances"] == 4
+        assert w["blob_kib"] == 4096 and w["pool_min_idle_conns"] == 8
+        assert w["settings"]["sync_method"] == window["variant"]
+        assert all(w["settings"][k] == "on" for k in ("fsync", "commit", "full_page_writes"))
+        binaries.add(w["binary_sha256"])
+        wal = w["wal_delta"]
+        wal_rows.append((f"第 {index} 窗 · {window['variant']}", str(wal["write_calls"]), str(wal["sync_calls"]),
+                         f"{wal['write_ms']:.2f}", f"{wal['sync_ms']:.2f}"))
+    assert len(binaries) == 1
+    rows = {r["phase"]: r for r in report["rows"]}
+    phases = {"first_wave": "4 MiB 写入 · 并发 1 · 首波", "reused_context": "4 MiB 写入 · 并发 1 · 复用"}
+    assert set(rows) == set(phases)
+    table_rows, data = [], {}
+    for phase, label in phases.items():
+        row = rows[phase]
+        assert row["blob_kib"] == 4096 and row["concurrency"] == 1
+        groups = row["groups"]
+        stages = [[groups[f"yuanrong_{method}"]["latency_ms"],
+                   groups[f"mooncake_{method}_windows"]["latency_ms"]] for method in methods]
+        assert all(stat["n"] == 96 for pair in stages for stat in pair)
+        data[label] = {q: series([[stat[q] for stat in pair] for pair in stages]) for q in ("p50", "p95", "p99")}
+        base, other = data[label]["p95"]["pairs"]
+        low, high = row["call_latency_paired_95_ms"]["direct_minus_concurrent_mooncake"]["p95"]
+        own_low, own_high = row["call_latency_paired_95_ms"]["direct_minus_baseline"]["p95"]
+        table_rows.append((label, paired(base), paired(other), f"[{low:+.2f}, {high:+.2f}]",
+                           f"[{own_low:+.2f}, {own_high:+.2f}]"))
+    for scene in data.values():
+        assert all(yr > mc for yr, mc in scene["p95"]["pairs"])
+    assert all(yr < mc for yr, mc in data[phases["first_wave"]]["p50"]["pairs"])
+    for row in rows.values():
+        low, high = row["call_latency_paired_95_ms"]["direct_minus_baseline"]["p95"]
+        assert low <= 0 <= high
+    anchor = "candidate-cache-wal-sync-method"
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">4 MiB 写入的 WAL 同步方法对照</h4>
+<p>四窗使用同一 610861b 客户端 ELF，顺序为 fdatasync、open_datasync、open_datasync、fdatasync。两侧各部署四个数据实例，单并发每波使用一个实例。元戎目录保持同步提交、fsync 和完整页写入。768 次写后读回通过。</p>
+<p>图与表中的 Mooncake 都来自同窗。差值为 open_datasync 元戎减同窗 Mooncake，及 open_datasync 元戎减 fdatasync 元戎，单位 ms。结果适用于本机 XFS 和存储设备配置。</p>
+<p>两种方法的元戎 p95 差值区间在首波与复用场景均跨零，本轮保留 fdatasync。两种设置下的元戎写入 p95 均高于同窗 Mooncake，首波 p50 均低于同窗 Mooncake。</p>
+{chart(anchor, data, phases["first_wave"], category_labels=methods)}
+{table(("场景", "fdatasync p95 · 元戎 / Mooncake", "open_datasync p95 · 元戎 / Mooncake",
+        "open_datasync 同窗差 95% 区间", "元戎两种同步方法 p95 差 95% 区间"), table_rows)}
+<details><summary>每窗 PostgreSQL WAL 计数</summary>
+<p>这是 PostgreSQL 每窗的累积时间。同步时间为 0 的两个窗口也记录了 WAL 写入耗时，两个字段需一起读。</p>
+{table(("窗口", "写入次数", "同步次数", "写入累计（ms）", "同步累计（ms）"), wal_rows)}
+</details>
+</section>''')
+
+
 def catalog_flush_report(root):
     """Compare per-request SQL and SDK spans in the instrumented 4 MiB run."""
     assert (root / "terminal").read_text().strip() == "verify=0"
@@ -1149,7 +1213,7 @@ def warmup_page(page, guest_root, cache_root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-firecracker", "cache", "cache-warmup", "cache-publication", "cache-c1-wal", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
+    parser.add_argument("kind", choices=("guest", "guest-http", "guest-correlated-http", "guest-snapshot-detail", "guest-firecracker", "cache", "cache-warmup", "cache-publication", "cache-c1-wal", "cache-wal-sync", "progressive", "range-batch", "warmup", "pr-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
     parser.add_argument("--idle-proof", type=Path)
     parser.add_argument("--cache-proof", type=Path)
@@ -1165,6 +1229,8 @@ if __name__ == "__main__":
         guest_snapshot_detail_report(args.proof)
     elif args.kind == "guest-firecracker":
         firecracker_report(args.proof)
+    elif args.kind == "cache-wal-sync":
+        wal_sync_report(args.proof)
     elif args.kind == "cache-c1-wal":
         catalog_flush_report(args.proof)
     elif args.kind in ("cache", "cache-warmup", "cache-publication"):
