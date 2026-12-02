@@ -394,11 +394,17 @@ ssh "$host" "cd '$proof_root' && (cd guest && sha256sum -c proof.sha256) && (cd 
 
 按 `wb-html-publish` 流程从同一站点工作树发布 `site-preview.html`。确认线上文件与预览哈希一致，`candidate-guest-parallel-warmup` 与 `candidate-cache-parallel-warmup` 可定位且 ECharts 可切换指标后，再把 `pr-summary.md` 中五项 Guest 和六项缓存 p50/p95、同窗 p95 配对差值区间及上轮复验链接写入 PR 描述。
 
+201 与 202 已合并发布于站点提交 `2096ace9e07d76330ecdbaf351c1712ba54cc042`，部署文件 SHA-256 为 `aea162663d07a9182ba385848019886a8790f978500f99501c0efe4dc745ce72`。公网两个章节分别与生成文件逐字节比对。控制器的 `results.sha256` 自身 SHA-256 为 `872eeaf794d7e39d5d297f7274d8e205567d2e29be793c7ab436d9a63cea10ea`。四窗 13,056 次校验通过。4 MiB 单并发首波写入 p95 为元戎 15.89 ms、Mooncake 15.06 ms，配对差的 95% 区间为 [0.03, 2.21] ms。11 项对照已保存至 PR 并重新加载核对。[Guest 分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-parallel-warmup) [缓存矩阵](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-parallel-warmup) [PR #300](https://gitcode.com/openeuler/KASandbox/pull/300)
+
 203 在 `/home/worktrees/kas-range-read-batch203` 等待缓存四窗退出并校验结果。沿用 198 的 4 MiB 对齐范围、一实例、并发 8、64 MiB 固定输入和 8 条目录空闲连接。只变更公共 range reader 的目标切片大小，顺序为 16 / 4,096 / 4,096 / 16 KiB，两侧每窗使用同一读取批量。两侧分别记录 reader 打开、读取、关闭、波次及完整字节校验，按样本核对实际批量和偏移，并核对四窗使用同一个 `539af5f` 验证器产物。输入清单 SHA-256 为 `ac61f78ba1e3e5a22b13ff2dcdbcab1a3d26d55b69125ad933d8632561b5ed35`。这轮计量公共 API 的目标缓冲填充成本，单独保留 Guest 的 XFS mmap、渐进唤醒和实际读回结果。
 
 203 成功后，在天梯运行目录执行 `sha256sum -c inputs.sha256`、`sha256sum -c results.sha256` 和 `python3 -B range194-reduce.py | cmp - summary.json`。将 `terminal`、`results.sha256`、`summary.json` 和 `windows.jsonl` 拷至 `PROOF_DIR`，用 `python3 -B scripts/analysis/perf/kas_admission_overlap_report.py range-batch PROOF_DIR` 生成带分段、吞吐和配对区间的图表。
 
+203 的两份清单通过校验，复算输出与 `summary.json` 逐字节相同，6,144 次读回均正确。使用 16 KiB / 4 MiB 批量时，首波 API p95 为元戎 18.21 / 9.76 ms、Mooncake 31.38 / 27.60 ms。复用 p95 为元戎 10.28 / 6.72 ms、Mooncake 28.31 / 29.43 ms。`summary.json` SHA-256 为 `68803b0bd3c4a2e52400eeb85b95d76482f1b7d8f3266ee5e999ae6b8b8ec4eb`。
+
 204 在 `/home/worktrees/kas-full-guest204` 等待性能控制器退出并核对后端资源回收。沿用 137 的官方 `start.sh test-e2e --all`、E2B SDK 2.50.0 和验证器 `3bd5a27`，编排器则固定为 build199 的 `539af5f`，存储树为 `e3f4f3260ab279fef5a3acf79eecd4d10876c20d`，ELF SHA-256 为 `962935202027636058eba9d5941488f1c7369a6bfef04b6b0f88ba5a0a68120f`。新启一个元戎 worker、一个 Coordinator 和独立 PostgreSQL，使用 12 GiB 载荷额度、8 条目录空闲连接、同步提交和本机共享内存。核对 116 项用例、真实 Firecracker 与内核、实际共享 memfd、资源清理、配额和原前端恢复。输入清单 SHA-256 为 `9f6745bb9896d7ed6cbc22e0155028f981cf28e957224ddea494563227d27c46`。终态以 `terminal`、`evidence.sha256` 和 `backend-exit.json` 为准。
+
+204 终态为 `verify=0 cleanup=0`。官方 Guest 116 项全部通过，53 项资源已清理，原前端恢复、独立后端退出以及编排器与 worker 的共享 memfd 设备号、inode 和文件偏移匹配均有收据。`evidence.sha256` 校验通过，清单自身 SHA-256 为 `71f76694d21bf74a00313a8b11c6f487475b13c9032ddf290b5af62a2deac49a`。
 
 205 在社区基线的独立 worktree 提交 `8b5f3e1`，变更 Firecracker 的两个已有文件。保持驻留页、present 和 write-protected 判断，连续驻留页每次最多读取 512 个 pagemap 项，较大 guest 页仍逐页检查首个 host 页。天梯 CPU 79 上对同一 64 MiB 映射做 12 次交替读，逐次核对完整位图。16,384 个连续驻留页的标量 / 批量中位数为 87.5603 / 0.3963 ms，间隔驻留的 964 页为 3.2993 / 3.1437 ms。Rust 回归覆盖批量边界、稀疏页与跨 host 页步长。探针清单位于 `/home/worktrees/kas-fc-batched-pagemap205/probe/receipts.sha256`，SHA-256 为 `c1c722143809fbdd2d59d4292babb6574e44e480dee58329a98897b4ce42488f`。完整 Firecracker 离线构建及库测试在 204 结束后启动，输入清单 SHA-256 为 `028ddcfca8a5a8d5d889114fda5109aaeab074108091404fe775ff50e136812f`。微基准只计页表扫描，真实 Guest 仍需同配置 A/B。
 
