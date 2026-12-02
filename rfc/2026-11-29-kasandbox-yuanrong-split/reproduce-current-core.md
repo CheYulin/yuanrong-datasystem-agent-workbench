@@ -188,6 +188,16 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 254 第 8 对元戎快照 API 耗时 8,009.15 ms，快照准备 5,863.35 ms，同步上传 256.96 ms。同请求直接捕获到 COW 导出后的 rootfs 文件同步 1,190.63 ms，以及本地 metadata 文件同步 3,398.37 ms。metadata 的同步事件按同一 Checkpoint 与文件名匹配，其中部分不落在标名的 `checkpoint-control-local-metadata` 区间。按请求归约的文件收据 SHA-256 为 `15fe35f073b3e791cdaa1b0deba3b977ce9fdfba5b10d13c06572e74ea7f3b28`。
 
+#### 255 在匹配写入压力下复测 4 MiB 单并发 Put
+
+`/home/worktrees/kas-c1-device-pressure255/bench` 复用已有公共存储验证器和精确 `3844438`，按无额外写入 / 同盘写入 / 同盘写入 / 无额外写入做四窗。每窗实际部署四个元戎 worker 和四个 Mooncake pool，每侧 12 GiB。元戎目录占 2 CPU、8 条空闲连接，保持 `fdatasync`、同步提交、fsync 和完整页写入。两侧不压缩、不启用可选载荷校验。每窗 48 次交替先后顺序的配对试验，首波和复用均写新 key，预计 768 次字节读回。
+
+写入窗口使用 /home 上独立预分配的 192 MiB 文件，1 MiB 直接写并控制速率上限 40 MiB/s。写入进程在两侧准备完成后、首个计时组前启动，覆盖同窗的两侧请求。外部脚本按实际组区间与写入计数复核暴露，不改产品代码、挂载与设备调度配置。运行结束后回收该专用文件。
+
+四窗 `verify=0`，768 次校验通过。写入窗口按每侧实际计时组估计的写入速率为元戎 39.56 / 39.94 MiB/s，Mooncake 39.19 / 39.83 MiB/s。首波 p95 在无额外写入时为元戎 / Mooncake 16.41 / 15.55 ms，同盘写入时为 53.78 / 15.51 ms。复用 p95 分别为 11.23 / 9.90 ms 和 53.76 / 9.71 ms。扣除同期 Mooncake 的变化，元戎 p95 增幅的配对 95% 区间为首波 [+30.67, +44.61] ms、复用 [+36.76, +49.85] ms。
+
+四窗的 WAL 同步分别为 261、260、262、262 次，累计时间为 764.24、2,510.33、1,540.94、720.70 ms。新增时延与同步等待变长一致。两侧正式空载和端到端证据仍按原矩阵独立保留。复算 `python3 -B reduce.py | cmp - summary.json` 与 `python3 -B pressure-balance.py | cmp - pressure-balance.json` 均一致，控制器和写入进程退出，专用文件已回收。两份结果清单 SHA-256 为 `329f5b6ed775bb5292af78fc9a70491899802dcdd1b94874fdf1bcd4800dbfd6` 与 `c6231fd085835f5a2018bb1312101523fa9a459669442b77ed9b62251821a80d`。[同盘写入压力对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-same-device-pressure)
+
 ## 当前文件范围
 
 原 #258 的 `31bc202` 以 `7e8d1b8` 为基线，涉及 96 个文件，其中 `packages/` 68 个、`tests/` 16 个、`migrate-tool/` 7 个、`docs/` 1 个和根目录 4 个。#300 按更新后的社区基线保留独立模块、部署和单测入口。编排器的薄接入和性能验证在各自工作区维护。
