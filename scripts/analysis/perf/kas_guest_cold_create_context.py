@@ -178,7 +178,7 @@ def replay_reused(run, logs):
     return {"summary_sha256": sha256(raw).hexdigest(), "pairs": selected, "rows": rows}
 
 
-def replay_http_tails(run, logs, completed_prefix):
+def replay_http_tails(run, logs, completed_prefix, all_pairs=False):
     raw = (run / "summary.json").read_bytes()
     summary = json.loads(raw)
     count = summary["pairs_complete"]
@@ -209,13 +209,15 @@ def replay_http_tails(run, logs, completed_prefix):
             profile_owners[profile] = [r["owned_id"] for r in restored] + [written["source_id"]]
             profile_owners[cold_profile] = [cold["owned_id"]]
     assert len(raw_files) == 6 * len(candidates)
-    windows, records = {}, {}
-    for phase in HTTP_CASES:
-        def file_delta(trial):
-            yr, mc = (raw_files[trial, side, phase][1]["file_http"]["file_read_ns"] for side in SIDES)
-            return yr - mc
 
-        pair = max(candidates, key=file_delta)
+    def file_delta(phase, trial):
+        yr, mc = (raw_files[trial, side, phase][1]["file_http"]["file_read_ns"] for side in SIDES)
+        return yr - mc
+
+    windows, records = {}, {}
+    pairs_by_phase = {phase: candidates if all_pairs else [max(candidates, key=lambda n: file_delta(phase, n))]
+                      for phase in HTTP_CASES}
+    for phase, pair in ((phase, pair) for phase, pairs in pairs_by_phase.items() for pair in pairs):
         for side in SIDES:
             profile, row = raw_files[pair, side, phase]
             assert row["correct"] and row["cleanup"] and row["bytes"] == summary["file_bytes"] == 4 << 20
@@ -232,10 +234,19 @@ def replay_http_tails(run, logs, completed_prefix):
             window = (time_ns(create[-1]), time_ns(delete[0]))
             elapsed = window[1] - window[0]
             assert 0 < row["file_http"]["file_read_ns"] <= row["file_read_ns"] < elapsed
-            key = phase, side
+            key = phase, pair, side
             windows[key] = window
             records[key] = dict(phase=phase, pair=pair, provider=side, post_create_pre_delete_ns=elapsed,
                                 file_http=row["file_http"], orchestrator_log_sha256=sha256(logfile).hexdigest())
+            if all_pairs:
+                mmds, _ = stage(create, "setMmds (FC API) cost")
+                ready, _ = stage(create, "wait envd ready cost")
+                ready_window = (time_ns(mmds), time_ns(ready))
+                wait = ready_window[1] - ready_window[0]
+                assert 0 < wait <= row["create_ns"] <= row["complete_ns"]
+                windows[(*key, "envd")] = ready_window
+                records[key].update(create_ns=row["create_ns"], complete_ns=row["complete_ns"],
+                                    wait_after_mmds_ns=wait, load_snapshot_ns=stage_ns(create, "load snapshot cost"))
 
     ordered = sorted((lo, hi, key) for key, (lo, hi) in windows.items())
     assert all(left[1] <= right[0] for left, right in zip(ordered, ordered[1:]))
@@ -260,6 +271,9 @@ def replay_http_tails(run, logs, completed_prefix):
     for key, row in records.items():
         row["cache_span_count"] = len(matches[key])
         row["cache_span_union_ns"] = union(matches[key], windows[key])
+        if all_pairs:
+            ready_key = (*key, "envd")
+            row["envd_read_span_union_ns"] = union(matches[ready_key], windows[ready_key])
     return dict(summary_sha256=sha256(raw).hexdigest(), trace_sha256=trace_hash.hexdigest(),
                 status="PREFIX" if completed_prefix else "PASS", pairs=count, rows=list(records.values()))
 
@@ -274,11 +288,14 @@ if __name__ == "__main__":
     selection.add_argument("--http-tails", action="store_true")
     parser.add_argument("--profile-prefix", default="gion190", help="run identifier for cold Create replay")
     parser.add_argument("--completed-prefix", action="store_true", help="inspect completed pairs before the HTTP run ends")
+    parser.add_argument("--all-pairs", action="store_true", help="match every candidate pair for the HTTP readback cases")
     args = parser.parse_args()
     if args.completed_prefix and not args.http_tails:
         parser.error("--completed-prefix requires --http-tails")
+    if args.all_pairs and not args.http_tails:
+        parser.error("--all-pairs requires --http-tails")
     if args.http_tails:
-        result = replay_http_tails(args.run, args.logs, args.completed_prefix)
+        result = replay_http_tails(args.run, args.logs, args.completed_prefix, args.all_pairs)
     elif args.reused_file:
         result = replay_reused(args.run, args.logs)
     else:
