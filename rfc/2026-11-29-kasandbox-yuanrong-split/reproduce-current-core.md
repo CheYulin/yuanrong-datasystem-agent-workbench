@@ -115,6 +115,17 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 243 构建通过。244 在启动任何服务前读取尚未写入的 243 终态，提前退出，245 因 244 未完成而退出。两轮均未进入 Guest 采样。本轮缓存结果不支持启用合批，已有 Guest 正式比较和 116 项全量用例对应 `3844438`。
 
+#### 246 目录 WAL 压缩对照
+
+在天梯 `/home/worktrees/kas-catalog-wal-compression246-retry`，用精确 `3844438` 的目录接口对比 `wal_compression=off` 和 `lz4`。PostgreSQL 16.15 使用独立的 XFS 数据目录和 Unix socket。两组均为 `fsync=on`、`synchronous_commit=on`、`full_page_writes=on`、`wal_sync_method=fdatasync`、`commit_delay=0`。单并发 48 对，六并发 96 对，每四对按 ABBA 交替顺序。先测登记、发布和解锁的总完成时间，再从另一连接核对发布指针，并按 WAL 插入 LSN 差求出每轮的 WAL 字节数。
+
+| 并发 | 关闭压缩 p95 | LZ4 p95 | LZ4 减关闭的配对 95% 区间 | 关闭与 LZ4 的 WAL 总字节 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 8.85 ms | 10.19 ms | [−0.13, +2.24] ms | 98,776 / 97,488 |
+| 6 | 18.33 ms | 17.92 ms | [−1.34, +9.33] ms | 1,434,464 / 1,433,112 |
+
+1,248 次目录发布校验通过，终态 `verify=0 cleanup=0`。WAL 字节分别只减少 1.30% 和 0.09%，尾延迟差异区间均跨零，继续使用现有配置。这轮覆盖目录元数据和写入租约，端到端 Mooncake 对照和共享内存证据仍来自 230 至 233。首次配置断言把 `off` 当作整型，未采样即退出，独立目录修正断言后完成。复算时在重试目录执行 `sha256sum -c inputs.sha256`、`sha256sum -c results.sha256`、`python3 -B reduce.py | cmp - summary.json`。结果清单 SHA-256 为 `a29cce42e79b41849fc8f5af63384709a31917110ed68e7d2223c82e091a6fb7`。[PostgreSQL 16 WAL 设置](https://www.postgresql.org/docs/16/runtime-config-wal.html)
+
 230 完成后，`cache-rebase` 生成 ECharts，`pr-rebase-summary` 从相同已验证收据生成 PR 的六行缓存对照。231 完成并校验后，向后者传入 `--guest-proof /home/worktrees/kyrmeta29/guest231-perf-rebase`，生成同时覆盖五项端到端和六项缓存读写的表格。使用历史完整收据验证了两个模式的渲染。
 
 ### 4 MiB 单并发写入外键对照
