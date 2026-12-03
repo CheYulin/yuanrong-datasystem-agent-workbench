@@ -335,6 +335,19 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-wal-device285 && sha256sum --qu
 
 首笔目录写入 p50 / p95 从 7.069 / 8.246 降至 6.297 / 8.249 ms，连接启动加预热加首笔的合计从 23.853 / 26.466 升到 25.160 / 28.118 ms。48 对 bootstrap 给出的合计 p95 差值是 +1.652 ms，95% 区间 [−0.215, +5.228] ms。继续保留现有连接预热。天梯收据目录为 `/home/worktrees/kas-catalog-ri-warm298`，包含 probe.go、run.sh、catalog.log 和 evidence.sha256；`terminal` 为 `verify=0 cleanup=0`，逐项摘要均已核对。catalog.log SHA-256 为 `cfcd92f69308224c07baa9f73911bf7516d3446ce23e57e27df36a7788d1513d`。[连接预热对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-put-ri-prewarm)
 
+#### 单分片 Put 的 SDK 和准入时延预算
+
+299 从 283、285、297 三窗复算 576 次已经校验的写后读回，对每笔请求关联目录放行、SDK 缓冲准备、载荷提交、清单写入与目录发布。首波 144 笔元戎请求有 143 笔在放行前完成了 SDK 缓冲准备。清单与载荷在同一放行信号后并行提交，取两个结束时刻的最大值，再推算后续目录发布的最早时间。仅将清单 SDK 写入视为零成本，首波 p95 在三个窗口预计改善 0.22–0.81 ms。连同 SDK 载荷提交和准备都视为零成本后，首波 p95 仍为 18.46／18.61／17.88 ms，同窗 Mooncake 为 15.63／15.13／15.29 ms。
+
+若将整个在线准入区间缩短一半，同时保留并行缓冲准备和后续流程，首波 p95 估算为 13.77／14.75／13.20 ms，复用为 10.92／12.01／11.05 ms；后两窗复用仍高于同窗 Mooncake 的 9.80／9.81 ms。模拟只重放时序，没有改变写入或提交语义。同步 WAL 只是在线准入的一部分；即使首波有空间，复用仍需继续检查独立的发布提交。
+
+远端 `/home/worktrees/kas-c1-admission-headroom299` 终态为 `verify=0`，两次重放逐字节相同。结果清单 SHA-256 为 `898f1357e9a2efa1e379c2143460f0b2cefb9aaf4c90ade65e6f83a8af24194d`。在天梯按下列命令复算。[分段复算](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-put-publish-headroom)
+
+```bash
+ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-admission-headroom299 && sha256sum --quiet -c evidence.sha256 && python3 -B - ../kas-c1-balanced-trace283 ../kas-c1-wal-device285 ../kas-c1-executor-finish297 | cmp - summary.json' < rfc/2026-11-29-kasandbox-yuanrong-split/c1-put-publish-headroom.py
+```
+
+
 286 把旧版双分片预填 `03750a2`、`56ee52b` 顺序移到完整候选 `909f1cc`，得到 `6e2c55b` 和存储树 `dfc25e21600ef0e1ef3de8bb547159769ec3d072`。差异仅 `upload.go` 与 `upload_test.go`，保留 32 分片初始登记和原有两个持久提交。双分片共享同一提交门，仍限制为两个完整分片和配置并行度。天梯候选收据在 `/home/worktrees/kas-cache-balanced-two-parts286/verify`，输入清单 SHA-256 `c658905e9e18a06339b66f35d664a24a78f18bb2e05f0b10b8bfab7fc73bc245`。官方单测、三类专项 race、15 项独立 PostgreSQL race，以及启用 SDK 和 PostgreSQL 的联合 race 均通过。收据为 `verify=0 cleanup=0`，结果清单 SHA-256 `6ca9200fdb7260954f02627e772254930d222e26e9f7ec37a038dfad7812cbf2`。候选推至 `yche/codex/yuanrong-pr300-balanced-two-parts`。
 
 基准在 `/home/worktrees/kas-cache-balanced-two-parts286/bench` 开始。使用相同规则的四窗 `4e76a6e/6e2c55b/6e2c55b/4e76a6e`，每侧四实例、8 CPU、24 GiB、12 GiB，保留目录持久化。4 MiB C1 Put、16 MiB C8 文件写入、82 MiB C1 文件写入为三个独立场景，共规划 7,680 次写后校验。第一轮预检遇到已有端口占用，尚未启动服务。保留失败收据后换用空闲端口，预检覆盖实际 worker 和 pool 端口。运行清单 SHA-256 `43f5ab93c33937548d89c03360c7d789c64891b19eb33edbcd183cac4bf01c57`。性能结论仍待四窗配对。
