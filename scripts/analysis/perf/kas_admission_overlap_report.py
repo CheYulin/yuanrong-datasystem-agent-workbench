@@ -1,6 +1,7 @@
 """Render verified Guest, cache, and catalog fragments for the KAS review report."""
 
 import argparse
+from collections import Counter, defaultdict
 from contextlib import redirect_stdout
 from hashlib import sha256
 from html import escape
@@ -880,6 +881,36 @@ def guest_upload_wal_report(root, probe):
 </section>''')
 
 
+SCALE_DISPATCH_CASES = {
+    "blob_put": "4 MiB Put",
+    "range_4m": "4 MiB 范围读",
+    "seekable_store_file": "16 MiB 文件写入",
+}
+
+
+def check_scale_wave_dispatch(raw, instances):
+    samples = defaultdict(Counter)
+    waves = Counter()
+    for line in raw.splitlines():
+        row = json.loads(line)
+        if not (row.get("case") in SCALE_DISPATCH_CASES
+                and row.get("global_concurrency") == 8 and row.get("reader_phase") == "reused_context"):
+            continue
+        key = row["case"], row["backend"], row["trial"]
+        if row["event"] == "sample":
+            assert row["ok"]
+            samples[key][row["endpoint_id"]] += 1
+        elif row["event"] == "wave":
+            assert row["attempted"] == row["succeeded"] == 8 and row["active_endpoints"] == instances
+            waves[key] += 1
+    expected = {(case, side, trial) for case in SCALE_DISPATCH_CASES
+                for side in ("yr", "mc") for trial in range(16)}
+    assert samples.keys() == waves.keys() == expected and set(waves.values()) == {1}
+    for (_, side, _), counts in samples.items():
+        assert counts == {f"{side}{i}": 8 // instances for i in range(1, instances + 1)}
+    return len(expected)
+
+
 def scale_rebase_input(root, inventory=False, *, balanced=False):
     bench = root / "matrix"
     assert (bench / "terminal").read_text().strip() == "reduce=0"
@@ -898,6 +929,7 @@ def scale_rebase_input(root, inventory=False, *, balanced=False):
     windows = receipt["windows"]
     assert [r["instances"] for r in windows] == [1, 2, 4, 4, 2, 1]
     assert len({r["binary_sha256"] for r in windows}) == 1
+    dispatch_waves = 0
     for index, window in enumerate(windows, 1):
         directory = root / f"{profile}-{index}"
         n = window["instances"]
@@ -914,9 +946,14 @@ def scale_rebase_input(root, inventory=False, *, balanced=False):
         assert window["pool_min_idle_conns"] == 8 and window["fd_prewarm_client"] == 0
         assert window["settings"]["sync_method"] == "fdatasync"
         assert all(window["settings"][key] == "on" for key in ("fsync", "full_page_writes", "commit"))
-        assert sha256((directory / "samples/samples.jsonl").read_bytes()).hexdigest() == window["sample_sha256"]
+        raw = (directory / "samples/samples.jsonl").read_bytes()
+        assert sha256(raw).hexdigest() == window["sample_sha256"]
+        if balanced:
+            dispatch_waves += check_scale_wave_dispatch(raw, n)
         assert read(directory, "backend-exit.json") == dict(status="PASS", backend_controllers_gone=2,
                                                             data_roles_gone=2*n+2, postgres_gone=True)
+    if balanced:
+        report["dispatch_waves"] = dispatch_waves
     return report
 
 
@@ -994,6 +1031,18 @@ def scale_rebase_report(report, inventory=False, resource_table="", *, balanced=
         endpoint_rows.append((f'第 {sample["window"]} 窗 · {side}', str(sample["instances"]),
                               " / ".join(f"{escape(key)} {value}" for key, value in sorted(counts.items()))))
     assert len(endpoint_rows) == 12
+    scaling = ""
+    if balanced:
+        changes = []
+        for case, label in SCALE_DISPATCH_CASES.items():
+            one, four = (records[case, 8, "reused_context", n] for n in (1, 4))
+            changes.append((label, *(f'{four[side]["throughput_mib_s"]["p50"] / one[side]["throughput_mib_s"]["p50"] - 1:+.1%}'
+                                      for side in SIDES)))
+        scaling = f'''
+<h5 id="candidate-cache-scale-dispatch">分流后的吞吐变化</h5>
+<p>逐波核对下表三个场景的 {report["dispatch_waves"]} 个复用并发波次。两侧在 1、2、4 实例时，每波每个客户端端点分别实际发出 8、4、2 个请求。总 CPU、容量和全局并发固定，这组数据衡量固定资源下的分流效果。</p>
+{table(("并发 8 复用 · 4 实例相对 1 实例的吞吐 p50", "元戎", "Mooncake"), changes)}
+<p>元戎始终使用一个 PostgreSQL 目录，Mooncake 始终使用一个 Master。逐波分流确认客户端用到了所有端点。整窗 CPU 和磁盘采样覆盖多种负载，识别单个场景的吞吐限制还需要该场景的分段数据。</p>'''
     scalar = ""
     if inventory:
         scalar_rows = []
@@ -1014,7 +1063,7 @@ def scale_rebase_report(report, inventory=False, resource_table="", *, balanced=
 <p>{revision[:7]} 同一验证器 ELF 按 1、2、4、4、2、1 实例运行。每侧固定 8 CPU、24 GiB 服务内存和 12 GiB 载荷容量。每窗按实例数重部署，元戎另启 Coordinator 和 PostgreSQL 各 1 个，Mooncake 使用 1 个 Master。{report["samples"]:,} 次内容与长度校验通过。</p>{order_note}
 {chart(anchor,data,"4 MiB Put · 并发 8 · 复用",category_labels=("1 实例","2 实例","4 实例"))}
 {table(("API p95（ms）","1 实例","2 实例","4 实例"),latency_rows)}
-{table(("并发 8 复用吞吐 p50（MiB/s）","1 实例","2 实例","4 实例"),throughput_rows)}{scalar}
+{table(("并发 8 复用吞吐 p50（MiB/s）","1 实例","2 实例","4 实例"),throughput_rows)}{scaling}{scalar}
 <details><summary>并发 8 复用 Put 的客户端请求分布</summary>
 <p>每行是实际采样请求的目标端点计数。元戎 Coordinator 和目录开销、服务端内部路由和磁盘等待需结合分段记录解读。</p>
 {table(("窗口与后端","实际实例数","端点及请求数"),endpoint_rows)}
