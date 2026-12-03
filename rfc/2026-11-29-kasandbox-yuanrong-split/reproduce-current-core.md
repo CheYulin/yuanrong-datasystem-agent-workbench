@@ -244,6 +244,8 @@ AUDIT
 
 278 在 `/home/worktrees/kas-cache-put-admission-order278/bench` 用同一 `4e76a6e` 外部覆盖 ELF 做四窗。唯一切换是 4 MiB 单分片 Put 的同一 SDK 准备函数在目录准入期间启动，或在同步提交确认后启动。两侧每窗各四实例，保持同步提交、校验、无压缩和相同请求种子。每窗 192 次写后字节校验，计划 768 次，按同窗 Mooncake 和基线对照。构建收据必须记录覆盖，再由归约核对四窗 ELF 相同。产品 worktree 保持同一源码。预检清单 SHA-256 为 `b0d00b20102a873d1128fb71e778c389e41cd67eb28a7c8d40646c733184d921`。
 
+278 前两窗 384 次写后读回成功，ELF SHA-256 均为 `3f64ac842a76aeef93e50b7d5db86c6e1fbfd032ab41dbbce19b45a207da435a`。准入期间准备的元戎／Mooncake 首波 p95 为 15.85／15.08 ms，复用为 10.51／9.60 ms。提交后准备的首波为 20.57／15.19 ms，复用为 14.61／9.72 ms。两窗各有 261 次目录 WAL 同步。独立 `behavior-check` 在四窗结束后执行新旧两种时序的五轮 race 回归，涵盖正常读回、未知提交结果及不确定的载荷或清单写入。输入清单 SHA-256 为 `6c0954c888df27fbcfca23e3893469c74c2d078d958584812a1224f91b476e4b`。
+
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
   < scripts/analysis/perf/kas_admission_overlap_report.py
