@@ -191,6 +191,17 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 273 在 `/home/worktrees/kas-cache-inventory-scale273/matrix` 排队。输入固定为 `4e76a6e`，源码树 `9274c2c58ca59e9342f565642ee17dff649a49a8` 与保留原提交的快进候选 `b2dda45` 相同。沿用 234 的公开 API 验证器与 1／2／4／4／2／1 六次重部署，每侧总资源为 8 CPU、24 GiB 和 12 GiB 数据容量。覆盖 4 MiB Put、4 MiB 整读、4 KiB 与 4 MiB 范围读、Size、16 MiB 文件写，两个并发档位、首波和复用，共计划 15,552 次内容或长度校验。两侧关闭压缩和可选载荷校验，元戎目录为 8 条空闲连接、同步提交和 `fdatasync`。脚本按窗口核对实际可用角色、端点和退出收据。输入清单 SHA-256 为 `06a4cbd730610196ea2a636c8c278f0e9439964c6a53edc8cfb9a5c09157b22b`。控制器等待 272 退出、校验结果清单和确认无残留压力文件后启动。完成后核对 `terminal`、执行 `sha256sum -c results.sha256`，再执行 `python3 -B reduce.py | cmp - paired-summary.json`。
 
+272 第一候选窗也完成 192 次写后内容验证和后端退出。按实际计时组复算，元戎 / Mooncake 背景写入 39.75 / 39.72 MiB/s，文件写首波 p95 为 45.28 / 105.68 ms、复用为 42.08 / 79.98 ms。整窗元戎 WAL 同步从基线第一窗的 446 次降至首个候选窗的 351 次，累计同步等待从 3,134.13 降至 1,879.70 ms。计数覆盖整个测量区间，包括每 8 对后的清理。四窗归约完成前，这两窗只作为进度。
+
+272 完成后在其 `bench` 目录独立执行 `python3 -B reduce.py | cmp - summary.json` 和 `python3 -B pressure-balance.py | cmp - exposure.json`。随后从 workbench 使用下列入口生成两个 HTML 章节，分别核对压力暴露与实际实例数。
+
+```bash
+ssh tiantiyun-80c128g 'python3 -B - cache-inventory-pressure /home/worktrees/kas-cache-inventory-write-pressure272/bench' \
+  < scripts/analysis/perf/kas_admission_overlap_report.py
+ssh tiantiyun-80c128g 'python3 -B - cache-scale-inventory /home/worktrees/kas-cache-inventory-scale273' \
+  < scripts/analysis/perf/kas_admission_overlap_report.py
+```
+
 239 的 XFS 发布和解锁对照通过 192 次发布和两个不完整清单负例。两次调用和合批 p95 分别为 5.490 和 3.644 ms，配对差 95% 区间为 [−2.003, −0.983] ms。240 用精确目录接口比较 `commit_delay=0` 与 `1 ms`，1,248 次发布可由另一连接读到。六并发中位数从 15.482 降至 14.349 ms，p95 的配对区间跨零。继续使用原配置。结果清单 SHA-256 分别为 `6f285372209c5697a2b83e76d41dfa8dc5e33e1991b0935b09c40e6d77229cab` 与 `2de81a7b26da6ee333d5f72c6632cd7b0c358d33450a34b2fa4e568755f22e41`。
 
 新候选 `96a23147e8cadc6a66cfa5454fcc3eae2b28c065` 在已预热的通用计划路径，将发布 SQL、同步 COMMIT 和两把写租约的释放放进一个批次。缺失提交确认时保留未知结果语义。确认提交后如解锁失败，丢弃连接。相对 `3844438` 只涉及三个已有路径，相对社区仍为 29 个文件。241 的同字节候选通过官方单测、15 项真实 PostgreSQL race 和原生 SDK race，结果清单 SHA-256 为 `475c2fe92e162cd0b72d0f25dda3d1ac5e80af458ac4b53d7e9bc6b7d8b1c23d`。 [个人 fork 候选分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-publish-release-batch)

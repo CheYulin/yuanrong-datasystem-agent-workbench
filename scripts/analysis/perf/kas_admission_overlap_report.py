@@ -21,6 +21,7 @@ PUBLICATION_LOCK = "610861b6b52aaa644b60c3c124ae39cf6005b3ab"
 REBASE_BASE = "5990416b55b10f6ac549c231580e5a59a81be527"
 REBASE_PERF = "38444389fc488fc7150e31b3dcb676b907101f75"
 PUBLISH_RELEASE = "96a23147e8cadc6a66cfa5454fcc3eae2b28c065"
+FILE_INVENTORY = "4e76a6e1f5e5aa2193704af7dbca9d80beea95b9"
 SIDES = ("yuanrong", "mooncake")
 ARMS = ("baseline", "borrowed")
 GUEST_CASES = (
@@ -822,10 +823,12 @@ def guest_upload_wal_report(root, probe):
 </section>''')
 
 
-def scale_rebase_input(root):
+def scale_rebase_input(root, inventory=False):
     bench = root / "matrix"
     assert (bench / "terminal").read_text().strip() == "reduce=0"
-    assert (bench / "queue-terminal").read_text().strip() == "verify=0"
+    if not inventory:
+        assert (bench / "queue-terminal").read_text().strip() == "verify=0"
+    revision, profile = (FILE_INVENTORY, "scale273") if inventory else (REBASE_PERF, "scale234")
     verify(bench, "results.sha256", "scripts.sha256")
     report, receipt = (read(bench, p) for p in ("paired-summary.json", "run-receipt.json"))
     assert report["status"] == receipt["status"] == "PASS"
@@ -835,9 +838,9 @@ def scale_rebase_input(root):
     assert [r["instances"] for r in windows] == [1, 2, 4, 4, 2, 1]
     assert len({r["binary_sha256"] for r in windows}) == 1
     for index, window in enumerate(windows, 1):
-        directory = root / f"scale234-{index}"
+        directory = root / f"{profile}-{index}"
         n = window["instances"]
-        assert window["source"] == REBASE_PERF and window["samples"] == 2592
+        assert window["source"] == revision and window["samples"] == 2592
         assert window["roles"]["yuanrong"] == dict(worker=n, coordinator=1, catalog=1)
         assert window["roles"]["mooncake"] == dict(standalonePool=n, master=1, embeddedHTTPMetadata=1)
         assert window["caps"] == dict(total_cpu=8, catalog_cpu=2, native_cpu=6)
@@ -851,8 +854,8 @@ def scale_rebase_input(root):
     return report
 
 
-def scale_rebase_report(report):
-    anchor = "candidate-cache-scale-rebase"
+def scale_rebase_report(report, inventory=False):
+    revision, anchor = (FILE_INVENTORY, "candidate-cache-scale-inventory") if inventory else (REBASE_PERF, "candidate-cache-scale-rebase")
     case_names = {"blob_put": "4 MiB Put", "blob_write_to": "整读", "range_4k": "4 KiB 范围读",
                   "range_4m": "4 MiB 范围读", "seekable_size": "Size", "seekable_store_file": "16 MiB 文件写入"}
     phases = {"first_wave": "首波", "reused_context": "复用"}
@@ -886,7 +889,7 @@ def scale_rebase_report(report):
     assert len(endpoint_rows) == 12
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">同一性能候选的 1、2、4 实例缓存对照</h4>
-<p>3844438 同一验证器 ELF 按 1、2、4、4、2、1 实例运行。每侧固定 8 CPU、24 GiB 服务内存和 12 GiB 载荷容量。每窗按实例数重部署，元戎另启 Coordinator 和 PostgreSQL 各 1 个，Mooncake 使用 1 个 Master。15,552 次内容与长度校验通过。</p>
+<p>{revision[:7]} 同一验证器 ELF 按 1、2、4、4、2、1 实例运行。每侧固定 8 CPU、24 GiB 服务内存和 12 GiB 载荷容量。每窗按实例数重部署，元戎另启 Coordinator 和 PostgreSQL 各 1 个，Mooncake 使用 1 个 Master。15,552 次内容与长度校验通过。</p>
 {chart(anchor,data,"4 MiB Put · 并发 8 · 复用",category_labels=("1 实例","2 实例","4 实例"))}
 {table(("API p95（ms）","1 实例","2 实例","4 实例"),latency_rows)}
 {table(("并发 8 复用吞吐 p50（MiB/s）","1 实例","2 实例","4 实例"),throughput_rows)}
@@ -894,6 +897,68 @@ def scale_rebase_report(report):
 <p>每行是实际采样请求的目标端点计数。元戎 Coordinator 和目录开销、服务端内部路由和磁盘等待需结合分段记录解读。</p>
 {table(("窗口与后端","实际实例数","端点及请求数"),endpoint_rows)}
 </details>
+</section>''')
+
+
+def inventory_pressure_report(root):
+    assert (root / "terminal").read_text().strip() == "verify=0"
+    assert not (root / "pressure.dat").exists()
+    verify(root, "results.sha256", "exposure.sha256")
+    report, exposure = read(root, "summary.json"), read(root, "exposure.json")
+    assert report["status"] == "PASS" and report["samples"] == 768 and report["windows"] == 4
+    assert report["source"] == dict(baseline=REBASE_PERF, candidate=FILE_INVENTORY)
+    raw = (root / "windows.jsonl").read_bytes()
+    assert sha256(raw).hexdigest() == report["windows_sha256"]
+    windows = [json.loads(line) for line in raw.splitlines()]
+    assert [w["variant"] for w in windows] == ["baseline", "candidate", "candidate", "baseline"]
+    assert [w["window"] for w in exposure["windows"]] == [1, 2, 3, 4]
+    rates, pressure_rows = [], []
+    for index, (window, pressure) in enumerate(zip(windows, exposure["windows"]), 1):
+        measure, = window["measurements"]
+        assert measure["samples"] == 192 and measure["instances"] == 4
+        assert measure["source"] == report["source"][window["variant"]]
+        assert pressure["priority"] == "idle" and pressure["block_kib"] == 1024
+        assert set(pressure["providers"]) == {"yr", "mc"}
+        assert all(r["measured_groups"] == 48 for r in pressure["providers"].values())
+        rate_pair = [pressure["providers"][side]["mean_mib_s"] for side in ("yr", "mc")]
+        rates.extend(rate_pair)
+        wal = measure["wal_delta"]
+        pressure_rows.append((f'{index} · {measure["source"][:7]}',
+                              f"{rate_pair[0]:.2f} / {rate_pair[1]:.2f}",
+                              str(wal["sync_calls"]), f'{wal["sync_ms"]:.2f}'))
+    matched = min(rates) >= 35 and max(rates) <= 42 and max(rates) - min(rates) <= 3
+    assert exposure["status"] == ("PASS" if matched else "UNMATCHED_EXPOSURE")
+
+    groups = (("yuanrong_baseline", "mooncake_baseline_windows"),
+              ("yuanrong_candidate", "mooncake_candidate_windows"))
+    phases = {"first_wave": "首波", "reused_context": "复用"}
+    assert [r["phase"] for r in report["rows"]] == list(phases)
+    data, rows = {}, []
+    for row in report["rows"]:
+        assert (row["blob_kib"], row["concurrency"]) == (83968, 1)
+        assert all(row["groups"][g]["latency_ms"]["n"] == 96 for group in groups for g in group)
+        label = phases[row["phase"]]
+        data[label] = {
+            q: series([[row["groups"][g]["latency_ms"][q] for g in group] for group in groups])
+            for q in ("p50", "p95", "p99")
+        }
+        data[label]["吞吐 p50"] = series(
+            [[row["groups"][g]["throughput_mib_s"]["p50"] for g in group] for group in groups], "MiB/s", True)
+        ci = row["call_latency_paired_95_ms"]
+        rows.append((label, *(paired(pair) for q in ("p50", "p95") for pair in data[label][q]["pairs"]),
+                     *(f"[{lo:+.2f}, {hi:+.2f}]" for lo, hi in
+                       (ci[key]["p95"] for key in ("direct_minus_concurrent_mooncake", "direct_minus_baseline")))))
+    anchor = "candidate-cache-inventory-pressure"
+    status = ("两侧实际写入暴露通过速率匹配。" if matched else
+              "实际写入暴露超出匹配阈值，这轮时延用于诊断。")
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">82 MiB 单并发文件写的同盘压力对照</h4>
+<p>两侧每窗各 4 个存储实例，依次运行 {REBASE_PERF[:7]}、{FILE_INVENTORY[:7]}、{FILE_INVENTORY[:7]}、{REBASE_PERF[:7]}。768 次写后字节校验通过。每侧使用同一文件，关闭压缩和可选载荷校验。元戎目录保持同步提交和 fdatasync。</p>
+<p>背景进程以 idle 优先级、1 MiB 块向同一 XFS 上的独立文件直接写入。按两侧实际 API 计时组核对，预设范围为 35–42 MiB/s，组均值跨度上限为 3 MiB/s。{status}</p>
+{chart(anchor, data, "复用", (REBASE_PERF, FILE_INVENTORY))}
+{table(("波次", "基线 p50", "候选 p50", "基线 p95", "候选 p95", "候选减 Mooncake p95 差值 95% 区间", "候选减基线元戎 p95 差值 95% 区间"), rows)}
+{table(("窗口", "背景写入 · 元戎 / Mooncake（MiB/s）", "元戎 WAL 同步次数", "元戎 WAL 累计等待（ms）"), pressure_rows)}
+<p>时延表单位为 ms，每格为元戎 / 同窗 Mooncake。WAL 取整个测量窗差值，包含窗内清理，不能直接作为单个 API 的分段耗时。</p>
 </section>''')
 
 
@@ -1804,7 +1869,8 @@ if __name__ == "__main__":
                                          "guest-metadata-overlap", "guest-firecracker", "guest-rebase",
                                          "guest-publish-release", "guest-upload-wal", "cache", "cache-warmup",
                                          "cache-publication", "cache-rebase", "cache-publish-release", "cache-startup",
-                                         "cache-scale-rebase", "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase",
+                                         "cache-scale-rebase", "cache-scale-inventory", "cache-inventory-pressure",
+                                         "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase",
                                          "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary",
                                          "pr-rebase-summary", "pr-publish-release-summary", "warmup-page"))
     parser.add_argument("proof", type=Path)
@@ -1840,8 +1906,11 @@ if __name__ == "__main__":
             assert coverage["trace_sha256"] == guest[2]["trace_file_sha256"]
         guest_rebase_report(*guest, rebase_device_input(args.proof, guest[0], guest[2]),
                             guest_rebase_read_phases(args.proof, guest[1], coverage, profile))
-    elif args.kind == "cache-scale-rebase":
-        scale_rebase_report(scale_rebase_input(args.proof))
+    elif args.kind in ("cache-scale-rebase", "cache-scale-inventory"):
+        inventory = args.kind == "cache-scale-inventory"
+        scale_rebase_report(scale_rebase_input(args.proof, inventory), inventory)
+    elif args.kind == "cache-inventory-pressure":
+        inventory_pressure_report(args.proof)
     elif args.kind == "guest-upload-wal":
         if args.wal_proof is None:
             parser.error("--wal-proof is required for guest-upload-wal")
