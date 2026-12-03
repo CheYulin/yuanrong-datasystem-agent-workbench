@@ -248,7 +248,14 @@ AUDIT
 
 278 四窗及五轮两种时序的 race 回归终态均为 `verify=0`。768 次读回通过，四窗 ELF 相同。准入期间准备的元戎／Mooncake 首波及复用 p95 为 15.70／15.25 ms、10.27／10.19 ms。提交确认后准备为 20.71／15.40 ms、14.60／10.08 ms。以元戎自身配对，延后准备的 p95 增幅区间为首波 [+1.09, +5.72] ms、复用 [+1.83, +4.97] ms。现有重叠方式相对同期 Mooncake 的差值区间为首波 [+0.08, +4.35] ms、复用 [−0.75, +2.59] ms。四窗 WAL 同步次数为 261、261、261、260。保留目录准入与当前缓冲准备的重叠。结果及行为回归清单 SHA-256 为 `2eeffcdbb5e5b2cb888174216975d2dd3cbbe198e3dd9f4e7091597b80d87913`、`dd6311c29453c38f8fca726087d6ba6530e969bbf07f5cc03935aa1721b184d8`。[四窗对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-put-admission-order)
 
-279 在 `/home/worktrees/kas-cache-put-cpu-placement279/bench` 使用 `4e76a6e` 正常构建的公开 API 验证器。仍测四实例、4 MiB 单并发、首波和复用，计划每窗 192 次内容校验。元戎两种设置均用 8 个不同物理核上的逻辑 CPU，目录及服务配额分别为 2、6 核。基线共享同一组 CPU，候选将当前的 2／6 个 CPU 按 cgroup 分开。Mooncake 和客户端资源一致。每窗校验实际 `cpuset.cpus.effective` 和进程亲和性收据，四窗顺序共享、分配、分配、共享。输入清单 SHA-256 为 `5fb680fedda6aeb1f421eed068688792630a4b9fc6b48610eca5d24d41ca391b`。首窗已通过配置预检并进入采样。
+279 在 `/home/worktrees/kas-cache-put-cpu-placement279/bench` 使用 `4e76a6e` 正常构建的公开 API 验证器。仍测四实例、4 MiB 单并发、首波和复用，计划每窗 192 次内容校验。元戎两种设置均用 8 个不同物理核上的逻辑 CPU，目录及服务配额分别为 2、6 核。基线共享同一组 CPU，候选将当前的 2／6 个 CPU 按 cgroup 分开。Mooncake 和客户端资源一致。每窗校验实际 `cpuset.cpus.effective` 和进程亲和性收据，四窗顺序共享、分配、分配、共享。输入清单 SHA-256 为 `5fb680fedda6aeb1f421eed068688792630a4b9fc6b48610eca5d24d41ca391b`。四窗共 768 次写后全量字节校验，`verify=0`。所有窗 ELF 为 `285427b8815597c3ccec7ef1a1b420385b3505675319c2ca5678fed760ff464d`。`results.sha256` 自身 SHA-256 为 `1fd266805902d1623af8b87b5761ab75807e6cd39c597883f3466fde598aa34f`。独立重算结果逐字节一致。
+
+| 4 MiB C1 Put | 共享 CPU p50／p95 · 元戎／Mooncake（ms） | 分开绑核 p50／p95 · 元戎／Mooncake（ms） | 分开减共享的元戎 p95 差值 95% 区间（ms） |
+| --- | --- | --- | --- |
+| 首波 | 12.12／15.96 · 14.48／15.33 | 12.00／16.70 · 14.57／15.36 | [−0.82, +4.07] |
+| 复用 | 8.86／10.03 · 8.67／10.47 | 8.98／10.95 · 8.66／9.73 | [−0.47, +1.42] |
+
+四窗目录 WAL 同步为 262、261、262、262 次。清退后读取保留的独立 cgroup，目录限流期数依次为 38/568、0/612、0/603、43/569，覆盖 cgroup 整个生命周期。原附加探针因内核未暴露该 cgroup 的 `cpu.pressure` 退出。恢复版只读取配额、亲和性与 `cpu.stat`，结果清单 SHA-256 为 `d772bc6925dd048929db98951c8d56e60d811fc0ede8fcf9ceae0a3c8d4f26f1`。两种方案的元戎 p95 差值区间均包含零，分开绑核的首波比同窗 Mooncake 高 [+0.11, +4.57] ms。保留现有 CPU 配置。
 
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
