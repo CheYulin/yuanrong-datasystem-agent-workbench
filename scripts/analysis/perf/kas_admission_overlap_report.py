@@ -24,6 +24,7 @@ REBASE_PERF = "38444389fc488fc7150e31b3dcb676b907101f75"
 PUBLISH_RELEASE = "96a23147e8cadc6a66cfa5454fcc3eae2b28c065"
 FILE_INVENTORY = "4e76a6e1f5e5aa2193704af7dbca9d80beea95b9"
 TWO_PARTS = "6e2c55b70da1e8d750b3757e70d5c2c739500a3b"
+RANGE_OPEN_BATCH = "24844c5371fd8aaa732e388500d23a5b1f78ffeb"
 SIDES = ("yuanrong", "mooncake")
 ARMS = ("baseline", "borrowed")
 GUEST_CASES = (
@@ -624,6 +625,74 @@ def guest_two_parts_input(root, controls_root):
         assert len(files) == len({(tuple(f["device"]), f["inode"]) for f in files}) == 16
         assert all(any(v["bytes"] >= 4 << 20 for v in f["overlaps"]) for f in files)
     return report, controls
+
+
+def range_open_batch_input(root):
+    bench = root / "bench"
+    assert (bench / "terminal").read_text().strip() == "verify=0"
+    verify(bench, "scripts.sha256", "results.sha256")
+    report = read(bench, "summary.json")
+    assert report["status"] == "PASS" and report["samples"] == 10368
+    assert report["source"] == {"baseline": FILE_INVENTORY, "candidate": RANGE_OPEN_BATCH}
+    order = ["baseline", "candidate", "candidate", "baseline"]
+    windows = [json.loads(line) for line in (bench / "windows.jsonl").read_text().splitlines()]
+    assert report["windows"] == [w["variant"] for w in windows] == order
+    for index, window in enumerate(windows, 1):
+        directory = root / f"range292-{index}"
+        assert window["source"] == report["source"][window["variant"]]
+        assert window["instances"] == 4 and window["samples"] == 2592
+        assert window["catalog_plan"] == {"plan_cache_mode": "force_generic_plan", "synchronous_commit": "on"}
+        assert window["pool_min_idle_conns"] == 8 and window["query_exec_mode"] == "cache_statement"
+        assert window["caps"] == {"total_cpu": 8, "catalog_cpu": 2, "native_cpu": 6}
+        cfg = read(directory / "samples", "config.json")
+        assert cfg["compression"] == cfg["optional_payload_checksum"] == "none"
+        assert cfg["provider_order"] == "balanced_endpoint_rotation"
+        assert read(directory, "backend-exit.json") == dict(status="PASS", backend_controllers_gone=2,
+                                                            data_roles_gone=10, postgres_gone=True)
+        assert sha256((directory / "samples/samples.jsonl").read_bytes()).hexdigest() == window["sample_sha256"]
+    return report
+
+
+def range_open_batch_report(report):
+    names = {"range_4k": "4 KiB 范围读", "range_4m": "4 MiB 范围读", "blob_put": "4 MiB Put"}
+    phase_names = {"first_wave": "首波", "reused_context": "复用"}
+    data, rows, stages = {}, [], []
+    for row in report["rows"]:
+        key, concurrency, phase = (row[k] for k in ("case", "concurrency", "phase"))
+        scene = f"{names[key]} · 并发 {concurrency} · {phase_names[phase]}"
+        assert scene not in data
+        values = [[row["groups"][arm][side] for side in ("yr", "mc")] for arm in ("baseline", "candidate")]
+        assert all(r["latency_ms"]["n"] == 48 * concurrency for version in values for r in version)
+        data[scene] = {q: series([[r["latency_ms"][q] for r in arm] for arm in values])
+                       for q in ("p50", "p95", "p99")}
+        data[scene]["吞吐 p50"] = series([[r["throughput_mib_s"]["p50"] for r in arm] for arm in values],
+                                         "MiB/s", True)
+        diff = row["delta_ci95_ms"]["p95"]
+        intervals = [f"[{lo:+.2f}, {hi:+.2f}]" for lo, hi in (
+            diff["candidate_minus_baseline_yr"], diff["candidate_yr_minus_mooncake"],
+            diff["effect_vs_same_window_mooncake"])]
+        rows.append((scene, *(paired(x) for x in data[scene]["p95"]["pairs"]), *intervals))
+        if key.startswith("range_"):
+            for stage, label in (("open", "打开 p50"), ("read", "读取 p50")):
+                groups = [[r["last_request_wave_stage_ms"][stage] for r in arm] for arm in values]
+                assert all(r["n"] == 48 for arm in groups for r in arm)
+                data[scene][label] = series([[r["p50"] for r in arm] for arm in groups])
+            stages.append((scene, *(paired(pair) for label in ("打开 p50", "读取 p50")
+                                    for pair in data[scene][label]["pairs"])))
+    assert len(rows) == 12 and len(stages) == 8
+    anchor = "candidate-cache-range-open-batch"
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">范围读打开阶段的目录合批对照</h4>
+<p>基线 <code>{FILE_INVENTORY[:7]}</code> 与候选 <code>{RANGE_OPEN_BATCH[:7]}</code> 四窗各 24 对。两侧各 4 个数据实例，固定每侧 8 CPU、24 GiB 与 12 GiB 载荷容量。候选在已有预准备且使用 Read Committed 的路径，将共享目录租约与 generation 查询放进同一个批次，两条语句依次执行。</p>
+<p>两侧关闭压缩和可选载荷校验，元戎保留同步目录提交。共 10,368 次内容校验通过，4 MiB Put 用于观察写路径的同期波动。</p>
+{chart(anchor, data, "4 MiB 范围读 · 并发 8 · 复用", (FILE_INVENTORY, RANGE_OPEN_BATCH))}
+{table(("场景", "基线 p95", "候选 p95", "元戎候选减基线 p95 95% 区间",
+        "候选元戎减 Mooncake p95 95% 区间", "扣除同期 Mooncake 变化的 p95 差值 95% 区间"), rows)}
+<details><summary>每波最后完成请求的范围读分段</summary>
+{table(("场景", "基线打开 p50", "候选打开 p50", "基线读取 p50", "候选读取 p50"), stages)}
+<p>打开包含目录租约、generation 查询和 manifest，读取包含实际的数据传输及复制。单位为 ms，每格为元戎 / 同窗 Mooncake。</p>
+</details>
+</section>''')
 
 
 def guest_two_parts_report(report, controls):
@@ -2146,7 +2215,7 @@ if __name__ == "__main__":
                                          "guest-publish-release", "guest-upload-wal", "cache", "cache-warmup",
                                          "cache-publication", "cache-rebase", "cache-publish-release", "cache-startup",
                                          "cache-scale-rebase", "cache-scale-inventory", "cache-scale-balanced", "cache-inventory-pressure",
-                                         "cache-two-parts", "guest-two-parts",
+                                         "cache-two-parts", "guest-two-parts", "cache-range-open-batch",
                                          "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase", "cache-xfs-wal-inventory",
                                          "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary",
                                          "pr-rebase-summary", "pr-publish-release-summary", "warmup-page"))
@@ -2195,6 +2264,8 @@ if __name__ == "__main__":
         scale_rebase_report(report, inventory, resources, balanced=balanced)
     elif args.kind == "cache-two-parts":
         cache_two_parts_report(args.proof)
+    elif args.kind == "cache-range-open-batch":
+        range_open_batch_report(range_open_batch_input(args.proof))
     elif args.kind == "guest-two-parts":
         if args.guest_controls is None:
             parser.error("--guest-controls is required for guest-two-parts")
