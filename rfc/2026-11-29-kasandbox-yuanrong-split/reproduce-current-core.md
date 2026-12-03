@@ -323,6 +323,14 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-balanced-trace283 && sha256sum 
 
 285 完成 192 次内容校验，匹配 192 个 API 目录阶段 WAL 同步及其物理请求，均有入队、派发和完成匹配。稳定 WAL extent 上识别 260 笔完成的写请求。按同一同步调用计算，块请求派发到完成的区间并集占比中位数 95.12%，入队到派发占 1.16%。最慢的首波准入同步为 8.580 ms，其中派发到完成 8.419 ms、宿主入队 0.036 ms。指标覆盖宿主可见的 `sda` 服务时间，不能拆分虚拟设备以下的耗时。结果清单 SHA-256 为 `04bfb2bd4f070c97342076a43c15086cec2197f142dcfa0e83fd9f929e59283e`，归约逐字节重算一致。
 
+从 285 的封存跨度独立复算，192 次成功匹配的目录同步各对应恰好一笔块设备写入。模型只按比例缩短宿主可见设备的派发至完成区间，其他阶段固定，并扣除与共享缓冲准备重叠的部分。设备服务时间减少一半时，首波／复用的元戎 p95 为 16.46／10.15 ms，同窗 Mooncake 为 15.13／9.80 ms。缩短 75% 时估算为 14.03／9.14 ms，95% 配对差值区间仍跨零。两次独立复算逐字节相同，SHA-256 为 `27be46426e9ae54b8f568ae0eb3d2348471fea476fa5ae4da3382664253f4d10`。
+
+```bash
+ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-wal-device285 && sha256sum --quiet -c results.sha256 && python3 -B - .'   < rfc/2026-11-29-kasandbox-yuanrong-split/c1-device-headroom.py
+```
+
+设备时间归零后，首波估算仍最慢的第 7 对中，元戎 21.01 ms、同窗 Mooncake 13.63 ms，元戎 SDK 缓冲准备 13.22 ms、目录准入 12.64 ms，两段重叠；准入 SQL 执行区间 6.71 ms。第 41 对 SDK 准备为 4.88 ms，目录准入 11.99 ms，其内执行区间 5.39 ms。296 在 `/home/worktrees/kas-c1-executor-detail296` 复用 285 的源码、运行配置和 48 对平衡顺序，额外区分索引冲突检查、索引插入、外键检查、堆页选取、关系扩展和 WAL 记录插入。探针按试次 PostgreSQL 实例和 SQL 时间边界归因，嵌套区间不能相加。预检已通过，输入清单 SHA-256 为 `365a83e27164f40ad9eba2975a0839562f4fd9522a456ca963f6c62811915c1f`。
+
 286 把旧版双分片预填 `03750a2`、`56ee52b` 顺序移到完整候选 `909f1cc`，得到 `6e2c55b` 和存储树 `dfc25e21600ef0e1ef3de8bb547159769ec3d072`。差异仅 `upload.go` 与 `upload_test.go`，保留 32 分片初始登记和原有两个持久提交。双分片共享同一提交门，仍限制为两个完整分片和配置并行度。天梯候选收据在 `/home/worktrees/kas-cache-balanced-two-parts286/verify`，输入清单 SHA-256 `c658905e9e18a06339b66f35d664a24a78f18bb2e05f0b10b8bfab7fc73bc245`。官方单测、三类专项 race、15 项独立 PostgreSQL race，以及启用 SDK 和 PostgreSQL 的联合 race 均通过。收据为 `verify=0 cleanup=0`，结果清单 SHA-256 `6ca9200fdb7260954f02627e772254930d222e26e9f7ec37a038dfad7812cbf2`。候选推至 `yche/codex/yuanrong-pr300-balanced-two-parts`。
 
 基准在 `/home/worktrees/kas-cache-balanced-two-parts286/bench` 开始。使用相同规则的四窗 `4e76a6e/6e2c55b/6e2c55b/4e76a6e`，每侧四实例、8 CPU、24 GiB、12 GiB，保留目录持久化。4 MiB C1 Put、16 MiB C8 文件写入、82 MiB C1 文件写入为三个独立场景，共规划 7,680 次写后校验。第一轮预检遇到已有端口占用，尚未启动服务。保留失败收据后换用空闲端口，预检覆盖实际 worker 和 pool 端口。运行清单 SHA-256 `43f5ab93c33937548d89c03360c7d789c64891b19eb33edbcd183cac4bf01c57`。性能结论仍待四窗配对。
