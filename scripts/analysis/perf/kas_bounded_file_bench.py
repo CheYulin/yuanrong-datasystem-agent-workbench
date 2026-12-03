@@ -6,7 +6,10 @@ import sys
 import time
 
 
-CONTROLLER_SHA256 = "da12ba8c3e628f9c8ecd2c97a561297043f01b49ba3e2213361ed616b3664d35"
+CONTROLLER_SHA256 = {
+    "da12ba8c3e628f9c8ecd2c97a561297043f01b49ba3e2213361ed616b3664d35",  # b2accdd
+    "10f1d04600263e01b073f4ed90adda54809b9fb117db97c80a63be28d6eab91a",  # d3c27b5
+}
 DRIVER_SHA256 = "823bfc273dea180d5891b39a31d2e494ad58031c0eda4eb39df2b3bb1a37da87"
 TRIALS_PER_BATCH = 8
 
@@ -41,7 +44,7 @@ def overlay(text):
 def main():
     controller, driver = (Path(p).resolve(strict=True) for p in sys.argv[1:3])
     source = controller.read_bytes()
-    if sha256(source).hexdigest() != CONTROLLER_SHA256:
+    if sha256(source).hexdigest() not in CONTROLLER_SHA256:
         raise ValueError("benchmark controller does not match the pinned revision")
     if driver.name != "main.go" or sha256(driver.read_bytes()).hexdigest() != DRIVER_SHA256:
         raise ValueError("benchmark Go entry point does not match the pinned revision")
