@@ -278,6 +278,10 @@ Guest 同盘归因预检。构建 265 的消费端源码 `e9ae55e` 中，`sealCa
 
 283 在 `/home/worktrees/kas-c1-balanced-trace283` 对同一产品源码使用 `d3c27b5` 的平衡顺序入口复跑 48 对带跨度的 4 MiB C1 双阶段。按同一 API 请求匹配目录准入、发布、共享缓冲准备和 WAL 刷盘，另计算与缓冲准备重叠后的可见 WAL 等待上界。输入和 overlay 清单 SHA-256 分别为 `4798ae4e8ad3017c4a02bd32a46aec3ca01b83cf65d643f61c1cf3bf2ba6dc9b`、`31267329dcf71dc43ad6c2fecda5bc1fe3ebb232ab05b670ffaeca4abd875065`。
 
+283 终态 `verify=0`，192 次完整读回和每实例每顺序 6 对核对通过，匹配 237 个 PostgreSQL WAL fdatasync 事件，时间对齐不确定度 1.216 μs。结果清单 SHA-256 为 `73fd704db7e6bdec6a4a1f8d91a415a403c118b595d4ea518ea50bc82353133a`，独立重算逐字节一致。带插桩首波 p95 为元戎/Mooncake 19.91/15.63 ms，复用 12.67/11.13 ms，正式对照仍取 282。元戎复用 p95 对应第 40 对 `yr1`，Mooncake 先跑。同一元戎请求中目录准入 4.52 ms，其中 fdatasync 2.34 ms，目录发布 6.59 ms，其中 fdatasync 4.38 ms，SDK 发布墙钟并集 1.12 ms。首波 p95 试次是 `yr3` 且元戎先跑，准入 fdatasync 为 8.03 ms，发布为 2.78 ms，SDK 发布 1.18 ms。两个 p95 试次均有两次目录持久化等待。
+
+将准入缩减限定在与共享缓冲准备重叠后仍暴露的时间，再扣除同步发布段内测到的 WAL 等待，只做样本内的理想上界估算。首波及复用的剩余元戎 p95 为 11.62、8.25 ms。这既未关闭同步提交，也不代表可实现的性能收益。两套顺序平衡结果都指向目录刷盘的可见成本，设备队列的根因仍须结合实际 I/O 采样。
+
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
   < scripts/analysis/perf/kas_admission_overlap_report.py
