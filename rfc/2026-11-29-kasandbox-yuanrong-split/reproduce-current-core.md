@@ -305,6 +305,18 @@ ssh tiantiyun-80c128g 'python3 -B - cache-scale-inventory /home/worktrees/kas-ca
 
 两个窗口合计 2,496 次发布由独立连接核对，终态 `verify=0 cleanup=0`。首次空文件就绪标记被误用为非空检查，在压力轮采样前退出；改正后独立复跑。按 246 的命令在 247 重试目录核对输入、结果和归约，结果清单 SHA-256 为 `67186700ab01aa4a5b14117122150b95c6a5824690e5dfcc056baf604330a483`。
 
+#### 275–277 WAL 直接 I/O 诊断
+
+274 将写入长尾定位到 `fdatasync` 内的 XFS 回写等待。天梯 PostgreSQL 16.15 支持 `debug_io_direct=wal`，这是开发诊断参数。275–277 只在独立 XFS 实例测试。使用 `4e76a6e` 的目录 API，保留 `fsync=on`、`full_page_writes=on`、`synchronous_commit=on` 和 `fdatasync`，按缓冲、直接、直接、缓冲四窗比较。每窗使用新建实例，先检查 WAL 写描述符是否实际打开 `O_DIRECT`，再测准入、发布和解锁。另一连接核对已发布指针，正常重启后再次核对行数。测试只测目录，包含固定的模拟载荷准备间隔。[PostgreSQL 16 开发参数](https://www.postgresql.org/docs/16/runtime-config-developer.html) [WAL 文件打开与同步实现](https://github.com/postgres/postgres/blob/REL_16_STABLE/src/backend/access/transam/xlog.c)
+
+275 在 `/home/worktrees/kas-catalog-wal-direct275` 完成 2,496 次正式发布，重启后核对 2,608 行（含热身）。空闲盘单并发 p95 四窗为 9.62、8.71、9.46、9.13 ms，六并发为 17.26、17.13、17.34、17.77 ms。单并发两组对照方向不同。结果清单 SHA-256 为 `fccf5bcd6dfdfaa79897badf496716d443a6c4ee559e6670920941bdcf98ff65`。
+
+276 在 `/home/worktrees/kas-catalog-wal-direct-pressure276` 加入同盘、idle 类、1 MiB 块的直接写入。四窗正确性通过，单并发 p95 为 37.57、29.31、31.49、54.01 ms。实际后台写入为 37.49、39.55、34.00、34.64 MiB/s，归约为 `UNMATCHED_EXPOSURE`。该轮时延只用于诊断。结果清单 SHA-256 为 `b9ff73d7dba6e49c5949cb5de1b3e7ad7ee0f69a231a688c97176000291cd14d`。277 将上限降至 30 MiB/s，预设实际速率 27–32 MiB/s、跨窗差不超过 2 MiB/s。277 输入清单 SHA-256 为 `0e7a1417be1bcc235fe5f740873300f757ccfb2a9bfd55b2772b6db4d5e7699f`。
+
+277 在 `/home/worktrees/kas-catalog-wal-direct-paced277` 终态为 `verify=0 cleanup=0`。实际写入 29.80–29.93 MiB/s，压力匹配 `PASS`，2,496 次测量发布和 2,608 次重启后检查通过。单并发缓冲／直接／直接／缓冲四窗 p95 为 16.76／19.57／20.97／21.59 ms，六并发为 25.41／28.10／50.14／31.61 ms。匹配条件下直接 I/O 未稳定降低 p95，保留现有 WAL 模式。探针与暴露均逐字节复算，结果清单 SHA-256 为 `a2cafb0e12681aadb029d96a460a91f3117a07b68287e7cae0f148c2de5cab1d`。
+
+在每轮目录复算时使用 `sha256sum -c inputs.sha256 results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`。含压力的轮次另执行 `python3 -B exposure.py | cmp - exposure.json`。
+
 #### 248–249 Guest 块设备归因
 
 天梯使用 `3844438` 的诊断编排器、两侧各一个 12 GiB 数据实例，以及 24 个固定制品。探针并行记录 PostgreSQL 的 WAL 等待、XFS inode 和 `sda` 请求的入队、派发、完成。用 WAL 文件的 XFS 分配范围及 LVM 线性映射换算实际扇区，验证实验前后范围一致。物理请求按设备、扇区、长度和操作匹配，剔除重复或无法匹配的事件。
