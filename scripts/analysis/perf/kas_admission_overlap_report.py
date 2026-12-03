@@ -823,16 +823,20 @@ def guest_upload_wal_report(root, probe):
 </section>''')
 
 
-def scale_rebase_input(root, inventory=False):
+def scale_rebase_input(root, inventory=False, *, balanced=False):
     bench = root / "matrix"
     assert (bench / "terminal").read_text().strip() == "reduce=0"
     if not inventory:
         assert (bench / "queue-terminal").read_text().strip() == "verify=0"
     revision, profile = (FILE_INVENTORY, "scale273") if inventory else (REBASE_PERF, "scale234")
+    samples_per_window = 3456 if balanced else 2592
+    if balanced:
+        assert inventory
+        profile = "scale284"
     verify(bench, "results.sha256", "scripts.sha256")
     report, receipt = (read(bench, p) for p in ("paired-summary.json", "run-receipt.json"))
     assert report["status"] == receipt["status"] == "PASS"
-    assert report["samples"] == receipt["samples"] == 15552
+    assert report["samples"] == receipt["samples"] == 6 * samples_per_window
     assert report["receipt_sha256"] == sha256((bench / "run-receipt.json").read_bytes()).hexdigest()
     windows = receipt["windows"]
     assert [r["instances"] for r in windows] == [1, 2, 4, 4, 2, 1]
@@ -840,7 +844,12 @@ def scale_rebase_input(root, inventory=False):
     for index, window in enumerate(windows, 1):
         directory = root / f"{profile}-{index}"
         n = window["instances"]
-        assert window["source"] == revision and window["samples"] == 2592
+        assert window["source"] == revision and window["samples"] == samples_per_window
+        if balanced:
+            assert window["harness_revision"] == "d3c27b580786ab937c947c0d8a27fdb5fd7dc2a7"
+            config = read(directory / "samples", "config.json")
+            assert config["provider_order"] == "balanced_endpoint_rotation"
+            assert config["trials"] == 16 and config["instances"] == n
         assert window["roles"]["yuanrong"] == dict(worker=n, coordinator=1, catalog=1)
         assert window["roles"]["mooncake"] == dict(standalonePool=n, master=1, embeddedHTTPMetadata=1)
         assert window["caps"] == dict(total_cpu=8, catalog_cpu=2, native_cpu=6)
@@ -854,14 +863,17 @@ def scale_rebase_input(root, inventory=False):
     return report
 
 
-def scale_resource_table(root):
+def scale_resource_table(root, *, balanced=False):
     scope = root / "matrix/resource-observation"
     assert (scope / "terminal").read_text().strip() == "verify=0"
     verify(scope, "inputs.sha256", "results.sha256")
     report = read(scope, "summary.json")
     assert report["status"] == "PASS" and report["diagnostic_only"]
     assert sha256((scope / "samples.jsonl").read_bytes()).hexdigest() == report["samples_sha256"]
-    assert [(r["window"], r["instances"]) for r in report["rows"]] == [(4, 4), (5, 2), (6, 1)]
+    windows = [(4, 4), (5, 2), (6, 1)]
+    if balanced:
+        windows = [(1, 1), (2, 2), (3, 4), *windows]
+    assert [(r["window"], r["instances"]) for r in report["rows"]] == windows
     rows = []
     for row in report["rows"]:
         roles = row["roles"]
@@ -875,15 +887,24 @@ def scale_resource_table(root):
                      f'{pg["throttled_period_fraction"]:.1%}',
                      *(f'{roles[role]["mean_cores"]:.2f}' for role in ("yr_services", "mc", "client")),
                      f'{row["device"]["approximate_sda_busy_pct"]:.1f}%'))
+    label = "六窗的 CPU 与磁盘采样" if balanced else "反向三窗的 CPU 与磁盘采样"
+    partial_coverage = "" if balanced else "第 4 窗从中途开始采样。"
     return f'''
-<details><summary>反向三窗的 CPU 与磁盘采样</summary>
+<details><summary>{label}</summary>
 {table(("窗口", "目录覆盖率", "目录 CPU 均值 / 额度", "目录节流周期", "元戎服务平均核数", "Mooncake 平均核数", "客户端平均核数", "整盘活跃占比"), rows)}
-<p>每秒读取 cgroup 和设备计数。第 4 窗从中途开始采样。均值覆盖每窗的多种负载和校验流程，单个请求的等待仍由逐请求分段判定。</p>
+<p>每秒读取 cgroup 和设备计数。{partial_coverage}均值覆盖每窗的多种负载和校验流程，单个请求的等待仍由逐请求分段判定。</p>
 </details>'''
 
 
-def scale_rebase_report(report, inventory=False, resource_table=""):
+def scale_rebase_report(report, inventory=False, resource_table="", *, balanced=False):
     revision, anchor = (FILE_INVENTORY, "candidate-cache-scale-inventory") if inventory else (REBASE_PERF, "candidate-cache-scale-rebase")
+    trials = 16 if balanced else 12
+    title = "同一性能候选的 1、2、4 实例缓存对照"
+    order_note = ""
+    if balanced:
+        anchor = "candidate-cache-scale-balanced"
+        title = "平衡执行顺序的 1、2、4 实例缓存对照"
+        order_note = "<p>每窗 16 对试次。每个实例均覆盖两种先跑顺序，按实际操作时间戳和端点核对，保留全部慢请求。</p>"
     case_names = {"blob_put": "4 MiB Put", "blob_write_to": "整读", "range_4k": "4 KiB 范围读",
                   "range_4m": "4 MiB 范围读", "seekable_size": "Size", "seekable_store_file": "16 MiB 文件写入"}
     phases = {"first_wave": "首波", "reused_context": "复用"}
@@ -911,7 +932,7 @@ def scale_rebase_report(report, inventory=False, resource_table=""):
         if sample["concurrency"] != 8 or sample["phase"] != "reused_context":
             continue
         counts = sample["requests_by_endpoint"]
-        assert len(counts) == sample["instances"] and sum(counts.values()) == 96
+        assert len(counts) == sample["instances"] and sum(counts.values()) == 8 * trials
         side = {"yr": "元戎", "mc": "Mooncake"}[sample["backend"]]
         endpoint_rows.append((f'第 {sample["window"]} 窗 · {side}', str(sample["instances"]),
                               " / ".join(f"{escape(key)} {value}" for key, value in sorted(counts.items()))))
@@ -923,16 +944,17 @@ def scale_rebase_report(report, inventory=False, resource_table=""):
             for phase, label in phases.items():
                 row = records["blob_put", 1, phase, n]
                 latency = [row[side]["latency_ms"] for side in SIDES]
-                assert all(r["n"] == 24 for r in latency)
+                assert all(r["n"] == 2 * trials for r in latency)
                 lo, hi = row["yuanrong_minus_mooncake_95_ms"]["p95"]
                 scalar_rows.append((f"{n} 实例 · {label}", paired([r["p50"] for r in latency]),
                                     paired([r["p95"] for r in latency]), f"[{lo:+.2f}, {hi:+.2f}]"))
         scalar = "\n" + table(("4 MiB 单并发 Put（ms）", "p50 · 元戎 / Mooncake", "p95 · 元戎 / Mooncake",
                                 "元戎减 Mooncake p95 的 95% 区间"), scalar_rows)
-        scalar += "\n<p>每档每侧每波 24 次。差值按窗口及后端执行顺序分层重采样，保留全部慢请求。</p>"
+        strata = "窗口、端点轮换及后端执行顺序" if balanced else "窗口及后端执行顺序"
+        scalar += f"\n<p>每档每侧每波 {2 * trials} 次。差值按{strata}分层重采样，保留全部慢请求。</p>"
     print(f'''<section aria-labelledby="{anchor}">
-<h4 id="{anchor}">同一性能候选的 1、2、4 实例缓存对照</h4>
-<p>{revision[:7]} 同一验证器 ELF 按 1、2、4、4、2、1 实例运行。每侧固定 8 CPU、24 GiB 服务内存和 12 GiB 载荷容量。每窗按实例数重部署，元戎另启 Coordinator 和 PostgreSQL 各 1 个，Mooncake 使用 1 个 Master。15,552 次内容与长度校验通过。</p>
+<h4 id="{anchor}">{title}</h4>
+<p>{revision[:7]} 同一验证器 ELF 按 1、2、4、4、2、1 实例运行。每侧固定 8 CPU、24 GiB 服务内存和 12 GiB 载荷容量。每窗按实例数重部署，元戎另启 Coordinator 和 PostgreSQL 各 1 个，Mooncake 使用 1 个 Master。{report["samples"]:,} 次内容与长度校验通过。</p>{order_note}
 {chart(anchor,data,"4 MiB Put · 并发 8 · 复用",category_labels=("1 实例","2 实例","4 实例"))}
 {table(("API p95（ms）","1 实例","2 实例","4 实例"),latency_rows)}
 {table(("并发 8 复用吞吐 p50（MiB/s）","1 实例","2 实例","4 实例"),throughput_rows)}{scalar}
@@ -1935,7 +1957,7 @@ if __name__ == "__main__":
                                          "guest-metadata-overlap", "guest-firecracker", "guest-rebase",
                                          "guest-publish-release", "guest-upload-wal", "cache", "cache-warmup",
                                          "cache-publication", "cache-rebase", "cache-publish-release", "cache-startup",
-                                         "cache-scale-rebase", "cache-scale-inventory", "cache-inventory-pressure",
+                                         "cache-scale-rebase", "cache-scale-inventory", "cache-scale-balanced", "cache-inventory-pressure",
                                          "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase", "cache-xfs-wal-inventory",
                                          "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary",
                                          "pr-rebase-summary", "pr-publish-release-summary", "warmup-page"))
@@ -1972,13 +1994,15 @@ if __name__ == "__main__":
             assert coverage["trace_sha256"] == guest[2]["trace_file_sha256"]
         guest_rebase_report(*guest, rebase_device_input(args.proof, guest[0], guest[2]),
                             guest_rebase_read_phases(args.proof, guest[1], coverage, profile))
-    elif args.kind in ("cache-scale-rebase", "cache-scale-inventory"):
-        inventory = args.kind == "cache-scale-inventory"
+    elif args.kind in ("cache-scale-rebase", "cache-scale-inventory", "cache-scale-balanced"):
+        balanced = args.kind == "cache-scale-balanced"
+        inventory = args.kind != "cache-scale-rebase"
         observation = args.proof / "matrix/resource-observation/terminal"
         resources = ""
         if inventory and observation.is_file() and observation.read_text().strip() == "verify=0":
-            resources = scale_resource_table(args.proof)
-        scale_rebase_report(scale_rebase_input(args.proof, inventory), inventory, resources)
+            resources = scale_resource_table(args.proof, balanced=balanced)
+        report = scale_rebase_input(args.proof, inventory, balanced=balanced)
+        scale_rebase_report(report, inventory, resources, balanced=balanced)
     elif args.kind == "cache-inventory-pressure":
         inventory_pressure_report(args.proof)
     elif args.kind == "guest-upload-wal":
