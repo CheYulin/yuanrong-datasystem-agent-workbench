@@ -238,6 +238,8 @@ AUDIT
 
 274 在 `/home/worktrees/kas-c1-xfs-inventory274` 排队。对 `4e76a6e` 的六文件外部编译覆盖已生成并校验，产品工作树未修改。沿用 233 的四实例、4 MiB 单并发 Put、48 对和每次写后读回。按同一请求及 PostgreSQL 连接 PID 核对目录准入、发布、解锁和 WAL 同步子阶段，同时记录 SDK 缓冲与发布、Mooncake 的锁、查找和数据写入。输入及覆盖清单 SHA-256 为 `e51908bf450f1c72d81fc5b54e58445c1f684154edd1e85a3eef3e429caf6baf`、`b1d2cf7e48f577904d9048b68c8450c944f6951caa549dcc62114a00eae80ee8`。在 273 退出且结果清单核对通过后启动。诊断通过后，在运行目录执行 `sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`，再从工作台调用以下渲染入口。
 
+274 终态 `verify=0`，192 次写后读回正确，匹配到 236 次 WAL 同步，归约逐字节一致。结果清单 SHA-256 为 `9af4bfc1749b7dd6b2f153059c873d2974f5e2b40444bb72377161a5d68ab0c5`。诊断窗首波 p95 为元戎 37.52 ms、Mooncake 15.56 ms，复用为 12.23 / 10.46 ms。最慢元戎首波 71.91 ms，准入与发布分别 34.44 / 34.93 ms，其中 WAL 同步 29.30 / 32.35 ms、XFS 文件回写等待 29.28 / 32.33 ms、SDK 发布区间并集 1.82 ms。另一个 39.08 ms 首波的准入、发布 WAL 同步为 10.80 和 17.59 ms，均匹配到同线程 XFS 等待。此诊断未复现 273 的 109.95 ms 个例。[同请求分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-inventory-c1-wal)
+
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
   < scripts/analysis/perf/kas_admission_overlap_report.py
