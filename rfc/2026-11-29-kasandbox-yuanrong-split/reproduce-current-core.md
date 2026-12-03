@@ -315,7 +315,11 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-balanced-trace283 && sha256sum 
 
 288 在 `/home/worktrees/kyrmeta29/guest288-balanced-two-parts` 排在 287 构建后。保持真实 Guest、SDK 及固定 24 个制品，每侧 1 个数据实例，元戎为 1 worker + 1 Coordinator + PostgreSQL，Mooncake 为 1 pool + 1 Master。四对为一块，版本 ABBA、两侧交替先跑，共 40 对，计划核对 240 次内容读回、80 个快照、160 个缓存回收及两版实际 worker 与编排器的共享 memfd。前端以当前空闲配置发车，最终恢复其原配置及就绪状态。运行、复用工具和独立归约清单 SHA-256 分别为 `fe7ea319baf1bb72c2175d892a8cf0a537986556e9605a3639f7210ac18fc4c3`、`e276d215e5d9d490bf393e05b8cb989f1917d3762c5c74093ec69e26cc827c76`、`47db521779f06547cbd7b5074392da2b5c7619bb1989cde835e5d5a7b021d80b`。 288 已启动，双方完成 24 份制品核对。前两对及其字节读回已通过。基线和候选分别在第 1、2 对观测到 16 个匹配的共享 memfd 文件，双方每个见证均关联具体编排器 ELF，并至少包含一个 4 MiB 重叠区间。共享内存见证 SHA-256 为 `a92d350bf91a2c5dca8f36c3a1998307465065db99592551a9503246b72e0c67`，40 对正式性能仍在运行。
 
+288 的独立前缀归约完成 18 对、108 次 4 MiB 字节校验和 36 次快照闭环。每版 9 对。双分片候选的元戎／同期 Mooncake 中位数为冷启动首读 5820.55／5859.34 ms、复用前端读回 1310.45／1348.71 ms、快照 API 1183.58／1465.65 ms、同步上传 40.93／78.72 ms。基线同期同步上传为 44.43／76.72 ms。前缀用于排查读写流程，p95 及是否启用候选以正式 40 对为准。
+
 289 在 `/home/worktrees/kas-sdk-mcreate-probe289` 依赖 288 的自有后端清理及前端恢复收据，避免干扰 Guest 测量。已装 SDK 公开声明和动态库符号均提供 `MCreate`；其批量 `MSet` 部分成功可返回 K_OK 且不给失败键，保留逐分片 `Set`。探针准备比较 4 MiB 与 2 MiB 两个缓冲的批量与逐个申请、同节点 memfd、逐分片发布前不可见及取消后不可见，计划 96 次全量读回。输入清单 SHA-256 为 `0393ee8564ce3cfa800d8d61542158d51de685adaf569d1b3b0776ccc02a003d`。
+
+逐请求分段控制器位于天梯 `/home/worktrees/kas-guest288-request-stages.r4GSE4`。先用 269 的 40 对封存跨度核对阶段拆分，再等待 288 正式归约和 289 探针退出。它复核两份 288 结果清单，将 SDK 快照时间按准备、envd 就绪等待、本地元数据写入、同步上传和其他控制阶段拆分，核对同一请求的上传和快照时间与正式归约一致。输入清单 SHA-256 为 `02c327cbed651cc1735ff6e12b70f74f2a0595221fc5f2f3c3956e1f26f0c3ff`。输出 `controls.json` 只有通过逐字节复算和 80 个请求交叉核对后才发布到该目录。
 
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
