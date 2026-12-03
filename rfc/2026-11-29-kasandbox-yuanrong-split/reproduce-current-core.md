@@ -30,6 +30,12 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 236 已验证 41 个此前授权的历史 `gion6-*` 前端 cache，分配大小合计 13,537,603,584 字节。逐项核对退出收据、设备和 inode、进程资源、挂载、loop 设备及打开文件。清理仅涵盖这些可重建缓存，按脚本等待当前性能及诊断进程都退出再执行，输入清单 SHA-256 为 `ba03f97b32148de1b5b39488bcc8f22570711e8b8bcb58cfd26e31251fc1cb08`。实际释放量以操作后 df 为准，随后重查 kubelet 指标及节点状态。
 
+### 独立模块校验项
+
+GitCode 的 #300 源为 `54e5d8b`，核心审查分支为 `dca808e`，部署分支 `8c7a814` 仍精确重放正式验证树。最新检查中，正式工作树的 16 行 `storage-yr/go.sum` 能跑官方只读测试，但完整 `go list -mod=readonly -m all` 因 pgpassfile 所需的 `testify v1.3.0/go.mod` 缺失退出。
+
+候选 `d4c72b1` 只补原模块的两个已有文件，规范化结果是 +1 行间接要求与 +20 行校验项，所有已有版本保持原值。Go 的依赖链为 `blake3 → cpuid → golang.org/x/sys/unix`。其余增加项用于校验上游测试依赖和完整模块图。天梯上读出完整模块图、离线 `go mod tidy -diff` 返回 0、Linux amd64 普通及元戎原生构建图和 Linux arm64 普通构建图均逐项一致，Linux arm64 非 CGO 构建通过。官方单测入口、15 项 PostgreSQL race 与元戎 SDK tag race 均通过。天梯收据 `/home/worktrees/kas-module-lock300.v2BaK8aI` 的 `test-terminal` 为 `verify=0 cleanup=0`，测试清单摘要 `1e68e29852ec59f5cef0cea101e5ce37b0a96e099ad6a33e0cce45c9808a55aa`。该补丁保留在独立的个人 fork 分支。 [候选提交](https://gitcode.com/yche-huawei/KASandbox/commit/d4c72b1ce0a9b88044c0f0d0058e009fd3c367ad)
+
 ### 性能候选重放
 
 将 `610861b` 的性能提交重放到 `5990416`，得到 `38444389fc488fc7150e31b3dcb676b907101f75`。7 个非合并补丁全等，保留合并提交。相对 5990416 修改 7 个已有 `storage-yr` 文件，相对社区基线仍为同一组 29 个文件。最终 `storage-yr` 树 `fe60744af6727fc16634ed5cfba25ac0d04cbd45` 与 610861b 相同。227 官方单测、15 个真实 PostgreSQL race 用例和原生 SDK 模块 race 全部通过，结果清单 SHA-256 为 `dfc4f19ac636768b52dee0503cb88c1eddf7d379f8fce526d837be6df3b53e21`。229 等 228 环境恢复后从候选精确源码重新链接同一个消费端，报告中继续注明已有性能数据对应的原始 610861b 构建。[性能重放分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-perf-rebase-66ed085)
