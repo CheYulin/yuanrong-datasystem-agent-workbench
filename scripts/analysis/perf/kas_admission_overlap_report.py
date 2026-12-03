@@ -534,6 +534,63 @@ def cache_report(report):
 </section>''')
 
 
+def cache_two_parts_report(root):
+    bench = root / "bench"
+    assert (bench / "terminal").read_text().strip() == "verify=0"
+    verify(bench, "scripts.sha256", "results.sha256")
+    report = read(bench, "summary.json")
+    sources = report["source"]
+    assert sources == {"baseline": FILE_INVENTORY, "candidate": "6e2c55b70da1e8d750b3757e70d5c2c739500a3b"}
+    assert report["status"] == "PASS" and report["samples"] == 7680 and report["windows"] == 4
+    receipt = (bench / "windows.jsonl").read_bytes()
+    assert sha256(receipt).hexdigest() == report["windows_sha256"]
+    windows = [json.loads(line) for line in receipt.splitlines()]
+    assert [w["variant"] for w in windows] == ["baseline", "candidate", "candidate", "baseline"]
+    cases = ((4096, 1, "4 MiB Put"), (16384, 8, "16 MiB 文件写"), (83968, 1, "82 MiB 文件写"))
+    for index, window in enumerate(windows, 1):
+        path = root / f"perf286-{index}"
+        assert read(path, "backend-exit.json") == dict(status="PASS", backend_controllers_gone=2,
+                                                        data_roles_gone=10, postgres_gone=True)
+        assert sorted(m["blob_kib"] for m in window["measurements"]) == [size for size, _, _ in cases]
+        for m in window["measurements"]:
+            assert m["source"] == sources[window["variant"]] and m["instances"] == 4
+            assert m["fd_prewarm_client"] == 0 and m["pool_min_idle_conns"] == 8
+            assert m["settings"]["sync_method"] == "fdatasync"
+            assert all(m["settings"][key] == "on" for key in ("fsync", "full_page_writes", "commit"))
+            samples = path / f'samples-{m["blob_kib"]}'
+            assert sha256((samples / "samples.jsonl").read_bytes()).hexdigest() == m["sample_sha256"]
+            cfg = read(samples, "config.json")
+            assert cfg["provider_order"] == "balanced_endpoint_rotation"
+            assert cfg["compression"] == cfg["optional_payload_checksum"] == "none"
+    groups = (("yuanrong_baseline", "mooncake_baseline_windows"),
+              ("yuanrong_candidate", "mooncake_candidate_windows"))
+    records = {(r["blob_kib"], r["concurrency"], r["phase"]): r for r in report["rows"]}
+    assert len(records) == 6
+    data, rows = {}, []
+    for size, concurrency, name in cases:
+        for phase, label in (("first_wave", "首波"), ("reused_context", "复用")):
+            record = records[size, concurrency, phase]
+            g = record["groups"]
+            scene = f"{name} · 并发 {concurrency} · {label}"
+            data[scene] = {q: series([[g[s]["latency_ms"][q] for s in pair] for pair in groups])
+                           for q in ("p50", "p95", "p99")}
+            throughput = [[g[s]["throughput_mib_s"]["p50"] for s in pair] for pair in groups]
+            data[scene]["吞吐 p50"] = series(throughput, "MiB/s", True)
+            intervals = record["call_latency_paired_95_ms"]
+            a, b = intervals["direct_minus_baseline"]["p95"]
+            c, d = intervals["relative_change_vs_mooncake"]["p95"]
+            rows.append((scene, *(paired(v) for v in data[scene]["p95"]["pairs"]),
+                         f"[{a:+.2f}, {b:+.2f}]", f"[{c:+.2f}, {d:+.2f}]"))
+    anchor = "candidate-cache-balanced-two-parts"
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">双分片预填的平衡四窗对照</h4>
+<p>基线 <code>{sources["baseline"][:7]}</code> 预填一个完整文件分片，候选 <code>{sources["candidate"][:7]}</code> 最多预填两个，均在目录意图提交确认后发布。目录仍可初始登记 32 片。4 MiB Put 使用原有内存接口。</p>
+<p>两侧各 4 数据实例、8 CPU、24 GiB 和 12 GiB 载荷容量。目录保留同步提交和 fdatasync，关闭压缩、可选载荷校验和 FD 预热。7,680 次写后读回均通过，按端点和实际执行顺序配对。</p>
+{chart(anchor, data, "16 MiB 文件写 · 并发 8 · 复用", (sources["baseline"], sources["candidate"]))}
+{table(("场景", "基线 p95 · 元戎 / Mooncake（ms）", "候选 p95 · 元戎 / Mooncake（ms）", "候选减基线元戎 p95 95% 区间（ms）", "扣除同期 Mooncake 变化的 95% 区间（ms）"), rows)}
+</section>''')
+
+
 def cache_startup_report(proof):
     report = json.loads(proof.read_bytes())
     assert report["status"] == "PASS" and report["pairs_per_arm"] == 96
@@ -1958,6 +2015,7 @@ if __name__ == "__main__":
                                          "guest-publish-release", "guest-upload-wal", "cache", "cache-warmup",
                                          "cache-publication", "cache-rebase", "cache-publish-release", "cache-startup",
                                          "cache-scale-rebase", "cache-scale-inventory", "cache-scale-balanced", "cache-inventory-pressure",
+                                         "cache-two-parts",
                                          "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase", "cache-xfs-wal-inventory",
                                          "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary",
                                          "pr-rebase-summary", "pr-publish-release-summary", "warmup-page"))
@@ -2003,6 +2061,8 @@ if __name__ == "__main__":
             resources = scale_resource_table(args.proof, balanced=balanced)
         report = scale_rebase_input(args.proof, inventory, balanced=balanced)
         scale_rebase_report(report, inventory, resources, balanced=balanced)
+    elif args.kind == "cache-two-parts":
+        cache_two_parts_report(args.proof)
     elif args.kind == "cache-inventory-pressure":
         inventory_pressure_report(args.proof)
     elif args.kind == "guest-upload-wal":
