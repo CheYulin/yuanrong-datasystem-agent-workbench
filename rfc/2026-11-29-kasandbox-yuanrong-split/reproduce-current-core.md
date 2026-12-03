@@ -355,6 +355,8 @@ ssh tiantiyun-80c128g 'python3 -B - cache-scale-inventory /home/worktrees/kas-ca
 
 候选的完整源码树 `9274c2c58ca59e9342f565642ee17dff649a49a8` 与实测 `4e76a6e` 相同，`git diff --exit-code 4e76a6e b2dda45` 通过。社区基线上的评审仍是 29 个文件、+9,250 / −3 行。相对合并后的 PR，功能和验证只改七个既有文件、+536 / −71 行，分别涉及目录及其验证、native SDK、文件上传及其验证。同步上传与单并发复用 Put 的尾延迟仍待验收。[yche 快进候选](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-inventory-fast-forward) [已发布的文件职责](https://yche.me/ops/kasandbox-pr258-split-20261129.html#inventory-fast-forward)
 
+用 `git diff --numstat f69be72..b2dda45` 可复核性能增量。目录两文件 +171 / −51 行，SDK 两文件 +33 / −13 行，文件上传一文件 +77 / −4 行，两个测试文件 +255 / −3 行。沿 `StoreFile`、`AcquireWithParts`、`PutWithBufferAfterCommit`、`Publish` 检视首次登记、缓冲发布和 generation 切换。差异中的 schema、Go 依赖和部署路径集合为空。[七个文件的职责](https://yche.me/ops/kasandbox-pr258-split-20261129.html#inventory-candidate-review)
+
 ## 当前文件范围
 
 原 #258 的 `31bc202` 以 `7e8d1b8` 为基线，涉及 96 个文件，其中 `packages/` 68 个、`tests/` 16 个、`migrate-tool/` 7 个、`docs/` 1 个和根目录 4 个。#300 按更新后的社区基线保留独立模块、部署和单测入口。编排器的薄接入和性能验证在各自工作区维护。
