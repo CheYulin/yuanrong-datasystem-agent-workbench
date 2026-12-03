@@ -1,6 +1,6 @@
 # PR #300 的源码与复现入口
 
-PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1b49fd7fa95a0c47e3f29833b7ad26b11`。相对社区的 29 路径包括 22 个 `storage-yr` 模块文件、5 个部署和 Helm 文件，以及根目录的文档和测试入口。27 个提交保有历史。
+PR #300 草稿源已快进至 `b2dda45ae60bffc688a62da19aa50991833a6034`，社区基线为 `2f77ac287946fa319c72ec143b50f38a685dd6e5`。GitCode PR head 和 yche 源分支均已回读确认。相对社区共 29 路径、37 个提交，包括 22 个 `storage-yr` 模块文件、5 个部署与 Helm 文件，以及根目录文档和测试入口。原源 `54e5d8b` 保留在祖先中。完整源码树 `9274c2c58ca59e9342f565642ee17dff649a49a8` 与正式受测 `4e76a6e` 逐字节一致，PR 描述已同步并保留单并发 Put 待优化项。 [草稿 PR #300](https://gitcode.com/openeuler/KASandbox/pull/300)
 
 | 位置 | 运行职责 |
 | --- | --- |
@@ -12,7 +12,7 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 ### 社区主线重放预览
 
-当前 PR 源 `54e5d8b92e9e257e8e579bb8863637a0527358c9` 基于社区 `199dcfb`。社区 master 更新到 `66ed08500ab259b4b813c4c10f297eb5d595a89d` 后，在独立 worktree 运行 `git rebase --rebase-merges --onto 66ed085 199dcfb`，得到 `5990416b55b10f6ac549c231580e5a59a81be527`。24 个非合并提交的 range-diff 全等，重新生成 3 个合并，仍为 27 个提交。变更路径与 PR 的 29 项逐一相同，`storage-yr/` 树 ID、Helm、`deploy/.env` 及官方单测入口均与 PR 源一致。部署 README 自动合入上游用户指南链接。
+早期 PR 源 `54e5d8b92e9e257e8e579bb8863637a0527358c9` 基于社区 `199dcfb`。社区 master 更新到 `66ed08500ab259b4b813c4c10f297eb5d595a89d` 后，在独立 worktree 运行 `git rebase --rebase-merges --onto 66ed085 199dcfb`，得到 `5990416b55b10f6ac549c231580e5a59a81be527`。24 个非合并提交的 range-diff 全等，重新生成 3 个合并，仍为 27 个提交。变更路径与 PR 的 29 项逐一相同，`storage-yr/` 树 ID、Helm、`deploy/.env` 及官方单测入口均与 PR 源一致。部署 README 自动合入上游用户指南链接。
 
 223 在 `/home/worktrees/kas-pr300-rebase-223` 完成并通过官方 `run-ut.sh -p storage-yr`、真实 PostgreSQL 目录 race、原生 SDK race、16 个 Helm 配置断言和两份 DaemonSet 的服务端严格 dry-run。针对上游校验器增加下载读取期间本地文件被创建、显式覆盖及全新文件三种入口验证。源码 bundle SHA-256 为 `66e3acfe29f7cc4f7679f52e571de67cc95654dee713945222c7907dbe3bde8a`，门禁等待同机缓存实验进程及其服务退出后启动，校验独立执行。当前输入清单 SHA-256 为 `249e4c0abf12c765fddaba3a9d6479815d36cab2854177caba7e28c8dfb5429a`。终态为 `verify=0 cleanup=0`，`evidence.sha256` 全部通过复核。[个人 fork 重放分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-rebase-66ed085)
 
@@ -32,7 +32,7 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 ### 独立模块校验项
 
-GitCode 的 #300 源为 `54e5d8b`，核心审查分支为 `dca808e`，部署分支 `8c7a814` 仍精确重放正式验证树。最新检查中，正式工作树的 16 行 `storage-yr/go.sum` 能跑官方只读测试，但完整 `go list -mod=readonly -m all` 因 pgpassfile 所需的 `testify v1.3.0/go.mod` 缺失退出。
+模块校验候选以独立核心审查分支为基线。核心审查分支为 `dca808e`，部署分支 `8c7a814` 仍精确重放正式验证树。最新检查中，正式工作树的 16 行 `storage-yr/go.sum` 能跑官方只读测试，但完整 `go list -mod=readonly -m all` 因 pgpassfile 所需的 `testify v1.3.0/go.mod` 缺失退出。
 
 候选 `d4c72b1` 只补原模块的两个已有文件，规范化结果是 +1 行间接要求与 +20 行校验项，所有已有版本保持原值。Go 的依赖链为 `blake3 → cpuid → golang.org/x/sys/unix`。其余增加项用于校验上游测试依赖和完整模块图。天梯上读出完整模块图、离线 `go mod tidy -diff` 返回 0、Linux amd64 普通及元戎原生构建图和 Linux arm64 普通构建图均逐项一致，Linux arm64 非 CGO 构建通过。官方单测入口、15 项 PostgreSQL race 与元戎 SDK tag race 均通过。天梯收据 `/home/worktrees/kas-module-lock300.v2BaK8aI` 的 `test-terminal` 为 `verify=0 cleanup=0`，测试清单摘要 `1e68e29852ec59f5cef0cea101e5ce37b0a96e099ad6a33e0cce45c9808a55aa`。该补丁保留在独立的个人 fork 分支。 [候选提交](https://gitcode.com/yche-huawei/KASandbox/commit/d4c72b1ce0a9b88044c0f0d0058e009fd3c367ad)
 
@@ -388,13 +388,13 @@ ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-
   < scripts/analysis/perf/kas_admission_overlap_report.py
 ```
 
-以最新已验证社区提交 `2f77ac2` 和保留历史的候选 `b2dda45` 拆出两层评审，两条分支均推至 `yche`。核心 `codex/yuanrong-pr300-core-only`（`da9ce37`）相对社区 24 个文件，+9,005/−3，只含独立模块和仓库入口。部署 `codex/yuanrong-pr300-deployment`（`909f1cc`）相对核心五个文件、+245，保留 #299 的内容。两层叠加得到 Git tree `9274c2c58ca59e9342f565642ee17dff649a49a8`，与 `4e76a6e` 完全一致。核心的模块和测试入口分别为 `3cda33fc7ba0d93d5986bfd0e46c67cb2e657474`、`8969dbc1ac190f9a0c6316c2bd7dec4a2ef97ffc`。保留 #300 原源提交，拆分分支仅供分层检视。
+以最新已验证社区提交 `2f77ac2` 和保留历史的候选 `b2dda45` 拆出两层评审，两条分支均推至 `yche`。核心 `codex/yuanrong-pr300-core-only`（`da9ce37`）相对社区 24 个文件，+9,005/−3，只含独立模块和仓库入口。部署 `codex/yuanrong-pr300-deployment`（`909f1cc`）相对核心五个文件、+245，保留 #299 的内容。两层叠加得到 Git tree `9274c2c58ca59e9342f565642ee17dff649a49a8`，与 `4e76a6e` 完全一致。核心的模块和测试入口分别为 `3cda33fc7ba0d93d5986bfd0e46c67cb2e657474`、`8969dbc1ac190f9a0c6316c2bd7dec4a2ef97ffc`。原源提交保留在快进历史中，拆分分支用于分层检视。
 
 分层评审优先使用两条清理过提交历史的分支。核心 [`dca808e`](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-core-review-series) 保留 32 个提交，提交历史无 `deploy/` 变更。部署 [`8c7a814`](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-deployment-review-series) 在核心之上保留配置和目录初始化说明两个提交。核心树等于 `da9ce37^{tree}`，叠加部署后的树等于 `4e76a6e^{tree}`。两条分支已推至 `yche`，原提交和分支仍可查阅。
 
 280 在天梯 `/home/worktrees/kas300-core-deployment-split280` 按两候选实际 checkout。核心官方单测和 15 项真实 PostgreSQL 目录 race 通过，启用 SDK 标签且带 PostgreSQL 的联合 race 三包均通过，唯一跳过项是专测未启用原生支持的分支。部署通过 16 项离线 Helm 断言，验证 Local 和 Mooncake 渲染不变以及 YuanRong 两个 DaemonSet 的配置。首轮 PostgreSQL 初始化因隔离目录缺少测试用户的遍历权限失败，收据保留在 `attempt-1`，授权仅遍历后复跑通过。核心结果清单、Helm 结果和联合清单 SHA-256 分别为 `82cad46d078ef6e9c5e120868060b151f1c000f3a49bb288bba98a8fdfe2fb33`、`92bf3091510c7187a65c8531ac5dd2f740108b9131959855dec6715a576d84a2`、`2f1d0dcfc94ba824eba99f9c85e7429d1be39344b23b67f08d8ea280049f154f`。未重装 Kubernetes 或复跑同树的 Guest 和性能矩阵。
 
-PR #300 描述已更新并重载核对，最新一版使用 284 的 20,736 条完整 1、2、4 实例对照。正式表单列受测 `4e76a6e` 和源码树一致的快进候选 `b2dda45`，涵盖 Guest、整读、Put、文件写与同盘压力，保留两项 p95 待确认以及复用 p99 的结果。原 PR 源提交 `54e5d8b` 的报告与历史扩容矩阵通过链接保留。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300)
+PR #300 描述已更新并重载核对，最新一版使用 284 的 20,736 条完整 1、2、4 实例对照。正式表单列受测 `4e76a6e` 和源码树一致的 PR 源 `b2dda45`，涵盖 Guest、整读、Put、文件写与同盘压力，保留两项 p95 待确认以及复用 p99 的结果。原 PR 源提交 `54e5d8b` 的报告与历史扩容矩阵通过链接保留。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300)
 
 在 272 的 `bench` 目录独立执行 `python3 -B reduce.py | cmp - summary.json` 和 `python3 -B pressure-balance.py | cmp - exposure.json`，两份结果逐字节一致。随后从 workbench 使用下列入口生成两个 HTML 章节，分别核对压力暴露与实际实例数。
 
@@ -547,9 +547,9 @@ ssh tiantiyun-80c128g 'python3 -B - cache-scale-inventory /home/worktrees/kas-ca
 
 两份归约逐字节复算一致，后台文件已回收。脚本、结果和实际压力清单 SHA-256 分别为 `2f095d2df04ba036f5b377ca1f6276ccaa2e6c85a3332441cab374d4c956c33d`、`1d7674b7c1d0371178236e0f9dc0837b52a0e8de85ac678bf61da332a6aa9902`、`382f723205eee317f8f08704f2d14b77e6cf4cca051943a1ddf1a3b44be3a500`。[同速率块大小对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-equal-write-rate)
 
-### 从 PR 当前源分支快进的候选
+### PR 源分支的快进记录
 
-以 PR #300 的现有源 `54e5d8b` 新建独立分支，先合并社区 `2f77ac2` 得到 `f69be72`，再逐一引入九个性能与验证提交并记录原提交。结果 `b2dda45ae60bffc688a62da19aa50991833a6034` 已推送到 yche 的独立分支。PR 当前源提交和社区主线均为其祖先，可普通快进。源分支本身仍指 `54e5d8b`。
+以 PR #300 的原源 `54e5d8b` 新建独立分支，先合并社区 `2f77ac2` 得到 `f69be72`，再逐一引入九个性能与验证提交并记录原提交。结果 `b2dda45ae60bffc688a62da19aa50991833a6034` 已推送到 yche 的独立分支。原 PR 源提交和社区主线均为其祖先。已普通快进 `codex/yuanrong-core-kas`，GitCode `refs/merge-requests/300/head` 已同步。
 
 候选的完整源码树 `9274c2c58ca59e9342f565642ee17dff649a49a8` 与实测 `4e76a6e` 相同，`git diff --exit-code 4e76a6e b2dda45` 通过。社区基线上的评审仍是 29 个文件、+9,250 / −3 行。相对合并后的 PR，功能和验证只改七个既有文件、+536 / −71 行，分别涉及目录及其验证、native SDK、文件上传及其验证。同步上传与单并发复用 Put 的尾延迟仍待验收。[yche 快进候选](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-inventory-fast-forward) [已发布的文件职责](https://yche.me/ops/kasandbox-pr258-split-20261129.html#inventory-fast-forward)
 
