@@ -267,6 +267,17 @@ Guest 同盘归因预检。构建 265 的消费端源码 `e9ae55e` 中，`sealCa
 
 验证分支 `codex/yuanrong-kas-validation` 的 `d3c27b5` 处理了通用入口。实例轮换周期取 `instances / gcd(instances, concurrency)`，偶数周期每轮翻转先跑后端，奇数周期保持逐试次交替。天梯遍历 1、2、4 实例与 1–256 并发的 768 种排程组合，完整轮换内每个实例对应的先跑顺序次数相同，4 实例 C1 的 48 个顺序与本次对照相同。复现入口只改验证分支的 Python 控制器。
 
+282 四窗完成 768 次写后字节核对，控制器和独立归约均为 `verify=0`。每个平衡窗两个阶段各自确认每个实例的两种顺序都是 6 对。校验器 ELF 和载荷在四窗一致。主结果与独立配对清单 SHA-256 分别为 `f3fc4eb8fc0e61cf36420e025781a98fddb09f151ad610133bf4e1e8d20c12da` 和 `900b92d6ba92522f47756e1dfe506e3707eff2ae7aab8e0e124f67b500b9402b`，独立重算逐字节一致。
+
+| 4 MiB C1 Put | 旧顺序 p95 · 元戎／Mooncake（ms） | 平衡顺序 p95 · 元戎／Mooncake（ms） | 平衡顺序配对 p95 差值 95% 区间（ms） |
+| --- | --- | --- | --- |
+| 首波 | 16.63／15.57 | 16.10／15.47 | [−0.22, +2.80] |
+| 复用 | 10.55／10.14 | 11.33／9.76 | [+0.12, +2.68] |
+
+平衡顺序中首波 p50 11.64/14.58 ms，复用 p50 8.75/8.56 ms。平衡顺序按窗口、实例及先跑方配对子抽样，复用两类顺序的 p95 为 11.33/9.28 与 10.57/9.96 ms。复用尾延迟差距在修正后仍可观察到。后端执行顺序分组是描述性结果，单凭这轮不能解释时延来源。
+
+283 在 `/home/worktrees/kas-c1-balanced-trace283` 对同一产品源码使用 `d3c27b5` 的平衡顺序入口复跑 48 对带跨度的 4 MiB C1 双阶段。按同一 API 请求匹配目录准入、发布、共享缓冲准备和 WAL 刷盘，另计算与缓冲准备重叠后的可见 WAL 等待上界。输入和 overlay 清单 SHA-256 分别为 `4798ae4e8ad3017c4a02bd32a46aec3ca01b83cf65d643f61c1cf3bf2ba6dc9b`、`31267329dcf71dc43ad6c2fecda5bc1fe3ebb232ab05b670ffaeca4abd875065`。
+
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
   < scripts/analysis/perf/kas_admission_overlap_report.py
