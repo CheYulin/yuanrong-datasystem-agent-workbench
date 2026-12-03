@@ -296,6 +296,12 @@ Guest 同盘归因预检。构建 265 的消费端源码 `e9ae55e` 中，`sealCa
 
 基准在 `/home/worktrees/kas-cache-balanced-two-parts286/bench` 开始。使用相同规则的四窗 `4e76a6e/6e2c55b/6e2c55b/4e76a6e`，每侧四实例、8 CPU、24 GiB、12 GiB，保留目录持久化。4 MiB C1 Put、16 MiB C8 文件写入、82 MiB C1 文件写入为三个独立场景，共规划 7,680 次写后校验。第一轮预检遇到已有端口占用，尚未启动服务。保留失败收据后换用空闲端口，预检覆盖实际 worker 和 pool 端口。运行清单 SHA-256 `43f5ab93c33937548d89c03360c7d789c64891b19eb33edbcd183cac4bf01c57`。性能结论仍待四窗配对。
 
+286 首个基线窗口通过 1,920 次写后内容校验。独立复算逐样本核对观测到的端点与顺序，并与 267 的两个同产品候选窗口比对输入指纹、原生环境、关闭压缩及可选载荷校验、持久提交、目录连接及资源配置。新窗口复用 p95 元戎/Mooncake 为 4 MiB C1 9.59/9.74 ms、16 MiB C8 26.54/90.30 ms、82 MiB C1 28.41/95.15 ms。这是单个基线窗，双分片效果仍以四窗归约为准。复算目录 `/home/worktrees/kas-cache-balanced-two-parts286/replay-observation`，结果清单 SHA-256 `cdc0a9cececf5de07c8f60c9f980c1379c8c1083ff386a3b44b676654b4f8b37`。
+
+287 在 `/home/worktrees/kas-guest-balanced-two-parts-build287` 等 286 退出和结果校验后，使用相同 runtime、原生 SDK、编排器 overlay 构建 `6e2c55b`。基线沿用 265 的正式 `4e76a6e` 编排器，候选构建校验模块绑定、依赖归属、动态链接和源码工作区。候选构建输入清单 SHA-256 为 `c51661b5bdd213010a1d82522396fb76ca5c4967d79ce8974b1e8e9ebdcb9253`。
+
+288 在 `/home/worktrees/kyrmeta29/guest288-balanced-two-parts` 排在 287 构建后。保持真实 Guest、SDK 及固定 24 个制品，每侧 1 个数据实例，元戎为 1 worker + 1 Coordinator + PostgreSQL，Mooncake 为 1 pool + 1 Master。四对为一块，版本 ABBA、两侧交替先跑，共 40 对，计划核对 240 次内容读回、80 个快照、160 个缓存回收及两版实际 worker 与编排器的共享 memfd。前端以当前空闲配置发车，最终恢复其原配置及就绪状态。运行、复用工具和独立归约清单 SHA-256 分别为 `fe7ea319baf1bb72c2175d892a8cf0a537986556e9605a3639f7210ac18fc4c3`、`e276d215e5d9d490bf393e05b8cb989f1917d3762c5c74093ec69e26cc827c76`、`47db521779f06547cbd7b5074392da2b5c7619bb1989cde835e5d5a7b021d80b`。
+
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
   < scripts/analysis/perf/kas_admission_overlap_report.py
