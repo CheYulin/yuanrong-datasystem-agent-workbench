@@ -26,6 +26,8 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 天梯 Kubernetes 运行前核对 kubelet 的 stats summary 和 configz。此次 `DiskPressure=True` 时，kubelet 的 imagefs 与 nodefs 指标均对应 `/home`，可用 46,573,535,232 / 419,368,136,704 字节。当前配置 imagefs 阈值 15%，按当时读数还需约 15.2 GiB。根分区同时剩约 1.1 GiB。旧验证 Deployment 仍有新的驱逐事件。本轮原生 Guest 验证使用独立进程和 `/home` 工作区，继续定期回收本轮缓存。
 
+2026-12-03 复查时，kubelet 的 `nodefs` 与 `imagefs` 同为 `/home`，可用 35,970,260,992 / 419,368,136,704 字节。达到 15% 空闲需释放约 25.1 GiB。根分区剩约 956 MiB。旧验证 Deployment 为 0/1 可用，所有 45 个声明的 `hostPath` 都存在，当前 SDK 位于 `/home/worktrees/kyrmeta29/ds569-retained-20261130`。此次核对为只读，未重跑 Kubernetes 用例。[驱逐排查与复查命令](https://yche.me/ops/kasandbox-kubernetes-runbook-20261112.html#disk-pressure)
+
 236 已验证 41 个此前授权的历史 `gion6-*` 前端 cache，分配大小合计 13,537,603,584 字节。逐项核对退出收据、设备和 inode、进程资源、挂载、loop 设备及打开文件。清理仅涵盖这些可重建缓存，按脚本等待当前性能及诊断进程都退出再执行，输入清单 SHA-256 为 `ba03f97b32148de1b5b39488bcc8f22570711e8b8bcb58cfd26e31251fc1cb08`。实际释放量以操作后 df 为准，随后重查 kubelet 指标及节点状态。
 
 ### 性能候选重放
@@ -193,7 +195,9 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 272 第一候选窗也完成 192 次写后内容验证和后端退出。按实际计时组复算，元戎 / Mooncake 背景写入 39.75 / 39.72 MiB/s，文件写首波 p95 为 45.28 / 105.68 ms、复用为 42.08 / 79.98 ms。整窗元戎 WAL 同步从基线第一窗的 446 次降至首个候选窗的 351 次，累计同步等待从 3,134.13 降至 1,879.70 ms。计数覆盖整个测量区间，包括每 8 对后的清理。四窗归约完成前，这两窗只作为进度。
 
-272 完成后在其 `bench` 目录独立执行 `python3 -B reduce.py | cmp - summary.json` 和 `python3 -B pressure-balance.py | cmp - exposure.json`。随后从 workbench 使用下列入口生成两个 HTML 章节，分别核对压力暴露与实际实例数。
+272 四窗终态 `verify=0`。768 次写后字节校验通过，八组实测后台写入 39.43–40.63 MiB/s，匹配判定 `PASS`。元戎首波 p95 从 74.22 降至 46.54 ms，复用从 68.47 降至 43.43 ms。同期 Mooncake p95 分别从 91.75 到 100.51 ms、从 97.17 到 89.82 ms。候选减基线元戎的 p95 差值区间首波为 [−45.70, −12.96] ms、复用为 [−34.04, −4.50] ms。复用 p99 为 129.92 / 128.10 ms，区间跨零。四窗元戎 WAL 同步次数为 446、351、336、439。总计 885 / 687 次，包含窗内清理。结果与暴露清单 SHA-256 分别为 `dcc88fae2907ce22dfcc6db4d78b9bf2be3c1fd064e79bc768b859e32d0e566f`、`f6e2a6b904784f0275fb3c6ce79ec7dc013f566e811030a6505bbbc0d92beaec`。压力文件已回收，273 已启动第一窗。[匹配压力下的文件写图表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-inventory-pressure)
+
+在 272 的 `bench` 目录独立执行 `python3 -B reduce.py | cmp - summary.json` 和 `python3 -B pressure-balance.py | cmp - exposure.json`，两份结果逐字节一致。随后从 workbench 使用下列入口生成两个 HTML 章节，分别核对压力暴露与实际实例数。
 
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-inventory-pressure /home/worktrees/kas-cache-inventory-write-pressure272/bench' \
