@@ -292,7 +292,9 @@ Guest 同盘归因预检。构建 265 的消费端源码 `e9ae55e` 中，`sealCa
 
 285 完成 192 次内容校验，匹配 192 个 API 目录阶段 WAL 同步及其物理请求，均有入队、派发和完成匹配。稳定 WAL extent 上识别 260 笔完成的写请求。按同一同步调用计算，块请求派发到完成的区间并集占比中位数 95.12%，入队到派发占 1.16%。最慢的首波准入同步为 8.580 ms，其中派发到完成 8.419 ms、宿主入队 0.036 ms。指标覆盖宿主可见的 `sda` 服务时间，不能拆分虚拟设备以下的耗时。结果清单 SHA-256 为 `04bfb2bd4f070c97342076a43c15086cec2197f142dcfa0e83fd9f929e59283e`，归约逐字节重算一致。
 
-286 把旧版双分片预填 `03750a2`、`56ee52b` 顺序移到完整候选 `909f1cc`，得到 `6e2c55b` 和存储树 `dfc25e21600ef0e1ef3de8bb547159769ec3d072`。差异仅 `upload.go` 与 `upload_test.go`，保留 32 分片初始登记和原有两个持久提交。双分片共享同一提交门，仍限制为两个完整分片和配置并行度。天梯候选收据在 `/home/worktrees/kas-cache-balanced-two-parts286/verify`，输入清单 SHA-256 `c658905e9e18a06339b66f35d664a24a78f18bb2e05f0b10b8bfab7fc73bc245`。性能结论须等平衡对照。
+286 把旧版双分片预填 `03750a2`、`56ee52b` 顺序移到完整候选 `909f1cc`，得到 `6e2c55b` 和存储树 `dfc25e21600ef0e1ef3de8bb547159769ec3d072`。差异仅 `upload.go` 与 `upload_test.go`，保留 32 分片初始登记和原有两个持久提交。双分片共享同一提交门，仍限制为两个完整分片和配置并行度。天梯候选收据在 `/home/worktrees/kas-cache-balanced-two-parts286/verify`，输入清单 SHA-256 `c658905e9e18a06339b66f35d664a24a78f18bb2e05f0b10b8bfab7fc73bc245`。官方单测、三类专项 race、15 项独立 PostgreSQL race，以及启用 SDK 和 PostgreSQL 的联合 race 均通过。收据为 `verify=0 cleanup=0`，结果清单 SHA-256 `6ca9200fdb7260954f02627e772254930d222e26e9f7ec37a038dfad7812cbf2`。候选推至 `yche/codex/yuanrong-pr300-balanced-two-parts`。
+
+基准在 `/home/worktrees/kas-cache-balanced-two-parts286/bench` 开始。使用相同规则的四窗 `4e76a6e/6e2c55b/6e2c55b/4e76a6e`，每侧四实例、8 CPU、24 GiB、12 GiB，保留目录持久化。4 MiB C1 Put、16 MiB C8 文件写入、82 MiB C1 文件写入为三个独立场景，共规划 7,680 次写后校验。第一轮预检遇到已有端口占用，尚未启动服务。保留失败收据后换用空闲端口，预检覆盖实际 worker 和 pool 端口。运行清单 SHA-256 `43f5ab93c33937548d89c03360c7d789c64891b19eb33edbcd183cac4bf01c57`。性能结论仍待四窗配对。
 
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
@@ -303,7 +305,7 @@ ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-
 
 280 在天梯 `/home/worktrees/kas300-core-deployment-split280` 按两候选实际 checkout。核心官方单测和 15 项真实 PostgreSQL 目录 race 通过，启用 SDK 标签且带 PostgreSQL 的联合 race 三包均通过，唯一跳过项是专测未启用原生支持的分支。部署通过 16 项离线 Helm 断言，验证 Local 和 Mooncake 渲染不变以及 YuanRong 两个 DaemonSet 的配置。首轮 PostgreSQL 初始化因隔离目录缺少测试用户的遍历权限失败，收据保留在 `attempt-1`，授权仅遍历后复跑通过。核心结果清单、Helm 结果和联合清单 SHA-256 分别为 `82cad46d078ef6e9c5e120868060b151f1c000f3a49bb288bba98a8fdfe2fb33`、`92bf3091510c7187a65c8531ac5dd2f740108b9131959855dec6715a576d84a2`、`2f1d0dcfc94ba824eba99f9c85e7429d1be39344b23b67f08d8ea280049f154f`。未重装 Kubernetes 或复跑同树的 Guest 和性能矩阵。
 
-PR #300 描述已更新并重载核对。正式表单列受测 `4e76a6e` 和源码树一致的快进候选 `b2dda45`，涵盖 Guest、整读、Put、文件写与同盘压力，保留两项 p95 待确认以及复用 p99 的结果。原 PR 源提交 `54e5d8b` 的报告与历史扩容矩阵通过链接保留。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300)
+PR #300 描述已更新并重载核对，最新一版使用 284 的 20,736 条完整 1、2、4 实例对照。正式表单列受测 `4e76a6e` 和源码树一致的快进候选 `b2dda45`，涵盖 Guest、整读、Put、文件写与同盘压力，保留两项 p95 待确认以及复用 p99 的结果。原 PR 源提交 `54e5d8b` 的报告与历史扩容矩阵通过链接保留。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300)
 
 在 272 的 `bench` 目录独立执行 `python3 -B reduce.py | cmp - summary.json` 和 `python3 -B pressure-balance.py | cmp - exposure.json`，两份结果逐字节一致。随后从 workbench 使用下列入口生成两个 HTML 章节，分别核对压力暴露与实际实例数。
 
