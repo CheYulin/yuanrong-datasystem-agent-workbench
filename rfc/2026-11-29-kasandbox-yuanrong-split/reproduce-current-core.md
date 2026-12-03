@@ -313,6 +313,8 @@ ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-
 
 以最新已验证社区提交 `2f77ac2` 和保留历史的候选 `b2dda45` 拆出两层评审，两条分支均推至 `yche`。核心 `codex/yuanrong-pr300-core-only`（`da9ce37`）相对社区 24 个文件，+9,005/−3，只含独立模块和仓库入口。部署 `codex/yuanrong-pr300-deployment`（`909f1cc`）相对核心五个文件、+245，保留 #299 的内容。两层叠加得到 Git tree `9274c2c58ca59e9342f565642ee17dff649a49a8`，与 `4e76a6e` 完全一致。核心的模块和测试入口分别为 `3cda33fc7ba0d93d5986bfd0e46c67cb2e657474`、`8969dbc1ac190f9a0c6316c2bd7dec4a2ef97ffc`。保留 #300 原源提交，拆分分支仅供分层检视。
 
+分层评审优先使用两条清理过提交历史的分支。核心 [`dca808e`](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-core-review-series) 保留 32 个提交，提交历史无 `deploy/` 变更。部署 [`8c7a814`](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-deployment-review-series) 在核心之上保留配置和目录初始化说明两个提交。核心树等于 `da9ce37^{tree}`，叠加部署后的树等于 `4e76a6e^{tree}`。两条分支已推至 `yche`，原提交和分支仍可查阅。
+
 280 在天梯 `/home/worktrees/kas300-core-deployment-split280` 按两候选实际 checkout。核心官方单测和 15 项真实 PostgreSQL 目录 race 通过，启用 SDK 标签且带 PostgreSQL 的联合 race 三包均通过，唯一跳过项是专测未启用原生支持的分支。部署通过 16 项离线 Helm 断言，验证 Local 和 Mooncake 渲染不变以及 YuanRong 两个 DaemonSet 的配置。首轮 PostgreSQL 初始化因隔离目录缺少测试用户的遍历权限失败，收据保留在 `attempt-1`，授权仅遍历后复跑通过。核心结果清单、Helm 结果和联合清单 SHA-256 分别为 `82cad46d078ef6e9c5e120868060b151f1c000f3a49bb288bba98a8fdfe2fb33`、`92bf3091510c7187a65c8531ac5dd2f740108b9131959855dec6715a576d84a2`、`2f1d0dcfc94ba824eba99f9c85e7429d1be39344b23b67f08d8ea280049f154f`。未重装 Kubernetes 或复跑同树的 Guest 和性能矩阵。
 
 PR #300 描述已更新并重载核对，最新一版使用 284 的 20,736 条完整 1、2、4 实例对照。正式表单列受测 `4e76a6e` 和源码树一致的快进候选 `b2dda45`，涵盖 Guest、整读、Put、文件写与同盘压力，保留两项 p95 待确认以及复用 p99 的结果。原 PR 源提交 `54e5d8b` 的报告与历史扩容矩阵通过链接保留。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300)
