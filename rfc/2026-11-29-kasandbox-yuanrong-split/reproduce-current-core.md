@@ -201,6 +201,8 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 273 续跑的双实例窗已通过，前两窗共 5,184 次校验并完成后端退出核对。第 3 窗开始四实例采样。扩容曲线使用六窗全部通过后的配对归约。
 
+273 的 `matrix/resource-observation` 从第 4 窗中途开始，以一秒间隔读取反向 4／2／1 三窗的目录、服务、Mooncake 和客户端 cgroup CPU 用量、限流及 `sda` 活跃时间。观测只读，独立于正式归约。最终按各窗实际测量时间和计数器有效区间核对覆盖率，第 4 窗预期仅部分覆盖。这组统计包含测量窗内的客户端准备、校验及清理，用于解释固定 CPU 预算下的吞吐。正式性能不从这些资源计数推算。输入清单 SHA-256 为 `d2d5a48e9a9f347454fd94e76e439bad3a122c36db408c22ed94fd710af52c14`。六窗结束后可在该目录核对 `sha256sum -c results.sha256`，再执行 `python3 -B reduce.py | cmp - summary.json`。
+
 274 在 `/home/worktrees/kas-c1-xfs-inventory274` 排队。对 `4e76a6e` 的六文件外部编译覆盖已生成并校验，产品工作树未修改。沿用 233 的四实例、4 MiB 单并发 Put、48 对和每次写后读回。按同一请求及 PostgreSQL 连接 PID 核对目录准入、发布、解锁和 WAL 同步子阶段，同时记录 SDK 缓冲与发布、Mooncake 的锁、查找和数据写入。输入及覆盖清单 SHA-256 为 `e51908bf450f1c72d81fc5b54e58445c1f684154edd1e85a3eef3e429caf6baf`、`b1d2cf7e48f577904d9048b68c8450c944f6951caa549dcc62114a00eae80ee8`。在 273 退出且结果清单核对通过后启动。诊断通过后，在运行目录执行 `sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`，再从工作台调用以下渲染入口。
 
 ```bash
