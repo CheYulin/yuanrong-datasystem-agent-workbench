@@ -246,6 +246,8 @@ AUDIT
 
 278 前两窗 384 次写后读回成功，ELF SHA-256 均为 `3f64ac842a76aeef93e50b7d5db86c6e1fbfd032ab41dbbce19b45a207da435a`。准入期间准备的元戎／Mooncake 首波 p95 为 15.85／15.08 ms，复用为 10.51／9.60 ms。提交后准备的首波为 20.57／15.19 ms，复用为 14.61／9.72 ms。两窗各有 261 次目录 WAL 同步。独立 `behavior-check` 在四窗结束后执行新旧两种时序的五轮 race 回归，涵盖正常读回、未知提交结果及不确定的载荷或清单写入。输入清单 SHA-256 为 `6c0954c888df27fbcfca23e3893469c74c2d078d958584812a1224f91b476e4b`。
 
+278 四窗及五轮两种时序的 race 回归终态均为 `verify=0`。768 次读回通过，四窗 ELF 相同。准入期间准备的元戎／Mooncake 首波及复用 p95 为 15.70／15.25 ms、10.27／10.19 ms。提交确认后准备为 20.71／15.40 ms、14.60／10.08 ms。以元戎自身配对，延后准备的 p95 增幅区间为首波 [+1.09, +5.72] ms、复用 [+1.83, +4.97] ms。现有重叠方式相对同期 Mooncake 的差值区间为首波 [+0.08, +4.35] ms、复用 [−0.75, +2.59] ms。四窗 WAL 同步次数为 261、261、261、260。保留目录准入与当前缓冲准备的重叠。结果及行为回归清单 SHA-256 为 `2eeffcdbb5e5b2cb888174216975d2dd3cbbe198e3dd9f4e7091597b80d87913`、`dd6311c29453c38f8fca726087d6ba6530e969bbf07f5cc03935aa1721b184d8`。[四窗对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-put-admission-order)
+
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
   < scripts/analysis/perf/kas_admission_overlap_report.py
