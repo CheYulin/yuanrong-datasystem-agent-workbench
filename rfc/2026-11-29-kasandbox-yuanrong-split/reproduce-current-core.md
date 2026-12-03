@@ -199,6 +199,15 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 273 第 1 窗完成 2,592 次校验，两个存储后端及 PostgreSQL 已退出。第 2 窗启动前在动态端口区间内遇到本地绑定冲突，终态 `window_2=1`，未创建该窗的后端。原日志、脚本和退出收据留在 `attempt-port-conflict273`。保留第 1 窗，剩余五窗改用五组互不重叠、位于动态范围之外的本机端口，预检完成后由 `matrix/resume.sh` 从第 2 窗继续。续跑输入清单 SHA-256 为 `885dee5f2aacc1182617cde44dfc82c1e6138527278f85a1d6fdf99cf1e13282`，第 1 窗清单 SHA-256 为 `8b640fc99dcaaaf152957332dbe2b184465e03303ffa58f62597c09c6e28abb8`。
 
+273 续跑的双实例窗已通过，前两窗共 5,184 次校验并完成后端退出核对。第 3 窗开始四实例采样。扩容曲线使用六窗全部通过后的配对归约。
+
+274 在 `/home/worktrees/kas-c1-xfs-inventory274` 排队。对 `4e76a6e` 的六文件外部编译覆盖已生成并校验，产品工作树未修改。沿用 233 的四实例、4 MiB 单并发 Put、48 对和每次写后读回。按同一请求及 PostgreSQL 连接 PID 核对目录准入、发布、解锁和 WAL 同步子阶段，同时记录 SDK 缓冲与发布、Mooncake 的锁、查找和数据写入。输入及覆盖清单 SHA-256 为 `e51908bf450f1c72d81fc5b54e58445c1f684154edd1e85a3eef3e429caf6baf`、`b1d2cf7e48f577904d9048b68c8450c944f6951caa549dcc62114a00eae80ee8`。在 273 退出且结果清单核对通过后启动。诊断通过后，在运行目录执行 `sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`，再从工作台调用以下渲染入口。
+
+```bash
+ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
+  < scripts/analysis/perf/kas_admission_overlap_report.py
+```
+
 PR #300 描述已更新并重载核对。正式表单列受测 `4e76a6e` 和源码树一致的快进候选 `b2dda45`，涵盖 Guest、整读、Put、文件写与同盘压力，保留两项 p95 待确认以及复用 p99 的结果。原 PR 源提交 `54e5d8b` 的报告与历史扩容矩阵通过链接保留。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300)
 
 在 272 的 `bench` 目录独立执行 `python3 -B reduce.py | cmp - summary.json` 和 `python3 -B pressure-balance.py | cmp - exposure.json`，两份结果逐字节一致。随后从 workbench 使用下列入口生成两个 HTML 章节，分别核对压力暴露与实际实例数。
