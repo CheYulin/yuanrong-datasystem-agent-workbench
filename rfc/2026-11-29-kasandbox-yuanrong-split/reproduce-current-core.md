@@ -259,6 +259,14 @@ AUDIT
 
 Guest 同盘归因预检。构建 265 的消费端源码 `e9ae55e` 中，`sealCacheToDiff` 将 rootfs 差分落到 `DefaultCacheDir`，`ExportToDiffWithMetadata` 调用 `copy_file_range`，跨文件系统失败会退回普通复制。用天梯 `/home` XFS 和私有临时目录下的 `/dev/shm` tmpfs 探测 1 MiB，逐字节核对。XFS 到 XFS 观察到共享 extent，跨文件系统双向均返回 `EXDEV`，tmpfs 内部虽通过字节校验，但 `FICLONE` 返回 `ENOTSUP`。因此单边移动 rootfs 暂存目录会同时改变复制路径，无法用来单独归因同盘争用。这轮没有改变 Guest 挂载或跑端到端。
 
+281 在天梯 `/home/worktrees/kas-c1-tail-reduction281` 复算 267、273、278、279 中精确 `4e76a6e`、四实例、4 MiB C1、现有方式的 8 个窗口。逐窗核对结果清单和原始样本哈希，按相同试次、偏移和实例编号配对，每个阶段 312 对。所有 Mooncake 先跑的试次只选 `yr1/yr3`，所有元戎先跑的只选 `yr2/yr4`，两侧实例编号一致。原验证器按试次奇偶切换顺序，同时四实例 C1 由试次对四取模选择实例，导致两项变量完全绑定。已有汇总仍是实测数据，不能用于归因顺序或个别实例。
+
+八窗探索性合并的首波 p95 为 16.92/21.31 ms，逐一去掉单窗后的元戎减 Mooncake p95 差值为 −5.17 至 +1.68 ms。复用为 11.20/10.21 ms，去单窗差值为 +0.02 至 +1.57 ms，元戎更慢的实际配对为 157/312。按原顺序切组的复用差值为 −0.14 和 +2.20 ms，两组命中不同实例。这些范围是对窗口敏感性的描述，非置信区间。归约和实例核查清单 SHA-256 分别为 `ac403dc64e7527ad92e70dcad0ae3f47e796b1d2e77131649b0fdcf331e17bf5`、`1262c7985f7e4847448c88d44a787fe3b9b80bb3c21610f93607e15845189670`。
+
+282 在 `/home/worktrees/kas-cache-put-endpoint-order282/bench` 以相同源码、Go 压测二进制、载荷和持久化配置做原顺序／平衡顺序／平衡顺序／原顺序。只改 Python 控制器的两侧执行顺序，实例仍按原规则选择，每连续八个试次让每个实例各先跑一次，两个阶段共享同一顺序。每窗每侧每阶段 48 次写后读回，共 768 次。第一轮启动前缺少已用工具目录的引用，修复后重新预检，首轮收据保存在 `attempt-1`。旧顺序第一窗完成后，第二窗的测试控制器因隔离路径错误在采样前退出，保留 `attempt-2`，目录和 SDK 已清退。恢复时保留第一窗，从第二窗继续，运行脚本清单 SHA-256 为 `3fab84c0407530ed600898cff087a70b08b7acd1ce5002148a454dcb76fe6061`。独立归约从原始操作时间戳、实例和字节校验结果逐项核对。
+
+验证分支 `codex/yuanrong-kas-validation` 的 `d3c27b5` 处理了通用入口。实例轮换周期取 `instances / gcd(instances, concurrency)`，偶数周期每轮翻转先跑后端，奇数周期保持逐试次交替。天梯遍历 1、2、4 实例与 1–256 并发的 768 种排程组合，完整轮换内每个实例对应的先跑顺序次数相同，4 实例 C1 的 48 个顺序与本次对照相同。复现入口只改验证分支的 Python 控制器。
+
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
   < scripts/analysis/perf/kas_admission_overlap_report.py
