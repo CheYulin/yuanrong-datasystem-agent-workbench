@@ -197,6 +197,10 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 272 四窗终态 `verify=0`。768 次写后字节校验通过，八组实测后台写入 39.43–40.63 MiB/s，匹配判定 `PASS`。元戎首波 p95 从 74.22 降至 46.54 ms，复用从 68.47 降至 43.43 ms。同期 Mooncake p95 分别从 91.75 到 100.51 ms、从 97.17 到 89.82 ms。候选减基线元戎的 p95 差值区间首波为 [−45.70, −12.96] ms、复用为 [−34.04, −4.50] ms。复用 p99 为 129.92 / 128.10 ms，区间跨零。四窗元戎 WAL 同步次数为 446、351、336、439。总计 885 / 687 次，包含窗内清理。结果与暴露清单 SHA-256 分别为 `dcc88fae2907ce22dfcc6db4d78b9bf2be3c1fd064e79bc768b859e32d0e566f`、`f6e2a6b904784f0275fb3c6ce79ec7dc013f566e811030a6505bbbc0d92beaec`。压力文件已回收，273 已启动第一窗。[匹配压力下的文件写图表](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-inventory-pressure)
 
+273 第 1 窗完成 2,592 次校验，两个存储后端及 PostgreSQL 已退出。第 2 窗启动前在动态端口区间内遇到本地绑定冲突，终态 `window_2=1`，未创建该窗的后端。原日志、脚本和退出收据留在 `attempt-port-conflict273`。保留第 1 窗，剩余五窗改用五组互不重叠、位于动态范围之外的本机端口，预检完成后由 `matrix/resume.sh` 从第 2 窗继续。续跑输入清单 SHA-256 为 `885dee5f2aacc1182617cde44dfc82c1e6138527278f85a1d6fdf99cf1e13282`，第 1 窗清单 SHA-256 为 `8b640fc99dcaaaf152957332dbe2b184465e03303ffa58f62597c09c6e28abb8`。
+
+PR #300 描述已更新并重载核对。正式表单列受测 `4e76a6e` 和源码树一致的快进候选 `b2dda45`，涵盖 Guest、整读、Put、文件写与同盘压力，保留两项 p95 待确认以及复用 p99 的结果。原 PR 源提交 `54e5d8b` 的报告与历史扩容矩阵通过链接保留。[PR #300](https://gitcode.com/openeuler/KASandbox/pull/300)
+
 在 272 的 `bench` 目录独立执行 `python3 -B reduce.py | cmp - summary.json` 和 `python3 -B pressure-balance.py | cmp - exposure.json`，两份结果逐字节一致。随后从 workbench 使用下列入口生成两个 HTML 章节，分别核对压力暴露与实际实例数。
 
 ```bash
