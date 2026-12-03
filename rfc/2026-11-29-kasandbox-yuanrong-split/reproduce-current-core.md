@@ -162,6 +162,33 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 
 267–269 均已结束，主和独立归约终态均为 `verify=0`。267 四窗 13,824 次校验。268 同一 ELF 跑完最新验证器 116/116，53 项资源全部清理，SDK/worker 16 个 memfd 匹配。269 的 40 对通过 240 次 4 MiB 内容校验与 80 个快照，160 份试次缓存清理，基线和候选各匹配 16 个 memfd，原前端恢复。267 结果、268 证据、269 主结果与独立归约清单 SHA-256 依次为 `c676a77377e9030f748e35d302c4302702a515442255059ca92904c836f46986`、`e0bc2d694a29338a92ad78c95cd19160c8e2c7a97e8f12be4c9389fe063f7709`、`39473e0475e95d2045c46598763b579339d705b0429c08731a307ce363f5e03f` 和 `c446420fd3cc4b51f620d4f1c03fe4c74f08af279b0638a6a8c1c9c8393157fc`。269 共享映射 SHA-256 为 `3da6866af725f454c99378863e572335e1c76ea8f99becb7ab2d6c9acfc7f2a8`。
 
+在天梯核对已封存的正式结果可执行下列命令。缓存清单固定四窗与归约输出。完整 Guest 清单固定 `test-pass.json`、清理和共享映射证据。最后一段用原试次记录复算配对结果，成功时 `cmp` 无输出。
+
+```bash
+ssh tiantiyun-80c128g 'bash -se -o pipefail' <<'AUDIT'
+base=/home/worktrees
+kas="$base/kas-pr300-initial-file-inventory264/KASandbox"
+test "$(git -C "$kas" rev-parse HEAD^{tree})" = 9274c2c58ca59e9342f565642ee17dff649a49a8
+
+cd "$base/kas-cache-initial-file-inventory267/bench"
+test "$(cat terminal)" = verify=0
+sha256sum -c results.sha256
+python3 -B -c 'import json; r=json.load(open("summary.json")); assert r["samples"]==13824; print(r["source"])'
+
+cd "$base/kas-full-guest268-initial-inventory"
+test "$(cat terminal)" = 'verify=0 cleanup=0'
+sha256sum -c evidence.sha256
+python3 -B -c 'import json; s=json.load(open("test-pass.json")); m=json.load(open("shared-memfd-observation.json")); assert s["counts"]=={"PASS":116,"FAIL":0,"BLOCKED":0,"SKIPPED":0} and s["cleaned"]==53; assert m["local_cache"] and not m["cross_node"] and len(m["matches"])==16 and s["binary"]==m["orchestrator_sha256"]; print(s["counts"],m["proof"])'
+
+cd "$base/kyrmeta29/guest269-initial-file-inventory-formal"
+test "$(cat terminal)" = 'bench=0 cleanup=0'
+test "$(cat controller-terminal)" = verify=0
+test "$(cat comparison/terminal)" = verify=0
+sha256sum -c results.sha256 comparison/inputs.sha256 comparison/shm-inputs.sha256 comparison/results.sha256
+PYTHONPATH="$base/kyrmeta29/gpair6" python3 -B comparison/reduce.py | cmp - comparison/summary.json
+AUDIT
+```
+
 | 候选 `4e76a6e` | 元戎 p50 / p95 ms | 同期 Mooncake p50 / p95 ms | p95 差的 95% 区间 ms |
 | --- | ---: | ---: | ---: |
 | Guest 前端启动至首读回 | 5,735.02 / 6,002.29 | 5,755.67 / 6,322.32 | [−539.32, +115.04] |
@@ -204,6 +231,8 @@ PR 源为 `54e5d8b92e9e257e8e579bb8863637a0527358c9`，社区基线为 `199dcfb1
 273 的 `matrix/resource-observation` 从第 4 窗中途开始，以一秒间隔读取反向 4／2／1 三窗的目录、服务、Mooncake 和客户端 cgroup CPU 用量、限流及 `sda` 活跃时间。观测只读，独立于正式归约。最终按各窗实际测量时间和计数器有效区间核对覆盖率，第 4 窗预期仅部分覆盖。这组统计包含测量窗内的客户端准备、校验及清理，用于解释固定 CPU 预算下的吞吐。正式性能不从这些资源计数推算。输入清单 SHA-256 为 `d2d5a48e9a9f347454fd94e76e439bad3a122c36db408c22ed94fd710af52c14`。六窗结束后可在该目录核对 `sha256sum -c results.sha256`，再执行 `python3 -B reduce.py | cmp - summary.json`。
 
 第 3、4 窗均通过后，四实例 C8 复用 Put 每侧 192 次，吞吐中位数为 2,361.24 / 1,705.35 MiB/s，p95 为 15.20 / 22.10 ms。C1 复用每侧 24 次，p95 为 18.95 / 9.45 ms。元戎最慢两次位于第 3 窗第 2、4 个零基试次，分别为 109.95 / 8.61 ms 和 18.95 / 9.45 ms，经两个不同客户端端点发起。第 4 窗元戎 C1 复用最大 9.76 ms。资源观测晚于这批 Put，不能归因该长尾。它覆盖第 4 窗约 61% 的测量时间，覆盖段内目录 2 核额度平均用 0.27 核，约 7.6% 的额度周期有节流，整盘利用率约 3.2%。保留全部请求，由 274 独立诊断每次准入和发布。
+
+第 5 窗退出后，前五窗累计 12,960 次校验。双实例两窗 C8 复用 4 MiB Put 共 192 个样本/侧，中位吞吐为元戎 2,218.42、Mooncake 1,520.33 MiB/s，p95 为 15.15 / 25.38 ms。双实例 C1 复用 p95 仍为 11.03 / 9.40 ms。第 5 窗的目录计数完整覆盖，2 核额度平均使用 0.18 核，约 2.8% 的额度周期有节流。该统计覆盖整窗，不能与第 4 窗的部分时段直接比较。
 
 274 在 `/home/worktrees/kas-c1-xfs-inventory274` 排队。对 `4e76a6e` 的六文件外部编译覆盖已生成并校验，产品工作树未修改。沿用 233 的四实例、4 MiB 单并发 Put、48 对和每次写后读回。按同一请求及 PostgreSQL 连接 PID 核对目录准入、发布、解锁和 WAL 同步子阶段，同时记录 SDK 缓冲与发布、Mooncake 的锁、查找和数据写入。输入及覆盖清单 SHA-256 为 `e51908bf450f1c72d81fc5b54e58445c1f684154edd1e85a3eef3e429caf6baf`、`b1d2cf7e48f577904d9048b68c8450c944f6951caa549dcc62114a00eae80ee8`。在 273 退出且结果清单核对通过后启动。诊断通过后，在运行目录执行 `sha256sum -c results.sha256` 和 `python3 -B reduce.py | cmp - summary.json`，再从工作台调用以下渲染入口。
 
