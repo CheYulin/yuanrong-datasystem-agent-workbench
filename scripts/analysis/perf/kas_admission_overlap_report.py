@@ -854,7 +854,35 @@ def scale_rebase_input(root, inventory=False):
     return report
 
 
-def scale_rebase_report(report, inventory=False):
+def scale_resource_table(root):
+    scope = root / "matrix/resource-observation"
+    assert (scope / "terminal").read_text().strip() == "verify=0"
+    verify(scope, "inputs.sha256", "results.sha256")
+    report = read(scope, "summary.json")
+    assert report["status"] == "PASS" and report["diagnostic_only"]
+    assert sha256((scope / "samples.jsonl").read_bytes()).hexdigest() == report["samples_sha256"]
+    assert [(r["window"], r["instances"]) for r in report["rows"]] == [(4, 4), (5, 2), (6, 1)]
+    rows = []
+    for row in report["rows"]:
+        roles = row["roles"]
+        assert {role: v["cpu_quota_cores"] for role, v in roles.items()} == {
+            "yr": 8, "catalog": 2, "yr_services": 6, "mc": 8, "client": 8,
+        }
+        pg = roles["catalog"]
+        rows.append((f'第 {row["window"]} 窗 · {row["instances"]} 实例',
+                     f'{pg["coverage"]:.1%}',
+                     f'{pg["mean_cores"]:.2f} / {pg["cpu_quota_cores"]:g}',
+                     f'{pg["throttled_period_fraction"]:.1%}',
+                     *(f'{roles[role]["mean_cores"]:.2f}' for role in ("yr_services", "mc", "client")),
+                     f'{row["device"]["approximate_sda_busy_pct"]:.1f}%'))
+    return f'''
+<details><summary>反向三窗的 CPU 与磁盘采样</summary>
+{table(("窗口", "目录覆盖率", "目录 CPU 均值 / 额度", "目录节流周期", "元戎服务平均核数", "Mooncake 平均核数", "客户端平均核数", "整盘活跃占比"), rows)}
+<p>每秒读取 cgroup 和设备计数。第 4 窗从中途开始采样。均值覆盖每窗的多种负载和校验流程，单个请求的等待仍由逐请求分段判定。</p>
+</details>'''
+
+
+def scale_rebase_report(report, inventory=False, resource_table=""):
     revision, anchor = (FILE_INVENTORY, "candidate-cache-scale-inventory") if inventory else (REBASE_PERF, "candidate-cache-scale-rebase")
     case_names = {"blob_put": "4 MiB Put", "blob_write_to": "整读", "range_4k": "4 KiB 范围读",
                   "range_4m": "4 MiB 范围读", "seekable_size": "Size", "seekable_store_file": "16 MiB 文件写入"}
@@ -875,7 +903,8 @@ def scale_rebase_report(report, inventory=False):
                     data[name]["吞吐 p50"] = series(throughput, "MiB/s", True)
                     if concurrency == 8 and phase == "reused_context":
                         throughput_rows.append((label, *(paired(pair, True) for pair in throughput)))
-                if (concurrency == 8 and phase == "reused_context") or (case == "blob_put" and concurrency == 1):
+                if (concurrency == 8 and phase == "reused_context") or (
+                        not inventory and case == "blob_put" and concurrency == 1):
                     latency_rows.append((name, *(paired(pair) for pair in data[name]["p95"]["pairs"])))
     endpoint_rows = []
     for sample in report["put_endpoint_distribution"]:
@@ -887,16 +916,30 @@ def scale_rebase_report(report, inventory=False):
         endpoint_rows.append((f'第 {sample["window"]} 窗 · {side}', str(sample["instances"]),
                               " / ".join(f"{escape(key)} {value}" for key, value in sorted(counts.items()))))
     assert len(endpoint_rows) == 12
+    scalar = ""
+    if inventory:
+        scalar_rows = []
+        for n in instances:
+            for phase, label in phases.items():
+                row = records["blob_put", 1, phase, n]
+                latency = [row[side]["latency_ms"] for side in SIDES]
+                assert all(r["n"] == 24 for r in latency)
+                lo, hi = row["yuanrong_minus_mooncake_95_ms"]["p95"]
+                scalar_rows.append((f"{n} 实例 · {label}", paired([r["p50"] for r in latency]),
+                                    paired([r["p95"] for r in latency]), f"[{lo:+.2f}, {hi:+.2f}]"))
+        scalar = "\n" + table(("4 MiB 单并发 Put（ms）", "p50 · 元戎 / Mooncake", "p95 · 元戎 / Mooncake",
+                                "元戎减 Mooncake p95 的 95% 区间"), scalar_rows)
+        scalar += "\n<p>每档每侧每波 24 次。差值按窗口及后端执行顺序分层重采样，保留全部慢请求。</p>"
     print(f'''<section aria-labelledby="{anchor}">
 <h4 id="{anchor}">同一性能候选的 1、2、4 实例缓存对照</h4>
 <p>{revision[:7]} 同一验证器 ELF 按 1、2、4、4、2、1 实例运行。每侧固定 8 CPU、24 GiB 服务内存和 12 GiB 载荷容量。每窗按实例数重部署，元戎另启 Coordinator 和 PostgreSQL 各 1 个，Mooncake 使用 1 个 Master。15,552 次内容与长度校验通过。</p>
 {chart(anchor,data,"4 MiB Put · 并发 8 · 复用",category_labels=("1 实例","2 实例","4 实例"))}
 {table(("API p95（ms）","1 实例","2 实例","4 实例"),latency_rows)}
-{table(("并发 8 复用吞吐 p50（MiB/s）","1 实例","2 实例","4 实例"),throughput_rows)}
+{table(("并发 8 复用吞吐 p50（MiB/s）","1 实例","2 实例","4 实例"),throughput_rows)}{scalar}
 <details><summary>并发 8 复用 Put 的客户端请求分布</summary>
 <p>每行是实际采样请求的目标端点计数。元戎 Coordinator 和目录开销、服务端内部路由和磁盘等待需结合分段记录解读。</p>
 {table(("窗口与后端","实际实例数","端点及请求数"),endpoint_rows)}
-</details>
+</details>{resource_table}
 </section>''')
 
 
@@ -1931,7 +1974,11 @@ if __name__ == "__main__":
                             guest_rebase_read_phases(args.proof, guest[1], coverage, profile))
     elif args.kind in ("cache-scale-rebase", "cache-scale-inventory"):
         inventory = args.kind == "cache-scale-inventory"
-        scale_rebase_report(scale_rebase_input(args.proof, inventory), inventory)
+        observation = args.proof / "matrix/resource-observation/terminal"
+        resources = ""
+        if inventory and observation.is_file() and observation.read_text().strip() == "verify=0":
+            resources = scale_resource_table(args.proof)
+        scale_rebase_report(scale_rebase_input(args.proof, inventory), inventory, resources)
     elif args.kind == "cache-inventory-pressure":
         inventory_pressure_report(args.proof)
     elif args.kind == "guest-upload-wal":
