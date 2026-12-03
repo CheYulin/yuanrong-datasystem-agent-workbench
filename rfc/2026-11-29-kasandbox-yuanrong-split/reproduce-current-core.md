@@ -560,6 +560,16 @@ ssh tiantiyun-80c128g 'python3 -B - cache-scale-inventory /home/worktrees/kas-ca
 
 同窗 Mooncake 慢于正式六窗，候选和原实现的 p95 差值区间均跨零。保留独立候选。天梯目录为 `/home/worktrees/kas-inline-manifest301-bench-retry2/bench`，终态 `verify=0`。在该目录执行 `sha256sum -c inputs.sha256 results.sha256` 与 `python3 -B reduce.py | cmp - summary.json` 可复算。输入清单为 `86060a043fb190f6aeadf443fcc540a763322977ae14c4f616733b67cc7d0dcd`，结果清单为 `b78b0d7051e68ed26f7bac42462f4539980e9022c733698296d683817b901fac`，汇总为 `ffc8eb82870c3f5b95708b754a4fa84f3a8cb4f64343148cf4bc3a123562d3fb`。[四窗对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-inline-descriptor)
 
+302 核对 284 和 301 的原始收据及 endpoint 配置摘要。两轮均为四实例、同载荷与客户端绑核，Mooncake 为 TCP、128 MiB 本地缓冲。旧调度在 301 将先跑方和端点绑定，`mc1/mc3` 始终先跑且 `mc2/mc4` 始终后跑。Mooncake 自第二窗起首波 p50 约为 22.5–22.8 ms，最后一个关闭内联的基线窗也同样慢；比对前 16 对、各端点及计时外读回均见差异。旧窗口可复核实测，无法隔离端点顺序或把跨窗差异归到元戎候选。天梯 `/home/worktrees/kas-c1-window-controls302` 的核对清单为 `6ce04db728948e36135a0c56392061319cbcfa2e69482727a5dac1aa485a7306`。
+
+303 沿用候选原 ELF 并换回正式调度器 `d3c27b5`，四窗每窗 24 对，每个端点两侧各先跑 3 次，归约按窗口、端点、先跑方分层。384 次读回和实际格式计数均通过，序列为 0、48、48、0。元戎首波 p95 从 16.33 到 15.29 ms、复用从 12.04 到 11.44 ms，两项配对差区间均跨零。Mooncake 四窗首波 p95 为 24.27、23.80、15.47、15.18 ms，慢窗出现在两种设置。采样窗中 Mooncake cgroup 无限流、选定 CPU 的 steal 和回环接口丢包计数均为 0；PostgreSQL 在四窗分别有 17、14、14、18 个限流周期。这些累计计数无法解释某个请求的时延。天梯 `/home/worktrees/kas-inline-manifest-balanced303/bench` 的结果清单为 `0d5f4cfba3fe05a92b0a9827bfd28f9ef973e7466867bd5d4810b4e14ebd80c4`，终态 `verify=0`，`python3 -B reduce.py | cmp - summary.json` 可复算。候选仍独立保留。[平衡顺序复跑](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-balanced-controls)
+
+复算 302 的逐窗核对，先校验正式矩阵与内联首轮的 `results.sha256`，再执行：
+
+```bash
+ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-window-controls302 && sha256sum --quiet -c evidence.sha256 && python3 -B - /home/worktrees/kas-cache-balanced-scale284 /home/worktrees/kas-inline-manifest301-bench-retry2 | cmp - summary.json' < rfc/2026-11-29-kasandbox-yuanrong-split/c1-put-window-controls.py
+```
+
 ### PR 源分支的快进记录
 
 以 PR #300 的原源 `54e5d8b` 新建独立分支，先合并社区 `2f77ac2` 得到 `f69be72`，再逐一引入九个性能与验证提交并记录原提交。结果 `b2dda45ae60bffc688a62da19aa50991833a6034` 已推送到 yche 的独立分支。原 PR 源提交和社区主线均为其祖先。已普通快进 `codex/yuanrong-core-kas`，GitCode `refs/merge-requests/300/head` 已同步。
