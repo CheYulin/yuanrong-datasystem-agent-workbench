@@ -240,6 +240,10 @@ AUDIT
 
 274 终态 `verify=0`，192 次写后读回正确，匹配到 236 次 WAL 同步，归约逐字节一致。结果清单 SHA-256 为 `9af4bfc1749b7dd6b2f153059c873d2974f5e2b40444bb72377161a5d68ab0c5`。诊断窗首波 p95 为元戎 37.52 ms、Mooncake 15.56 ms，复用为 12.23 / 10.46 ms。最慢元戎首波 71.91 ms，准入与发布分别 34.44 / 34.93 ms，其中 WAL 同步 29.30 / 32.35 ms、XFS 文件回写等待 29.28 / 32.33 ms、SDK 发布区间并集 1.82 ms。另一个 39.08 ms 首波的准入、发布 WAL 同步为 10.80 和 17.59 ms，均匹配到同线程 XFS 等待。此诊断未复现 273 的 109.95 ms 个例。[同请求分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-inventory-c1-wal)
 
+另从 274 原始关联记录复算分位数敏感性。逐请求扣除整个 SDK 发布区间后，元戎首波／复用 p95 为 36.73／10.91 ms，仍高于同期 Mooncake 15.56／10.46 ms。若理想化扣除准入和发布中的全部非 WAL SQL 墙钟与整个解锁阶段，首波／复用 p95 为 12.36／7.15 ms。上述扣减假定其余阶段保持原时序，仅用于估算改善上界。决定首波 p95 的零基试次 40 耗时 37.52 ms，准入执行器跨度 25.19 ms，准入与发布的 WAL 同步合计 4.70 ms，共享缓冲准备 30.29 ms。执行器和共享缓冲准备有重叠，执行器跨度含等待。
+
+278 在 `/home/worktrees/kas-cache-put-admission-order278/bench` 用同一 `4e76a6e` 外部覆盖 ELF 做四窗。唯一切换是 4 MiB 单分片 Put 的同一 SDK 准备函数在目录准入期间启动，或在同步提交确认后启动。两侧每窗各四实例，保持同步提交、校验、无压缩和相同请求种子。每窗 192 次写后字节校验，计划 768 次，按同窗 Mooncake 和基线对照。构建收据必须记录覆盖，再由归约核对四窗 ELF 相同。产品 worktree 保持同一源码。预检清单 SHA-256 为 `b0d00b20102a873d1128fb71e778c389e41cd67eb28a7c8d40646c733184d921`。
+
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
   < scripts/analysis/perf/kas_admission_overlap_report.py
