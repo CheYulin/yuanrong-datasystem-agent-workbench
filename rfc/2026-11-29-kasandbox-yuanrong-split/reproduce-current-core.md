@@ -570,6 +570,20 @@ ssh tiantiyun-80c128g 'python3 -B - cache-scale-inventory /home/worktrees/kas-ca
 ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-window-controls302 && sha256sum --quiet -c evidence.sha256 && python3 -B - /home/worktrees/kas-cache-balanced-scale284 /home/worktrees/kas-inline-manifest301-bench-retry2 | cmp - summary.json' < rfc/2026-11-29-kasandbox-yuanrong-split/c1-put-window-controls.py
 ```
 
+### 两种固定 CPU 配额的四窗对照
+
+304 使用 PR 的同树 `4e76a6e`、同一未插桩 ELF、同一平衡顺序验证器，隔离比较目录加原生服务的 2+6、3+5、3+5、2+6 CPU 分配。两个后端每窗各四个数据实例，总预算仍是 8 CPU、24 GiB、12 GiB 载荷容量。每窗测 4 MiB Put 的全局并发 1 和 8、首波和复用，目录保留同步提交、fsync、完整页写和 fdatasync。2,304 次写后逐字节正确。
+
+| 元戎指标 | 2+6 CPU | 3+5 CPU | 说明 |
+| --- | ---: | ---: | --- |
+| 单并发首波 p95 | 15.62 ms | 15.51 ms | 配对差 [−1.36, +0.05] ms |
+| 单并发复用 p95 | 11.01 ms | 9.73 ms | 配对差 [−2.65, −0.30] ms；扣同期 Mooncake 变化后 [−2.62, −0.15] ms |
+| 并发 8 首波吞吐 p50 | 1,836.32 MiB/s | 1,766.25 MiB/s | −3.8% |
+| 并发 8 复用吞吐 p50 | 2,366.99 MiB/s | 2,224.53 MiB/s | −6.0%；候选同期 Mooncake 为 1,364.18 MiB/s |
+| 并发 8 复用 p95 | 16.26 ms | 17.29 ms | 配对差 [−0.75, +3.02] ms |
+
+目录四窗限流周期为 23／0／0／22，两个 3 CPU 窗口的累计限流时长为 0 和 5.8 ms。配额读回和限流计数覆盖整段验证，不能独立归因请求。固定配额提前把 CPU 从原生服务分给目录，单并发尾延迟获益与并发吞吐取舍同时出现，保留现有默认。候选同期 Mooncake 单并发复用 p95 13.09 ms，正式六窗四实例为 9.29 ms。天梯 `/home/worktrees/kas-catalog-quota304/bench` 的 `terminal` 为 `verify=0`，输入清单 `aaa19a4ba652843f0977bcac6a86a0685da7ddbd3f88aac423a011be0dbdbe0b`，结果清单 `e921e09274c663056a605e95385eedae2218b28a48d2d716779aa8e627446c9d`。[CPU 配额对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-catalog-quota)
+
 ### PR 源分支的快进记录
 
 以 PR #300 的原源 `54e5d8b` 新建独立分支，先合并社区 `2f77ac2` 得到 `f69be72`，再逐一引入九个性能与验证提交并记录原提交。结果 `b2dda45ae60bffc688a62da19aa50991833a6034` 已推送到 yche 的独立分支。原 PR 源提交和社区主线均为其祖先。已普通快进 `codex/yuanrong-core-kas`，GitCode `refs/merge-requests/300/head` 已同步。
