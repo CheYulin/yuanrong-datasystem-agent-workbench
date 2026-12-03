@@ -257,6 +257,8 @@ AUDIT
 
 四窗目录 WAL 同步为 262、261、262、262 次。清退后读取保留的独立 cgroup，目录限流期数依次为 38/568、0/612、0/603、43/569，覆盖 cgroup 整个生命周期。原附加探针因内核未暴露该 cgroup 的 `cpu.pressure` 退出。恢复版只读取配额、亲和性与 `cpu.stat`，结果清单 SHA-256 为 `d772bc6925dd048929db98951c8d56e60d811fc0ede8fcf9ceae0a3c8d4f26f1`。两种方案的元戎 p95 差值区间均包含零，分开绑核的首波比同窗 Mooncake 高 [+0.11, +4.57] ms。保留现有 CPU 配置。
 
+Guest 同盘归因预检。构建 265 的消费端源码 `e9ae55e` 中，`sealCacheToDiff` 将 rootfs 差分落到 `DefaultCacheDir`，`ExportToDiffWithMetadata` 调用 `copy_file_range`，跨文件系统失败会退回普通复制。用天梯 `/home` XFS 和私有临时目录下的 `/dev/shm` tmpfs 探测 1 MiB，逐字节核对。XFS 到 XFS 观察到共享 extent，跨文件系统双向均返回 `EXDEV`，tmpfs 内部虽通过字节校验，但 `FICLONE` 返回 `ENOTSUP`。因此单边移动 rootfs 暂存目录会同时改变复制路径，无法用来单独归因同盘争用。这轮没有改变 Guest 挂载或跑端到端。
+
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
   < scripts/analysis/perf/kas_admission_overlap_report.py
