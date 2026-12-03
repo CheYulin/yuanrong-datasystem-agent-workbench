@@ -286,7 +286,13 @@ Guest 同盘归因预检。构建 265 的消费端源码 `e9ae55e` 中，`sealCa
 
 284 在 `/home/worktrees/kas-cache-balanced-scale284/matrix` 以验证器 `d3c27b5` 跑六窗 `1,2,4,4,2,1`。每窗 16 对，保证完整的端点和先后顺序轮换。6 个场景、并发 1/8、首波和复用，两侧总计计划 20,736 条。保持原持久化、同节点 IPC、无载荷校验和压缩、每侧 8 CPU、24 GiB、12 GiB 缓存、连接及随机载荷不变。首窗 3,456 条均通过，独立归约核对了时间窗、请求编号、输入偏移、实际实例和顺序。首窗 ELF `285427b8815597c3ccec7ef1a1b420385b3505675319c2ca5678fed760ff464d`。主输入、资源采样清单 SHA-256 分别为 `492be51196066714277b56fc0aee9ad835099c6349d66d407833e649203fd0d7`、`b34f6c034ec8c7b6ff0ff302fa2000580b0663ffe99c72ac8417af9d22e174ff`。
 
+284 六窗结束，`reduce=0`，资源采样 `verify=0`。20,736 次全部校验成功。主结果及资源清单 SHA-256 为 `7e091ab1ce1abe290e933bd8e2da90f21d138618cc13c309b36c197cdc03a2a2`、`a22507596789896f52cd3b4b71144e5f4376d1737dae8bdc72da3c4406c6a50c`。两套归约逐字节重算一致。并发 8 复用 4 MiB Put 的元戎/Mooncake 吞吐 p50，1、2、4 实例分别为 2076.11/1539.50、2090.68/1594.96、2294.38/1723.03 MiB/s。四实例的复用 4 MiB 范围读 p95 为 6.24/29.71 ms，16 MiB 文件写 p95 为 31.85/95.67 ms。四实例 4 MiB C1 首波 p95 为 16.15/15.45 ms，区间 [−5.65, +1.57] ms，复用为 10.29/9.29 ms，差值区间 [+0.27, +3.75] ms。两实例并发 8 Put 和部分单并发结果保留异常尾样本。ECharts 使用 `cache-scale-balanced` 渲染，两侧配置与校验和旧窗口分别保留。[完整 1、2、4 实例对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-scale-balanced)
+
 285 在 `/home/worktrees/kas-c1-wal-device285` 排在 284 收据完成后启动，持久性和 283 的平衡顺序一致。使用 WAL 文件的 inode 和前后均稳定的物理 extent，将自有 WAL fdatasync 对到 `sda` 的请求入队、派发和完成，排除合并或重叠产生的歧义并报告匹配覆盖率。该诊断用于判断延迟发生在 XFS 提交路径、块队列或设备服务。只采样，不切换磁盘调度器。输入清单 SHA-256 为 `828849bc615449859cbaf76601f08a1582706ebc5eeb3a53b0999901d31a4e2f`。
+
+285 完成 192 次内容校验，匹配 192 个 API 目录阶段 WAL 同步及其物理请求，均有入队、派发和完成匹配。稳定 WAL extent 上识别 260 笔完成的写请求。按同一同步调用计算，块请求派发到完成的区间并集占比中位数 95.12%，入队到派发占 1.16%。最慢的首波准入同步为 8.580 ms，其中派发到完成 8.419 ms、宿主入队 0.036 ms。指标覆盖宿主可见的 `sda` 服务时间，不能拆分虚拟设备以下的耗时。结果清单 SHA-256 为 `04bfb2bd4f070c97342076a43c15086cec2197f142dcfa0e83fd9f929e59283e`，归约逐字节重算一致。
+
+286 把旧版双分片预填 `03750a2`、`56ee52b` 顺序移到完整候选 `909f1cc`，得到 `6e2c55b` 和存储树 `dfc25e21600ef0e1ef3de8bb547159769ec3d072`。差异仅 `upload.go` 与 `upload_test.go`，保留 32 分片初始登记和原有两个持久提交。双分片共享同一提交门，仍限制为两个完整分片和配置并行度。天梯候选收据在 `/home/worktrees/kas-cache-balanced-two-parts286/verify`，输入清单 SHA-256 `c658905e9e18a06339b66f35d664a24a78f18bb2e05f0b10b8bfab7fc73bc245`。性能结论须等平衡对照。
 
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
