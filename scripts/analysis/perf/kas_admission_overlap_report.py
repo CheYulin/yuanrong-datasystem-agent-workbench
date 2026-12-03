@@ -23,6 +23,7 @@ REBASE_BASE = "5990416b55b10f6ac549c231580e5a59a81be527"
 REBASE_PERF = "38444389fc488fc7150e31b3dcb676b907101f75"
 PUBLISH_RELEASE = "96a23147e8cadc6a66cfa5454fcc3eae2b28c065"
 FILE_INVENTORY = "4e76a6e1f5e5aa2193704af7dbca9d80beea95b9"
+TWO_PARTS = "6e2c55b70da1e8d750b3757e70d5c2c739500a3b"
 SIDES = ("yuanrong", "mooncake")
 ARMS = ("baseline", "borrowed")
 GUEST_CASES = (
@@ -541,7 +542,7 @@ def cache_two_parts_report(root):
     verify(bench, "scripts.sha256", "results.sha256")
     report = read(bench, "summary.json")
     sources = report["source"]
-    assert sources == {"baseline": FILE_INVENTORY, "candidate": "6e2c55b70da1e8d750b3757e70d5c2c739500a3b"}
+    assert sources == {"baseline": FILE_INVENTORY, "candidate": TWO_PARTS}
     assert report["status"] == "PASS" and report["samples"] == 7680 and report["windows"] == 4
     receipt = (bench / "windows.jsonl").read_bytes()
     assert sha256(receipt).hexdigest() == report["windows_sha256"]
@@ -589,6 +590,87 @@ def cache_two_parts_report(root):
 <p>两侧各 4 数据实例、8 CPU、24 GiB 和 12 GiB 载荷容量。目录保留同步提交和 fdatasync，关闭压缩、可选载荷校验和 FD 预热。7,680 次写后读回均通过，按端点和实际执行顺序配对。</p>
 {chart(anchor, data, "16 MiB 文件写 · 并发 8 · 复用", (sources["baseline"], sources["candidate"]))}
 {table(("场景", "基线 p95 · 元戎 / Mooncake（ms）", "候选 p95 · 元戎 / Mooncake（ms）", "候选减基线元戎 p95 95% 区间（ms）", "扣除同期 Mooncake 变化的 95% 区间（ms）"), rows)}
+</section>''')
+
+
+def guest_two_parts_input(root, controls_root):
+    assert (root / "terminal").read_text().strip() == "bench=0 cleanup=0"
+    assert (root / "controller-terminal").read_text().strip() == "verify=0"
+    assert (root / "comparison/terminal").read_text().strip() == "verify=0"
+    assert (controls_root / "terminal").read_text().strip() == "verify=0"
+    verify(root, "results.sha256", "comparison/results.sha256")
+    verify(controls_root, "results.sha256")
+    summary, report, shared, ready, cleanup = (read(root, name) for name in (
+        "summary.json", "comparison/summary.json", "shared-memfd-observation.json",
+        "ready.json", "backend-exit.json"))
+    controls = read(controls_root, "controls.json")
+    sources = {"baseline": FILE_INVENTORY, "borrowed": TWO_PARTS}
+    assert summary["status"] == report["status"] == shared["status"] == controls["status"] == "PASS"
+    assert summary["kas_by_variant"] == controls["source"] == sources
+    assert report["pairs"] == summary["pairs_complete"] == summary["pairs_planned"] == controls["pairs"] == 40
+    assert report["verified_reads"] == 240 and report["snapshots"] == 80
+    assert summary["file_bytes"] == 4 << 20 and summary["objects"] == 24
+    assert summary["original_config_preserved"] and summary["original_provider_idle"]
+    assert summary["reclaimed_trial_caches"] == 160 and not summary["cache_reclaim_errors"]
+    assert ready["status"] == "READY" and ready["instances"] == 1 and ready["capacity_gib_per_side"] == 12
+    assert cleanup == dict(status="PASS", backend_controllers_gone=2, data_roles_gone=4, postgres_gone=True)
+    assert sha256((root / "summary.json").read_bytes()).hexdigest() == controls["summary_sha256"]
+    assert sha256((root / "upload-phases.json").read_bytes()).hexdigest() == controls["upload_phases_sha256"]
+    for arm in ARMS:
+        witness = shared["witnesses"][arm]
+        assert witness["kas"] == sources[arm]
+        assert witness["elf_sha256"] == summary["orchestrator_sha256_by_variant"][arm]
+        files = witness["shared_memfd_files"]
+        assert len(files) == len({(tuple(f["device"]), f["inode"]) for f in files}) == 16
+        assert all(any(v["bytes"] >= 4 << 20 for v in f["overlaps"]) for f in files)
+    return report, controls
+
+
+def guest_two_parts_report(report, controls):
+    cases = (
+        ("first_read", "冷启动至首读"), ("reuse_read", "复用前端读回"),
+        ("snapshot", "快照 API"), ("snapshot_prepare", "快照准备"),
+        ("synchronous_upload", "同步上传"), ("memfile", "内存正文上传"),
+        ("written_readback", "新快照读回"),
+    )
+    data, rows = {}, []
+    for key, label in cases:
+        measured = report["metrics"][key]
+        values = [[measured[arm][side] for side in SIDES] for arm in ARMS]
+        assert all(point["n"] == 20 for version in values for point in version)
+        data[label] = {q: series([[r[field] / 1e6 for r in version] for version in values])
+                       for q, field in (("p50", "median_ns"), ("p95", "p95_ns"))}
+        boot = measured["paired_p95_block_bootstrap"]
+        assert boot["unit"] == "ns" and boot["blocks"] == 10
+        intervals = [f"[{lo / 1e6:+,.2f}, {hi / 1e6:+,.2f}]"
+                     for lo, hi in (boot["ci95_candidate"], boot["ci95_effect"])]
+        rows.append((label, *(paired(pair) for q in ("p50", "p95") for pair in data[label][q]["pairs"]),
+                     *intervals))
+    anchor = "candidate-guest-balanced-two-parts"
+    stages = controls["cohorts"]["borrowed"]["paired"]
+    output = []
+    for label, metric in (("快照 API", "total_ns"), ("同步上传", "sync_upload_ns")):
+        tail = max(stages, key=lambda r: r["delta_ns"][metric])
+        fields = [key for key in PHASE_NAMES if key in tail["delta_ns"]]
+        assert set(fields) == set(tail["delta_ns"]) - {"total_ns"}
+        assert sum(tail["delta_ns"][key] for key in fields) == tail["delta_ns"]["total_ns"]
+        output.append((label, tail["pair"], [
+            (PHASE_NAMES.get(key, "快照 API"), paired([tail[side][key] / 1e6 for side in SIDES]),
+             f'{tail["delta_ns"][key] / 1e6:+,.2f}') for key in ("total_ns", *fields)]))
+    details = "\n".join(
+        f'<details><summary>{name}差值最大的试次 · 第 {pair} 对</summary>'
+        + table(("阶段（ms）", "元戎 / Mooncake", "元戎减 Mooncake"), stage_rows)
+        + "</details>" for name, pair, stage_rows in output)
+    print(f'''<section aria-labelledby="{anchor}">
+<h4 id="{anchor}">双分片预填的 Guest 端到端复验</h4>
+<p>两侧同节点部署，各 1 个数据实例和 12 GiB 载荷容量。元戎使用 1 worker、1 Coordinator 和 1 PostgreSQL，Mooncake 使用 1 pool 和 1 Master。固定 24 个制品，40 对按四对一组交替测试两版，组内平衡后端先后顺序。</p>
+<p>通过 240 次 4 MiB 内容校验、80 次快照和 160 次缓存回收。两版的编排器与 worker 各核对 16 个共享 memfd 文件，均覆盖至少 4 MiB 重叠区间。范围读向调用方缓冲区交付数据时仍有复制。</p>
+{chart(anchor, data, "同步上传", (FILE_INVENTORY, TWO_PARTS))}
+{table(("场景", "基线 p50", "候选 p50", "基线 p95", "候选 p95",
+        "候选减同窗 Mooncake p95 的 95% 区间", "扣除同期 Mooncake 变化的候选差值 95% 区间"), rows)}
+<p>表中单位为 ms，每格为元戎 / 同窗 Mooncake。七个场景分别按四对一组重采样，区间覆盖各自的 p95 差值。</p>
+{details}
+<p>分段在同一个 Checkpoint 请求内相加。同步上传包含多个并行制品，目录和 SDK 的具体开销见<a href="#candidate-cache-put-balanced-stages">缓存写入分段</a>。同一候选的缓存读写对照见<a href="#candidate-cache-balanced-two-parts">双分片缓存四窗</a>。</p>
 </section>''')
 
 
@@ -2064,7 +2146,7 @@ if __name__ == "__main__":
                                          "guest-publish-release", "guest-upload-wal", "cache", "cache-warmup",
                                          "cache-publication", "cache-rebase", "cache-publish-release", "cache-startup",
                                          "cache-scale-rebase", "cache-scale-inventory", "cache-scale-balanced", "cache-inventory-pressure",
-                                         "cache-two-parts",
+                                         "cache-two-parts", "guest-two-parts",
                                          "cache-c1-wal", "cache-wal-sync", "cache-xfs-wal-rebase", "cache-xfs-wal-inventory",
                                          "cache-upload-fk", "progressive", "range-batch", "warmup", "pr-summary",
                                          "pr-rebase-summary", "pr-publish-release-summary", "warmup-page"))
@@ -2073,6 +2155,7 @@ if __name__ == "__main__":
     parser.add_argument("--cache-proof", type=Path)
     parser.add_argument("--guest-proof", type=Path)
     parser.add_argument("--guest-read-context", type=Path)
+    parser.add_argument("--guest-controls", type=Path)
     parser.add_argument("--wal-proof", type=Path)
     parser.add_argument("--site-page", type=Path)
     args = parser.parse_args()
@@ -2112,6 +2195,10 @@ if __name__ == "__main__":
         scale_rebase_report(report, inventory, resources, balanced=balanced)
     elif args.kind == "cache-two-parts":
         cache_two_parts_report(args.proof)
+    elif args.kind == "guest-two-parts":
+        if args.guest_controls is None:
+            parser.error("--guest-controls is required for guest-two-parts")
+        guest_two_parts_report(*guest_two_parts_input(args.proof, args.guest_controls))
     elif args.kind == "cache-inventory-pressure":
         inventory_pressure_report(args.proof)
     elif args.kind == "guest-upload-wal":

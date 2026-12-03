@@ -329,6 +329,13 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-balanced-trace283 && sha256sum 
 
 逐请求分段控制器位于天梯 `/home/worktrees/kas-guest288-request-stages.r4GSE4`。先用 269 的 40 对封存跨度核对阶段拆分，再等待 288 正式归约和 289 探针退出。它复核两份 288 结果清单，将 SDK 快照时间按准备、envd 就绪等待、本地元数据写入、同步上传和其他控制阶段拆分，核对同一请求的上传和快照时间与正式归约一致。输入清单 SHA-256 为 `02c327cbed651cc1735ff6e12b70f74f2a0595221fc5f2f3c3956e1f26f0c3ff`。输出 `controls.json` 只有通过逐字节复算和 80 个请求交叉核对后才发布到该目录。
 
+同目录下 `report-preview` 已排队等待正式分段，输入清单 SHA-256 为 `f7a9c41f5af0e2af6f8c98cebbb2f3d056e034bc25a6c1833c2413f3c66c6e6f`。`guest-two-parts` 核对 40 对、240 次读回、160 次缓存回收、两份共享映射见证和分段输入摘要后，生成七个 ECharts 场景及快照 API、同步上传各自差值最大的同请求分段。已以 269 正式结果验收图表数据与分段渲染。288 的站点与 PR 更新以最终清单为准。
+
+```bash
+ssh tiantiyun-80c128g 'python3 -B - guest-two-parts /home/worktrees/kyrmeta29/guest288-balanced-two-parts --guest-controls /home/worktrees/kas-guest288-request-stages.r4GSE4' \
+  < scripts/analysis/perf/kas_admission_overlap_report.py
+```
+
 ```bash
 ssh tiantiyun-80c128g 'python3 -B - cache-xfs-wal-inventory /home/worktrees/kas-c1-xfs-inventory274' \
   < scripts/analysis/perf/kas_admission_overlap_report.py
