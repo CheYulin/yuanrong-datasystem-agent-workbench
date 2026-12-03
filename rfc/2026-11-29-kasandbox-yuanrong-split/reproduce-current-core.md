@@ -309,6 +309,10 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-balanced-trace283 && sha256sum 
 
 294 在 `/home/worktrees/kas-sdk-mcreate-parallel294` 等待 292 退出及自有 cgroup 清空。289 比较的是串行申请，因此用两个完整 4 MiB 分片，比较已有并行路径的两次同时 Create 与一次 MCreate。并行 Create 使用预先启动的线程，轮换两个实验臂的试次顺序。48 对预计验证 192 个发布后读回、每块 worker 共享 memfd 以及两个取消分片的不可见。仅计缓冲申请，后续发布仍逐块完成。输入清单 SHA-256 为 `164796e0945beef23ff1688bad3c786d2a17cd114e711ede2f78585dd979839a`。
 
+294 终态 `verify=0`。两次并发 Create／MCreate 的 p50 为 0.4952／0.2811 ms，p95 为 0.5915／0.3598 ms。48 对的配对中位差为 −0.2096 ms，按试次先后顺序分层重采样区间 [−0.2203, −0.1939] ms。192 次 4 MiB 分片发布后读回与两个取消分片的不可见检查通过，并核对实际 worker 共享映射。结果清单 SHA-256 为 `ae69e3e66d8fff638452e0a7fcfa8e25ac38ccb188b311254e5b5f69b12d8366`。该收益只覆盖 SDK 缓冲申请，端到端文件写需要结合目录准入重叠判断。
+
+292 端口修正后的前三窗各通过 2,592 条。第四窗有两个 Mooncake 并发 Put 客户端收到 SIGSEGV，涉及 16 个未通过的样本；后端和 PostgreSQL 完成回收。失败样本保留在 `bench/failed-window-4`。独立补跑第四窗前锁定前三窗清单，并使用同一基线提交、资源、载荷和执行顺序。更换第四窗的自有资源标识与端口；运行清单 SHA-256 更新为 `5c2da2af6eb90f1c421d0c97c375b03e7080701c7e4815331fb413c8d2b3ab97`。
+
 284 正式缓存与 288 Guest 使用 Mooncake `719735896c86b56fabec6cf3e825fb2ea640597a` 的同一 Master 构建。构建来源收据的 Git tree 为 `ea3f528e1bc393f6dbc9f75660c175c001f8f0fe`，Master 的 ELF SHA-256 为 `236559804513a299a5d489afb67b79c1433a3985bc92cfc98117b3581b53a2e8`。核对两轮 launcher 和 288 自有 cgroup 中实际 Master 的命令行，均未传 `config_path`、`enable_ha`、`enable_oplog`、`enable_snapshot` 或 `enable_snapshot_restore`，沿用禁用默认值，并显式关闭磁盘 offload 和驱逐。元戎的 `NONE_L2_CACHE` 只描述载荷存储，目录准入和发布仍分别等 PostgreSQL 同步提交。两轮可用于比较实际部署模式和相同工作负载下的性能，目录持久性口径存在差异。[Mooncake 默认配置](https://github.com/kvcache-ai/Mooncake/blob/719735896c86b56fabec6cf3e825fb2ea640597a/mooncake-store/src/master.cpp#L304-L369)
 
 同一 Mooncake 提交的 `PutEnd` 先让对象可读，再在启用 OpLog 时提交到写入队列并返回；该分支不等待 durable prefix。开启 HA OpLog 或周期快照因此不能直接等同于元戎的逐操作同步目录提交。现有对照不通过更改这些模式来追求相同分数。[PutEnd 发布顺序](https://github.com/kvcache-ai/Mooncake/blob/719735896c86b56fabec6cf3e825fb2ea640597a/mooncake-store/src/master_service.cpp#L4646-L4660) [OpLog 入队实现](https://github.com/kvcache-ai/Mooncake/blob/719735896c86b56fabec6cf3e825fb2ea640597a/mooncake-store/src/master_service.cpp#L13145-L13178)
