@@ -547,6 +547,19 @@ ssh tiantiyun-80c128g 'python3 -B - cache-scale-inventory /home/worktrees/kas-ca
 
 两份归约逐字节复算一致，后台文件已回收。脚本、结果和实际压力清单 SHA-256 分别为 `2f095d2df04ba036f5b377ca1f6276ccaa2e6c85a3332441cab374d4c956c33d`、`1d7674b7c1d0371178236e0f9dc0837b52a0e8de85ac678bf61da332a6aa9902`、`382f723205eee317f8f08704f2d14b77e6cf4cca051943a1ddf1a3b44be3a500`。[同速率块大小对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-equal-write-rate)
 
+### 单分片描述符内联
+
+独立候选 `5b75407` 只修改 PR 已有的 6 个文件。对启用 `YR_INLINE_SINGLE_PART_MANIFEST`、关闭可选载荷校验、无自定义 metadata、走共享缓冲准入的单分片 4 MiB Put，省掉 SDK 描述符对象写入。读端用 PostgreSQL 的 generation 和布局重建固定 JSON 并校验目录中的 SHA-256，旧格式读取保留。两次目录同步提交及原来清理意图不变。此前的程序版本不能读取内联格式，候选默认关闭，PR #300 沿用现有格式。候选官方单测、15 项 PostgreSQL race 与原生 SDK race 通过。[个人 fork 候选](https://gitcode.com/yche-huawei/KASandbox/commit/5b754071f739a217879209ad06cafed718e47e4b)
+
+301 用四实例、全局并发 1、相同 ELF 和 A–B–B–A 完成 768 次写后逐字节读回。四窗 PostgreSQL 在同步提交、fsync、full_page_writes 与 fdatasync 下运行。通过 `uploads(object_id,namespace_id)` 与 `objects(id,namespace_id)` 关联并匹配工作负载生成的 `/writes/` 路径，确认四窗的计时对象内联数为 0、96、96、0。修正统计前，在已结束的独立数据库复查到 96 个计时对象及 4 个准备对象。保留首个有效基线窗，失败扫描、端口和路径预检收据留在各 attempt 目录。
+
+| 4 MiB Put | 元戎原实现 p50 / p95（ms） | 元戎内联 p50 / p95（ms） | Mooncake 同期 p50 / p95（ms） | 内联减原实现的 p95 差值 95% 区间（ms） |
+| --- | ---: | ---: | ---: | ---: |
+| 首波 | 12.29 / 15.64 | 11.77 / 15.83 | 22.64 / 24.22 | [−0.89, +0.56] |
+| 复用 | 8.93 / 10.68 | 9.09 / 10.44 | 12.63 / 13.20 | [−1.80, +1.38] |
+
+同窗 Mooncake 慢于正式六窗，候选和原实现的 p95 差值区间均跨零。保留独立候选。天梯目录为 `/home/worktrees/kas-inline-manifest301-bench-retry2/bench`，终态 `verify=0`。在该目录执行 `sha256sum -c inputs.sha256 results.sha256` 与 `python3 -B reduce.py | cmp - summary.json` 可复算。输入清单为 `86060a043fb190f6aeadf443fcc540a763322977ae14c4f616733b67cc7d0dcd`，结果清单为 `b78b0d7051e68ed26f7bac42462f4539980e9022c733698296d683817b901fac`，汇总为 `ffc8eb82870c3f5b95708b754a4fa84f3a8cb4f64343148cf4bc3a123562d3fb`。[四窗对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-inline-descriptor)
+
 ### PR 源分支的快进记录
 
 以 PR #300 的原源 `54e5d8b` 新建独立分支，先合并社区 `2f77ac2` 得到 `f69be72`，再逐一引入九个性能与验证提交并记录原提交。结果 `b2dda45ae60bffc688a62da19aa50991833a6034` 已推送到 yche 的独立分支。原 PR 源提交和社区主线均为其祖先。已普通快进 `codex/yuanrong-core-kas`，GitCode `refs/merge-requests/300/head` 已同步。
