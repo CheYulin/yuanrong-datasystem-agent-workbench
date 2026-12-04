@@ -726,6 +726,8 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sh
 
 C1 首波两个候选窗的元戎 p95 分别为 17.78、19.55 ms，基线窗为 14.65、15.33 ms。扣除 Mooncake 同期变化的候选减基线区间为 [+1.48, +17.23] ms，保留 PR 原路径。C8 复用吞吐 p50 为基线元戎、候选元戎、同期 Mooncake 2,304.2、2,380.5、1,658.2 MiB/s。候选新增发布语句没有加入这版的空闲连接计划预热，是否解释首波退化需另测。天梯目录 `/home/worktrees/kas-formal-handoff328/bench` 终态为 `verify=0`，归约逐字节重放一致。结果清单 SHA-256 为 `7b1aaab8557a66c374f2125860be13ede6f2bd6726302e0ca76adc890603bd49`。[同窗 Mooncake 对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-transaction-lease-formal)
 
+329 用候选 `3f36ace` 构建并核对编排器实际模块绑定，ELF SHA-256 为 `915e2a90a8b73a322f7dd2d1e5a3c60640c5e96cf723e8d1498d0a2a7d3fba32`。330 用同一 ELF、仓库验证器 `9391b77` 和固定 E2B SDK 2.50.0 跑 `start.sh --skip-install test-e2e --all`。116/116 全部通过，53 项资源清理，观测 72 个 Firecracker 进程和 16 个 worker 与编排器 SDK 的共享 memfd 匹配。原前端、配置和编排 ELF 已恢复，候选后端和独立 PostgreSQL 已退出。构建、全量验收分别在天梯 `/home/worktrees/kas-guest-handoff-build329` 和 `/home/worktrees/kas-full-guest330-handoff`。330 终态为 `verify=0 cleanup=0`，证据清单 SHA-256 为 `70cbeba083a3e5e1cf8cea872e80da714dcf58f9f3174631c2f140de4c396134`。功能运行未采集正式 Guest 双后端性能。
+
 ### 单独改变 WAL 介质的性能上限
 
 310 使用 PR 同树 `4e76a6e`、同一 ELF 和正式端点平衡调度器。四窗以 XFS／tmpfs／tmpfs／XFS 放置 PostgreSQL 的 `pg_wal`，实际挂载逐窗核对。PostgreSQL 数据目录保持 `/home` XFS，两侧各 4 个数据实例和 8 CPU / 24 GiB / 12 GiB，目录仍为 2 CPU。同步提交、fsync、完整页写、fdatasync 和其他工作负载参数相同，共 2,304 次写后逐字节正确。tmpfs 是易失介质，该对照用于隔离介质成本。
