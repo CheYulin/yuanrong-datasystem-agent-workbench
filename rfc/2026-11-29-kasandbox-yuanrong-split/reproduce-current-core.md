@@ -715,6 +715,17 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sh
 
 327 将候选整理为独立 KASandbox 提交 `3f36ace`，只改三个已有文件。真实 PostgreSQL 普通和原生 SDK race 均通过，终态均为 `verify=0 cleanup=0`。测试覆盖不完整库存可重试、成功后结束写租约以及新连接能在旧会话归还前读取提交结果。325、326、327 的证据清单 SHA-256 分别为 `a21a36d350203c611448c5a3fa0ef4c6ac7f52d8fdd5089535aab1950a99112a`、`fed713d9313f0d561d9d06e3a754da65d048eb0e7a69985b28b48bd453f4d5f3`、`3606c575dda60a131f01a5cd7f3f4aa59094e680eaabe1216716111cd1d5822a`。正式 PR 仍保留原路径，独立候选需要同窗 Mooncake 与 Guest 复验。[候选提交](https://gitcode.com/yche-huawei/KASandbox/commit/3f36ace) [同节点验证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-transaction-lease)
 
+328 通过仓库公开验证入口，在四实例下按 `b2dda45 / 3f36ace / 3f36ace / b2dda45` 比较两种元戎和各自同窗 Mooncake。各侧固定 8 CPU、24 GiB 服务内存与 12 GiB 缓存容量。保持本机 IPC、无压缩和无可选载荷校验，元戎目录 2 CPU、8 条空闲连接、XFS 和同步提交。3,456 次 4 MiB 字节校验通过，端点顺序与每窗资源已核对。
+
+| 4 MiB Put | 元戎基线 p95 | 元戎候选 p95 | 同窗 Mooncake p95 | 候选减同窗 Mooncake 的 p95 配对区间 |
+| --- | ---: | ---: | ---: | ---: |
+| C1 首波 | 15.33 ms | 18.13 ms | 15.38 ms | [+1.30, +17.35] ms |
+| C1 复用 | 10.27 ms | 12.32 ms | 9.78 ms | [−1.99, +9.02] ms |
+| C8 首波 | 21.74 ms | 24.59 ms | 31.87 ms | [−9.98, −2.98] ms |
+| C8 复用 | 15.92 ms | 17.72 ms | 24.21 ms | [−10.66, +7.47] ms |
+
+C1 首波两个候选窗的元戎 p95 分别为 17.78、19.55 ms，基线窗为 14.65、15.33 ms。扣除 Mooncake 同期变化的候选减基线区间为 [+1.48, +17.23] ms，保留 PR 原路径。C8 复用吞吐 p50 为基线元戎、候选元戎、同期 Mooncake 2,304.2、2,380.5、1,658.2 MiB/s。候选新增发布语句没有加入这版的空闲连接计划预热，是否解释首波退化需另测。天梯目录 `/home/worktrees/kas-formal-handoff328/bench` 终态为 `verify=0`，归约逐字节重放一致。结果清单 SHA-256 为 `7b1aaab8557a66c374f2125860be13ede6f2bd6726302e0ca76adc890603bd49`。[同窗 Mooncake 对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-transaction-lease-formal)
+
 ### 单独改变 WAL 介质的性能上限
 
 310 使用 PR 同树 `4e76a6e`、同一 ELF 和正式端点平衡调度器。四窗以 XFS／tmpfs／tmpfs／XFS 放置 PostgreSQL 的 `pg_wal`，实际挂载逐窗核对。PostgreSQL 数据目录保持 `/home` XFS，两侧各 4 个数据实例和 8 CPU / 24 GiB / 12 GiB，目录仍为 2 CPU。同步提交、fsync、完整页写、fdatasync 和其他工作负载参数相同，共 2,304 次写后逐字节正确。tmpfs 是易失介质，该对照用于隔离介质成本。
