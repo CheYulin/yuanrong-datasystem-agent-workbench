@@ -728,6 +728,19 @@ C1 首波两个候选窗的元戎 p95 分别为 17.78、19.55 ms，基线窗为 
 
 329 用候选 `3f36ace` 构建并核对编排器实际模块绑定，ELF SHA-256 为 `915e2a90a8b73a322f7dd2d1e5a3c60640c5e96cf723e8d1498d0a2a7d3fba32`。330 用同一 ELF、仓库验证器 `9391b77` 和固定 E2B SDK 2.50.0 跑 `start.sh --skip-install test-e2e --all`。116/116 全部通过，53 项资源清理，观测 72 个 Firecracker 进程和 16 个 worker 与编排器 SDK 的共享 memfd 匹配。原前端、配置和编排 ELF 已恢复，候选后端和独立 PostgreSQL 已退出。构建、全量验收分别在天梯 `/home/worktrees/kas-guest-handoff-build329` 和 `/home/worktrees/kas-full-guest330-handoff`。330 终态为 `verify=0 cleanup=0`，证据清单 SHA-256 为 `70cbeba083a3e5e1cf8cea872e80da714dcf58f9f3174631c2f140de4c396134`。功能运行未采集正式 Guest 双后端性能。
 
+331 在候选 `91fbfb1` 将发布并转移写租约的语句加入已有连接计划预热。只改两个已有文件。真实 PostgreSQL 使用 `EXPLAIN` 生成通用计划，验证连接准备 7 条语句、没有 advisory lock、命名空间没有对象。专项 race 重复 10 次通过，普通和原生 SDK race 均通过。候选推送到原独立分支，保留 `3f36ace` 提交。天梯 `/home/worktrees/kas-warm-handoff331` 的常规、原生收据清单 SHA-256 分别为 `2805e2f45542bc6059e0a3ce78d4c827dc706377b812c2017f6de57da0ec5992`、`5c26753e24db9f12fd623bf191a9f04584d176f34cad2869d2d96f2ef02d75d8`。
+
+332 沿用 328 的四实例、公共入口、连接和持久性配置，按 PR 基线、未预热、预热、预热、未预热、PR 基线六窗重部署。两侧共 5,184 次 4 MiB 字节校验通过。归约逐字节复算一致。p95 如下，单位为 ms，Mooncake 取预热候选同窗。
+
+| 4 MiB Put | 元戎 PR 基线 | 元戎未预热 | 元戎预热后 | 同窗 Mooncake | 预热元戎减同期 Mooncake 区间 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| C1 首波 | 16.88 | 17.82 | 15.89 | 15.77 | [−13.48, +12.29] |
+| C1 复用 | 10.31 | 10.28 | 10.18 | 9.99 | [−15.82, +19.76] |
+| C8 首波 | 21.26 | 23.63 | 21.25 | 29.79 | [−21.13, −5.41] |
+| C8 复用 | 17.11 | 16.97 | 15.77 | 21.53 | [−7.32, −3.81] |
+
+单并发启动至就绪加首波的 p95 为 PR 基线 389.77、未预热 391.36、预热 408.94、同期 Mooncake 713.14 ms。扣除 Mooncake 同期变化后，C1 首波预热减未预热的 p95 差值区间为 [−16.23, +9.36] ms。C8 复用吞吐 p50 为候选 2,305.9 MiB/s、同窗 Mooncake 1,792.1 MiB/s。单并发点估计接近，区间仍不足以验收不劣化，PR 保留 `b2dda45`。天梯 `/home/worktrees/kas-warm-handoff332/bench` 终态 `verify=0`，结果清单 SHA-256 为 `3a56e04422396703b3d211752565249b516960b0d03818766c4bc45b8c66b005`。[发布计划预热六窗](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-transaction-lease-warm)
+
 ### 单独改变 WAL 介质的性能上限
 
 310 使用 PR 同树 `4e76a6e`、同一 ELF 和正式端点平衡调度器。四窗以 XFS／tmpfs／tmpfs／XFS 放置 PostgreSQL 的 `pg_wal`，实际挂载逐窗核对。PostgreSQL 数据目录保持 `/home` XFS，两侧各 4 个数据实例和 8 CPU / 24 GiB / 12 GiB，目录仍为 2 CPU。同步提交、fsync、完整页写、fdatasync 和其他工作负载参数相同，共 2,304 次写后逐字节正确。tmpfs 是易失介质，该对照用于隔离介质成本。
