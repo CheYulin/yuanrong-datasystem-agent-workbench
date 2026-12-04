@@ -645,6 +645,21 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sh
 
 此对照是同节点单客户端的技术探针，尚未通过真实编排入口、混合版本和完整并发语义验证。天梯 `/home/worktrees/kas-ticket-latency309/check` 终态为 `verify=0 cleanup=0`，原始收据清单为 `bed96a75bb58d7d7ce7896d87e6911636469738ea206b0feba08d5b92fce12f4`，归约清单为 `84b59ca8d10164e256ee40da5403ad92176887403c3065274c6be1f806cda3a7`。两次复算字节相同。[预留记录时延对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-ticket-latency)
 
+### 单独改变 WAL 介质的性能上限
+
+310 使用 PR 同树 `4e76a6e`、同一 ELF 和正式端点平衡调度器。四窗以 XFS／tmpfs／tmpfs／XFS 放置 PostgreSQL 的 `pg_wal`，实际挂载逐窗核对。PostgreSQL 数据目录保持 `/home` XFS，两侧各 4 个数据实例和 8 CPU / 24 GiB / 12 GiB，目录仍为 2 CPU。同步提交、fsync、完整页写、fdatasync 和其他工作负载参数相同，共 2,304 次写后逐字节正确。tmpfs 是易失介质，该对照用于隔离介质成本。
+
+| 4 MiB Put p95（ms） | 元戎 WAL 在 XFS | 元戎 WAL 在 tmpfs | 候选同期 Mooncake |
+| --- | ---: | ---: | ---: |
+| 单并发首波 | 15.68 | 8.42 | 15.23 |
+| 单并发复用 | 10.07 | 7.29 | 9.56 |
+| 并发 8 首波 | 22.19 | 13.05 | 28.90 |
+| 并发 8 复用 | 16.84 | 9.40 | 23.72 |
+
+WAL 同步累计耗时逐窗为 783.49、1.68、1.78、743.42 ms，对应 277、639、637、274 次调用。元戎自身首波 C1 p95 变化区间为 [−9.57, −7.02] ms、复用为 [−3.39, −1.56] ms。扣除同期 Mooncake 的跨窗波动后，配对区间均跨零。并发 8 复用吞吐 p50 为 2,277.14 → 3,595.21 MiB/s。该实验将在线同步 I/O 的改善上限落实到实际 Put，正式 PR 仍采用 XFS 持久 WAL。天梯可见唯一物理块设备为 `sda`，根、`/home` 两逻辑卷共用该设备，暂无独立持久介质的等价复跑。
+
+天梯 `/home/worktrees/kas-wal-media310/bench` 的主终态 `verify=0`，结果清单 SHA-256 为 `ecda2327c8e44634d62975001a7e1a473da841b5e11a72df49a747915f621560`，`summary.json` 为 `977ea83e56074d708cd77e922b4cc6a682ac3aceded81923cd95881ea3a17857`。两份临时 WAL 目录与后端均已清退。[WAL 介质对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-wal-medium)
+
 ### PR 源分支的快进记录
 
 以 PR #300 的原源 `54e5d8b` 新建独立分支，先合并社区 `2f77ac2` 得到 `f69be72`，再逐一引入九个性能与验证提交并记录原提交。结果 `b2dda45ae60bffc688a62da19aa50991833a6034` 已推送到 yche 的独立分支。原 PR 源提交和社区主线均为其祖先。已普通快进 `codex/yuanrong-core-kas`，GitCode `refs/merge-requests/300/head` 已同步。
