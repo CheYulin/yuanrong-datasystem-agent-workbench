@@ -331,6 +331,10 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-balanced-trace283 && sha256sum 
 
 天梯 `/home/worktrees/kas-mooncake-oplog311` 的 `build-terminal` 及 `ha-run/terminal` 都为 `verify=0`。构建与运行清单 SHA-256 为 `54b1e8735d7a227a25aad9e24dde6ffa63a3b73d0ca22d57ebb4307f9f789fd1` 和 `d946a57da49a69644715c5cd276e8671ee940ee24e7daa70197ae5cfd8cbd6c1`。对 `ha-build.sha256` 及 `ha-run/results.sha256` 分别在对应工作目录执行 `sha256sum -c` 可核对，前次失败收据保留。[Mooncake OpLog 运行验证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-mooncake-oplog-ack)
 
+312 在天梯用 Helm 3.22.0 渲染 PR `b2dda45` 的 orchestrator 与 template-manager 模板。Mooncake 在 PR 和社区基线 `2f77ac2` 的渲染结果逐字节一致。元戎 Kubernetes 组合核对两套 DaemonSet 的 tag 镜像、ConfigMap/Secret 引用、节点 IP 与同路径 IPC hostPath。缺少 ConfigMap 或配置 IPC 根目录时拒绝渲染，切到 Nomad 时这两个元戎模板不输出 Kubernetes 资源。
+
+集群当前无 `e2b` namespace。把两份渲染后的 DaemonSet 的 namespace 改为已有的 `kas-yr-validation` 后，真实 API server 的服务端 dry-run 通过，并确认没有创建 DaemonSet。收据在天梯 `/home/worktrees/kas-helm-render312.jTDNEw`，`render=0`、`api_dry_run=0`，清单 SHA-256 为 `ee81c38056f228d6926bfe95b110c4fdf835809704fedc8a4c316cc7eca27432`。这轮覆盖模板与 API 校验。运行态仍有 DiskPressure，旧验证 Deployment 为 0/1。kubelet 报告 imagefs 与 nodefs 均落在 `/home`，按 15% imagefs 硬阈值计算还差约 39.4 GiB，压力恢复窗口为 5 分钟。新的 Pod 就绪与 Pod 内共享内存读写仍待验证。
+
 285 在 `/home/worktrees/kas-c1-wal-device285` 排在 284 收据完成后启动，持久性和 283 的平衡顺序一致。使用 WAL 文件的 inode 和前后均稳定的物理 extent，将自有 WAL fdatasync 对到 `sda` 的请求入队、派发和完成，排除合并或重叠产生的歧义并报告匹配覆盖率。该诊断用于判断延迟发生在 XFS 提交路径、块队列或设备服务。只采样，不切换磁盘调度器。输入清单 SHA-256 为 `828849bc615449859cbaf76601f08a1582706ebc5eeb3a53b0999901d31a4e2f`。
 
 285 完成 192 次内容校验，匹配 192 个 API 目录阶段 WAL 同步及其物理请求，均有入队、派发和完成匹配。稳定 WAL extent 上识别 260 笔完成的写请求。按同一同步调用计算，块请求派发到完成的区间并集占比中位数 95.12%，入队到派发占 1.16%。最慢的首波准入同步为 8.580 ms，其中派发到完成 8.419 ms、宿主入队 0.036 ms。指标覆盖宿主可见的 `sda` 服务时间，不能拆分虚拟设备以下的耗时。结果清单 SHA-256 为 `04bfb2bd4f070c97342076a43c15086cec2197f142dcfa0e83fd9f929e59283e`，归约逐字节重算一致。
