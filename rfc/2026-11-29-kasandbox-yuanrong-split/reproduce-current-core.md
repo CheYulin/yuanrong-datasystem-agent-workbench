@@ -781,6 +781,12 @@ WAL 同步累计耗时逐窗为 783.49、1.68、1.78、743.42 ms，对应 277、
 
 用 `git diff --numstat f69be72..b2dda45` 可复核性能增量。目录两文件 +171 / −51 行，SDK 两文件 +33 / −13 行，文件上传一文件 +77 / −4 行，两个测试文件 +255 / −3 行。沿 `StoreFile`、`AcquireWithParts`、`PutWithBufferAfterCommit`、`Publish` 检视首次登记、缓冲发布和 generation 切换。差异中的 schema、Go 依赖和部署路径集合为空。[七个文件的职责](https://yche.me/ops/kasandbox-pr258-split-20261129.html#inventory-candidate-review)
 
+### 社区主线 49bebbb 上的分层评审
+
+核心 `3b3e4f1` 合入最新社区主线 `49bebbb`，保留旧核心系列 `dca808e` 的历史。部署 `77dd17e` 在其上逐个重放两条部署提交，保留来源记录。核心相对主线仍改 24 个文件，部署相对核心改 5 个文件。合并树为 `546e298ed8d6bc034ac9a1a660f8f6660d53dc59`，与 PR 源 `b2dda45` 在全部 29 个 PR 路径逐字节一致。社区主线的另外 19 个文件由上游提交带入。PR 源仍是原实测提交，此评审栈尚未全量复跑。[核心层](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-core-49bebbb) [部署层](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-deployment-49bebbb)
+
+核对社区主线与最近运行的 116 项验证器 `9391b77`，全量入口仍是 `start.sh --skip-install test-e2e --all`。验证器另含两处本地文件的修正，覆盖暂停恢复参数与过期前查询测试资源。已有 116 项收据对应带这两处修正的验证器。
+
 ## 当前文件范围
 
 原 #258 的 `31bc202` 以 `7e8d1b8` 为基线，涉及 96 个文件，其中 `packages/` 68 个、`tests/` 16 个、`migrate-tool/` 7 个、`docs/` 1 个和根目录 4 个。#300 按更新后的社区基线保留独立模块、部署和单测入口。编排器的薄接入和性能验证在各自工作区维护。
