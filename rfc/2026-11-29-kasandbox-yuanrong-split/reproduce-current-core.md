@@ -697,6 +697,16 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sh
 
 天梯 `/home/worktrees/kas-catalog-namespace315` 的常规和原生 race 终态均为 `verify=0 cleanup=0`，结果复算逐字节一致。结果和原生清单 SHA-256 分别为 `980baf1fd702d9cc4db3820fedcc7f18800ee11b2e57803590258fef23b8f49c` 和 `7caaffa267518986a5286d58533228315e9ab6fb2207e0ba86c060c484a2c401`。[目录初始化验证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-namespace-open)
 
+### 公共 Put 的共享缓冲填充与目录分段
+
+323、324 使用 PR 同树 `4e76a6e` 的公开 `Store.Put`、四个 worker，同侧各窗测 64 笔单并发和 128 笔并发 8，分别按并行／串行／串行／并行和相反顺序。只在诊断工作树切换已有并行预触页和 SDK `MemoryCopy`，两侧都申请同一种共享缓冲并保留两次目录同步提交。1,536 笔均由独立客户端逐字节读回。按真实载荷 key 将每笔 API 与 native Create、fill、Set 对齐。323 首次构建的探针包装未正确写入，修正后重新构建并在服务启动后完成四窗。
+
+四个并行单并发窗的填充 p95 为 1.801–3.993 ms，四个串行窗为 6.485–8.973 ms。并行模式保留 C1 优势，C8 受原有并行槽限制，仍有一部分请求走 SDK 回退路径。323 首个并行 C1 窗，辅助线程的预触页 p95 为 3.219 ms、memcpy 为 0.359 ms、开始运行前等待为 0.199 ms，主线程预触页 p95 为 3.243 ms。以上各项单独取分位数。Create 和 SDK Set 在这些 C1 窗的 p95 分别为 0.625–0.721、1.078–1.206 ms。
+
+324 给同请求加目录时序。并行 C8 一窗的 p95 请求为 44.444 ms，其中目录发布 38.141 ms、准入 5.236 ms、放行后的 SDK 关键段 0.758 ms。串行 C8 另一窗的 p95 请求为 32.483 ms，其中目录准入 26.299 ms、发布 4.731 ms、放行后 SDK 1.171 ms。缓冲创建与填充可和准入重叠，不能把单阶段时延直接拆加。两轮没有改动正式源码或正式 Mooncake 矩阵。
+
+天梯收据位于 `/home/worktrees/kas-sdk-copy323/check` 和 `/home/worktrees/kas-sdk-copy324/check`，均为 `verify=0 cleanup=0`。归约逐字节重放一致，证据清单 SHA-256 分别为 `8305fd5e364b0e7cae57abfa9ef3fc971106d579ebe951deb86d403fe42fc10c` 和 `451153dcc517da3b4e582b3bb0c14308fcc9be4b10b577628e883342949e50d6`。[公开 Put 的 SDK 与目录分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-put-copy-phases)
+
 ### 单独改变 WAL 介质的性能上限
 
 310 使用 PR 同树 `4e76a6e`、同一 ELF 和正式端点平衡调度器。四窗以 XFS／tmpfs／tmpfs／XFS 放置 PostgreSQL 的 `pg_wal`，实际挂载逐窗核对。PostgreSQL 数据目录保持 `/home` XFS，两侧各 4 个数据实例和 8 CPU / 24 GiB / 12 GiB，目录仍为 2 CPU。同步提交、fsync、完整页写、fdatasync 和其他工作负载参数相同，共 2,304 次写后逐字节正确。tmpfs 是易失介质，该对照用于隔离介质成本。
