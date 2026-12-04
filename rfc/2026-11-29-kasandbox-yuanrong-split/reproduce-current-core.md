@@ -787,6 +787,16 @@ WAL 同步累计耗时逐窗为 783.49、1.68、1.78、743.42 ms，对应 277、
 
 核对社区主线与最近运行的 116 项验证器 `9391b77`，全量入口仍是 `start.sh --skip-install test-e2e --all`。验证器另含两处本地文件的修正，覆盖暂停恢复参数与过期前查询测试资源。已有 116 项收据对应带这两处修正的验证器。
 
+基于同一社区主线准备了独立验证器分支 `e5a48ff`，逐个保留前述三条夹具修正，只改验证器两个文件。已核对整个 `e2b-scripts` 子树与 116/116 实跑的 `9391b77` 一致。此分支用于在新主线上复现同一验收入口，等待天梯恢复连接后执行。[验证器分支](https://gitcode.com/yche-huawei/KASandbox/tree/codex/yuanrong-pr300-validator-49bebbb)
+
+### 提前执行发布 SQL 的收益上限复算
+
+使用 297 的同请求跨度。以 SDK 放行为起点，取载荷和描述符两个确认的较晚时间。假设目录发布的非提交部分可以与这段重叠，保留两次同步提交和所有 SDK 确认，同时忽略显式拆分事务可能新增的往返。按实际端点与先跑顺序分层重采样，比较模型 p95 与同窗 Mooncake。该复算用于决定是否值得另做事务原型，目前没有复算结果。
+
+```bash
+ssh tiantiyun-80c128g 'set -e; cd /home/worktrees/kas-c1-executor-finish297; test "$(cat terminal)" = verify=0; sha256sum --quiet -c results.sha256; python3 -B - .' < rfc/2026-11-29-kasandbox-yuanrong-split/c1-put-publication-overlap-bound.py
+```
+
 ## 当前文件范围
 
 原 #258 的 `31bc202` 以 `7e8d1b8` 为基线，涉及 96 个文件，其中 `packages/` 68 个、`tests/` 16 个、`migrate-tool/` 7 个、`docs/` 1 个和根目录 4 个。#300 按更新后的社区基线保留独立模块、部署和单测入口。编排器的薄接入和性能验证在各自工作区维护。
