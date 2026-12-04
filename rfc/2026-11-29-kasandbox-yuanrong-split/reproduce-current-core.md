@@ -622,6 +622,15 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-window-controls302 && sha256sum
 ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sha256sum --quiet -c inputs.sha256 results.sha256 && python3 -B - .. | cmp - final-reduction/phase-summary.json' < rfc/2026-11-29-kasandbox-yuanrong-split/c1-catalog-throttle-stages.py
 ```
 
+### 预留写入记录的进程崩溃实验
+
+308 在天梯重新部署独立 PostgreSQL 与真实元戎 SDK/worker，使用 PR 同树 `4e76a6e` 的原生库。单独的诊断 schema 先同步提交一条可定位载荷的预留记录。客户端持有记录的 advisory lock、写入 4 MiB 载荷，然后以一个目录事务更新记录状态和当前对象指针。固定在两个时点发送 SIGKILL。
+
+- SDK 已确认载荷写入、目录发布前杀客户端。独立读端前后均读到旧版本。恢复端只能在进程退出释放锁后取回预留记录，按记录中的 key 删除孤儿载荷，复查 SDK 返回不存在。
+- 目录提交已确认后杀客户端。独立读端前后均从 SDK 视图完整读回已发布的 4 MiB 新版本，恢复端看到记录为已发布且未回收。
+
+两项通过，独立服务均清退。目录保留同步提交、fsync 和完整页写。该实验使用专用 schema 和载荷 key，覆盖单对象指针、已确认 SDK 写入和进程崩溃。将预留方案接入 PR 仍须解决旧格式读回、同路径并发写与删除、SDK 写入结果未知，以及预留不足时的补池。暂无性能结论。天梯 `/home/worktrees/kas-ticket-recovery308/check` 的 `terminal` 为 `verify=0 cleanup=0`，`sha256sum -c proof.sha256` 可复核探针、脚本、源码标识和输出，清单 SHA-256 为 `aa094ec679456cdfe893e4c4d9cd09f5fdbd63993110ca6b703792abb95618fc`。[进程崩溃实验](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-ticket-recovery)
+
 ### PR 源分支的快进记录
 
 以 PR #300 的原源 `54e5d8b` 新建独立分支，先合并社区 `2f77ac2` 得到 `f69be72`，再逐一引入九个性能与验证提交并记录原提交。结果 `b2dda45ae60bffc688a62da19aa50991833a6034` 已推送到 yche 的独立分支。原 PR 源提交和社区主线均为其祖先。已普通快进 `codex/yuanrong-core-kas`，GitCode `refs/merge-requests/300/head` 已同步。
