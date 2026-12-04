@@ -631,6 +631,20 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sh
 
 两项通过，独立服务均清退。目录保留同步提交、fsync 和完整页写。该实验使用专用 schema 和载荷 key，覆盖单对象指针、已确认 SDK 写入和进程崩溃。将预留方案接入 PR 仍须解决旧格式读回、同路径并发写与删除、SDK 写入结果未知，以及预留不足时的补池。暂无性能结论。天梯 `/home/worktrees/kas-ticket-recovery308/check` 的 `terminal` 为 `verify=0 cleanup=0`，`sha256sum -c proof.sha256` 可复核探针、脚本、源码标识和输出，清单 SHA-256 为 `aa094ec679456cdfe893e4c4d9cd09f5fdbd63993110ca6b703792abb95618fc`。[进程崩溃实验](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-ticket-recovery)
 
+### 预留写入记录的单并发时延
+
+309 在天梯使用同一个真实元戎 SDK 客户端、worker 和 PostgreSQL，同 `4e76a6e` 的公开 `Store.Put` 比较原型。48 对交替顺序，96 次 4 MiB 载荷完整读回。两路都执行载荷和描述符的 SDK 写入，关闭可选载荷校验，保留同步提交、fsync、完整页写、fdatasync。原型使用诊断 schema，在计时前每次同步预留 8 个独立标识。计时段包括取得路径与预留记录锁、SDK 写入、一次目录事务发布和解锁。
+
+| 4 MiB 单并发 | p50（ms） | p95（ms） |
+| --- | ---: | ---: |
+| 现有 Store.Put | 8.40 | 9.49 |
+| 原型，池中已有预留记录 | 8.27 | 9.08 |
+| 原型，将当批补池时长计入池耗尽的请求 | 8.36 | 11.58 |
+
+原型已有记录相对现有 Put 的 p95 变化区间为 [−2.70, +0.51] ms。单批 8 项补池 p50 为 2.98 ms，平均每项摊销 0.41 ms。将这个同步操作计入每批第一笔请求，模型的 p95 变化区间为 [+1.18, +2.53] ms。原型分段 p50 为租约 0.26、SDK 4.97、目录发布 2.84、解锁 0.23 ms。提前登记改变了重叠关系；现有实现的 SDK 准备已经可以与目录准入并行，这解释了去掉一次在线提交为何没有等额收回时延。
+
+此对照是同节点单客户端的技术探针，尚未通过真实编排入口、混合版本和完整并发语义验证。天梯 `/home/worktrees/kas-ticket-latency309/check` 终态为 `verify=0 cleanup=0`，原始收据清单为 `bed96a75bb58d7d7ce7896d87e6911636469738ea206b0feba08d5b92fce12f4`，归约清单为 `84b59ca8d10164e256ee40da5403ad92176887403c3065274c6be1f806cda3a7`。两次复算字节相同。[预留记录时延对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-ticket-latency)
+
 ### PR 源分支的快进记录
 
 以 PR #300 的原源 `54e5d8b` 新建独立分支，先合并社区 `2f77ac2` 得到 `f69be72`，再逐一引入九个性能与验证提交并记录原提交。结果 `b2dda45ae60bffc688a62da19aa50991833a6034` 已推送到 yche 的独立分支。原 PR 源提交和社区主线均为其祖先。已普通快进 `codex/yuanrong-core-kas`，GitCode `refs/merge-requests/300/head` 已同步。
