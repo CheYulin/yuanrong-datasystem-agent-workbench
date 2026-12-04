@@ -655,6 +655,14 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sh
 
 此对照是同节点单客户端的技术探针，尚未通过真实编排入口、混合版本和完整并发语义验证。天梯 `/home/worktrees/kas-ticket-latency309/check` 终态为 `verify=0 cleanup=0`，原始收据清单为 `bed96a75bb58d7d7ce7896d87e6911636469738ea206b0feba08d5b92fce12f4`，归约清单为 `84b59ca8d10164e256ee40da5403ad92176887403c3065274c6be1f806cda3a7`。两次复算字节相同。[预留记录时延对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-ticket-latency)
 
+### 4 MiB 载荷与小描述符的 SDK 批量申请
+
+313 用 PR `b2dda45` 的无载荷校验格式构造 170 字节描述符，在天梯沿用相同 SDK 和一个真实元戎 worker。现有方式单独 `Create` 4 MiB，再并行 `Set(Buffer)` 和 `Set(StringView)`。候选一次 `MCreate` 申请载荷和描述符，随后仍用两次独立 `Set(Buffer)`。48 对交替顺序，正式 SDK 路径和候选共计 192 次独立客户端字节对比通过。候选 48 个描述符与所有载荷都匹配 worker 共享 memfd。发布前及放弃预分配后检查 key 不可见。
+
+准备 p95 为现有／候选 3.814／3.808 ms，发布 p95 为 0.682／0.608 ms，逐请求合计的 p50 为 1.450／1.495 ms、p95 为 4.626／4.265 ms。合计 p95 的配对差区间为 [−0.494, +0.367] ms，现有单并发端到端差距仍需优化。此诊断计时只覆盖 SDK 准备和发布，未纳入同步目录提交或两阶段重叠。保留现有 PR 路径。
+
+首次预检沿用了旧启动器的根路径，在启动服务前退出。修正后，天梯 `/home/worktrees/kas-sdk-mixed313-retry` 的终态为 `verify=0` 和 `startup=0 probe=0 cleanup=0`。输入、结果、证据清单均可核验，归约逐字节复算一致。证据清单 SHA-256 为 `4b4d7e625e92bd527c9f2e5204d217bef6d695363d3f53f6f616708df677c8e0`。[混合批量申请结果](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-sdk-mixed-mcreate)
+
 ### 单独改变 WAL 介质的性能上限
 
 310 使用 PR 同树 `4e76a6e`、同一 ELF 和正式端点平衡调度器。四窗以 XFS／tmpfs／tmpfs／XFS 放置 PostgreSQL 的 `pg_wal`，实际挂载逐窗核对。PostgreSQL 数据目录保持 `/home` XFS，两侧各 4 个数据实例和 8 CPU / 24 GiB / 12 GiB，目录仍为 2 CPU。同步提交、fsync、完整页写、fdatasync 和其他工作负载参数相同，共 2,304 次写后逐字节正确。tmpfs 是易失介质，该对照用于隔离介质成本。
