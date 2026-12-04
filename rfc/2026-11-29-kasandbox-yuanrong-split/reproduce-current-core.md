@@ -797,6 +797,8 @@ WAL 同步累计耗时逐窗为 783.49、1.68、1.78、743.42 ms，对应 277、
 ssh tiantiyun-80c128g 'set -e; cd /home/worktrees/kas-c1-executor-finish297; test "$(cat terminal)" = verify=0; sha256sum --quiet -c results.sha256; python3 -B - .' < rfc/2026-11-29-kasandbox-yuanrong-split/c1-put-publication-overlap-bound.py
 ```
 
+用已保存的 249 Guest 分段汇总补做同一类上限检查。四对、24 次读回、8 个快照和 48 个制品的原收据为 PASS。元戎四次均由 `memfile-body` 最后完成，同步上传分别为 45.595、40.610、38.276、44.176 ms。按每个制品实际 `close` 结束时刻，分别减去 `native.manifest_put` 和 `publish` 中较短的一段，再取六个制品中最晚结束的时刻。假设该段可以完全重叠，上传可省 0.331–0.571 ms；相同模型下把整个目录发布归零，可省 2.639–4.887 ms。前者支持降低此方向的 Guest 优化优先级，后者仅用于估算，包含实际仍需保留的同步提交。四对属于带探针窗口，单并发缓存和正式 Guest 40 对继续使用各自原始成绩。复算输入 `summary-stages.json` SHA-256 为 `6fece1bb6f5ee58385944ff5de36506cb3d169c59b982c8fbfdffbc96a30089f`。[Guest 分段与设备归因](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-guest-disk-io)
+
 ## 当前文件范围
 
 原 #258 的 `31bc202` 以 `7e8d1b8` 为基线，涉及 96 个文件，其中 `packages/` 68 个、`tests/` 16 个、`migrate-tool/` 7 个、`docs/` 1 个和根目录 4 个。#300 按更新后的社区基线保留独立模块、部署和单测入口。编排器的薄接入和性能验证在各自工作区维护。
