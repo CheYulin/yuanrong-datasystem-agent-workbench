@@ -325,6 +325,12 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-balanced-trace283 && sha256sum 
 
 同一 Mooncake 提交的 `PutEnd` 先让对象可读，再在启用 OpLog 时提交到写入队列并返回；该分支不等待 durable prefix。开启 HA OpLog 或周期快照因此不能直接等同于元戎的逐操作同步目录提交。现有对照不通过更改这些模式来追求相同分数。[PutEnd 发布顺序](https://github.com/kvcache-ai/Mooncake/blob/719735896c86b56fabec6cf3e825fb2ea640597a/mooncake-store/src/master_service.cpp#L4646-L4660) [OpLog 入队实现](https://github.com/kvcache-ai/Mooncake/blob/719735896c86b56fabec6cf3e825fb2ea640597a/mooncake-store/src/master_service.cpp#L13145-L13178)
 
+311 在天梯实际检查已封存的正式 Mooncake Master。其 CMake 配置为 `STORE_USE_ETCD=OFF`，对独立 etcd 启用 HA 时返回 `UNAVAILABLE_IN_CURRENT_MODE`，因此不能只改启动参数开启 OpLog。用同一源码 `7197358` 在独立 worktree 构建 `STORE_USE_ETCD=ON` 的 Master，沿用已验证的客户端和 pool。编译结束后补齐独立构建的共享库搜索路径并核对实际链接。正式产物不变。
+
+一个本机 etcd 和一个 Mooncake pool。8 次 4 MiB 写后逐字节读回通过，其中 4 次暂停该实验自己的 etcd 进程 500 ms。每次都在暂停确认后发 Put。Put 确认早于 etcd 恢复至少 493.21 ms，独立客户端完整读回早于恢复至少 484.10 ms。恢复后，etcd 的 `durable_prefix` 及包含当前对象键的批记录才出现新 revision。所有临时服务已退出。这组数据实证了确认与持久化的顺序，延迟表仍沿用正式配置。
+
+天梯 `/home/worktrees/kas-mooncake-oplog311` 的 `build-terminal` 及 `ha-run/terminal` 都为 `verify=0`。构建与运行清单 SHA-256 为 `54b1e8735d7a227a25aad9e24dde6ffa63a3b73d0ca22d57ebb4307f9f789fd1` 和 `d946a57da49a69644715c5cd276e8671ee940ee24e7daa70197ae5cfd8cbd6c1`。对 `ha-build.sha256` 及 `ha-run/results.sha256` 分别在对应工作目录执行 `sha256sum -c` 可核对，前次失败收据保留。[Mooncake OpLog 运行验证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-mooncake-oplog-ack)
+
 285 在 `/home/worktrees/kas-c1-wal-device285` 排在 284 收据完成后启动，持久性和 283 的平衡顺序一致。使用 WAL 文件的 inode 和前后均稳定的物理 extent，将自有 WAL fdatasync 对到 `sda` 的请求入队、派发和完成，排除合并或重叠产生的歧义并报告匹配覆盖率。该诊断用于判断延迟发生在 XFS 提交路径、块队列或设备服务。只采样，不切换磁盘调度器。输入清单 SHA-256 为 `828849bc615449859cbaf76601f08a1582706ebc5eeb3a53b0999901d31a4e2f`。
 
 285 完成 192 次内容校验，匹配 192 个 API 目录阶段 WAL 同步及其物理请求，均有入队、派发和完成匹配。稳定 WAL extent 上识别 260 笔完成的写请求。按同一同步调用计算，块请求派发到完成的区间并集占比中位数 95.12%，入队到派发占 1.16%。最慢的首波准入同步为 8.580 ms，其中派发到完成 8.419 ms、宿主入队 0.036 ms。指标覆盖宿主可见的 `sda` 服务时间，不能拆分虚拟设备以下的耗时。结果清单 SHA-256 为 `04bfb2bd4f070c97342076a43c15086cec2197f142dcfa0e83fd9f929e59283e`，归约逐字节重算一致。
