@@ -741,6 +741,23 @@ C1 首波两个候选窗的元戎 p95 分别为 17.78、19.55 ms，基线窗为 
 
 单并发启动至就绪加首波的 p95 为 PR 基线 389.77、未预热 391.36、预热 408.94、同期 Mooncake 713.14 ms。扣除 Mooncake 同期变化后，C1 首波预热减未预热的 p95 差值区间为 [−16.23, +9.36] ms。C8 复用吞吐 p50 为候选 2,305.9 MiB/s、同窗 Mooncake 1,792.1 MiB/s。单并发点估计接近，区间仍不足以验收不劣化，PR 保留 `b2dda45`。天梯 `/home/worktrees/kas-warm-handoff332/bench` 终态 `verify=0`，结果清单 SHA-256 为 `3a56e04422396703b3d211752565249b516960b0d03818766c4bc45b8c66b005`。[发布计划预热六窗](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-transaction-lease-warm)
 
+### 333 单并发八窗复验
+
+基线为 `b2dda45`，发布计划预热候选为 `91fbfb1`。八次独立重部署，按基线、候选、候选、基线、候选、基线、基线、候选运行。每侧都是 4 个数据实例、8 CPU、24 GiB 服务内存与 12 GiB 缓存容量。元戎保留 XFS WAL、同步提交和 8 条空闲目录连接。两侧共 1,536 次 4 MiB 写后逐字节读回通过。每版每侧每阶段有 192 条样本。
+
+| 4 MiB Put p95（ms） | 元戎 PR 基线 | 同窗 Mooncake | 预热元戎 | 同窗 Mooncake | 候选减同窗 Mooncake 的 95% 区间 | 候选相对 PR 的调整后 95% 区间 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| C1 首波 | 16.35 | 15.64 | 15.95 | 15.36 | [−3.70, +1.64] | [−4.99, +6.28] |
+| C1 复用 | 10.36 | 10.24 | 10.89 | 9.85 | [−1.60, +1.78] | [−1.22, +9.05] |
+
+基线元戎 / 同窗 Mooncake / 预热元戎 / 同窗 Mooncake 的启动至就绪加首 Put p95 分别为 400.42 / 813.58 / 401.58 / 764.21 ms。同时报告候选减候选同窗 Mooncake，以及扣除 Mooncake 同期变化后候选减 PR 基线的 95% 配对区间。按部署窗配对，再在窗内按端点和执行顺序分层重采样。两档均有 3 个候选窗的元戎 p95 落后，首波与复用的合并差值分别为 +0.59 和 +1.03 ms，两个 95% 区间均跨零。候选仍未通过单并发不劣化验收。正式 PR 源为 `b2dda45`。天梯 `/home/worktrees/kas-warm-c1-333/bench` 终态 `verify=0`，输入和结果清单已核验，归约逐字节复算一致。结果清单 SHA-256 为 `634781269b6326fd77ea1534e42fc141c37cdb9fe824dee4bac550d06dd2929c`，汇总 SHA-256 为 `d3f0cdf9248fa6665f4e5d59272532afc93f430280b4f65807a19393198d1c5b`。[单并发复验](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-transaction-lease-eight-windows)
+
+四个候选窗的 PostgreSQL 分别执行 260、264、261、261 次 WAL 同步，共 1,046 次、累计 2,980.95 ms。四个基线窗共 1,043 次、2,955.28 ms。这是整个采样窗计数，包含准备和读回相关背景活动，只用于确认目录写入负载相当。首波 Put p50 为候选 12.05 ms、同窗 Mooncake 14.47 ms；复用 p50 为 8.62 / 8.61 ms。差距集中在尾部，仍沿用已有逐请求诊断定位目录同步和共享缓冲准备。
+
+站点提交 `4048082` 已发布汇总和逐窗 ECharts。公网新增章节 SHA-256 为 `fe287efcbcb169d553299d44e75c51569abfa31345a911281f31c723ee329d06`。Chrome 在 1440、900 和 390 像素下均通过首波、复用切换与红绿核对。
+
+334 构建 `91fbfb1` 的实际编排器 ELF，SHA-256 为 `b45574355b2b70ec37b8077454ac68a6a6f7d4026adf65153c422730266a7a28`。335 用该 ELF、仓库验证器 `9391b77` 和 E2B SDK 2.50.0 跑完 `start.sh --skip-install test-e2e --all`，116/116 通过，53 项资源清理完成。捕获 68 个实际运行 Firecracker 进程、16 个 worker 与编排器 SDK 的共享 memfd 匹配。原前端已恢复，隔离的后端及 PostgreSQL 已退出。这轮是功能与共享内存验证。天梯工作目录分别为 `/home/worktrees/kas-warm-guest-build334` 和 `/home/worktrees/kas-full-guest335-warm`。335 的终态为 `verify=0 cleanup=0`，含原始验证结果的证据清单 SHA-256 为 `8a19d33958baf304d28bf5991d591d2f98918f0646717631f48a81e6558b89d9`。
+
 ### 单独改变 WAL 介质的性能上限
 
 310 使用 PR 同树 `4e76a6e`、同一 ELF 和正式端点平衡调度器。四窗以 XFS／tmpfs／tmpfs／XFS 放置 PostgreSQL 的 `pg_wal`，实际挂载逐窗核对。PostgreSQL 数据目录保持 `/home` XFS，两侧各 4 个数据实例和 8 CPU / 24 GiB / 12 GiB，目录仍为 2 CPU。同步提交、fsync、完整页写、fdatasync 和其他工作负载参数相同，共 2,304 次写后逐字节正确。tmpfs 是易失介质，该对照用于隔离介质成本。
