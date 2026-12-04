@@ -610,6 +610,18 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-window-controls302 && sha256sum
 
 四项元戎 p95 的配对区间均跨零，单并发复用为 [−2.18, +0.98] ms；并发 8 复用吞吐 p50 从 2,257.02 到 2,278.78 MiB/s。目录限流发生比例依次为 20/381、422/996、380/963、22/378，较短周期仍有较多限流。PR 使用 100 ms 默认周期。天梯 `/home/worktrees/kas-catalog-period306/bench` 终态 `verify=0`，结果清单为 `e6f11608e217a770fe8b2f9188d8f43b5a94009b8d0be0e24d1ee38a7e5db235`。[配额周期对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-catalog-period) · [Linux cgroup CPU 配置](https://docs.kernel.org/admin-guide/cgroup-v2.html#cpu-interface-files)
 
+### 目录限流对应客户端启动阶段
+
+307 使用与 PR 同树的 `4e76a6e`、正式调度器、四实例和 2+6 CPU，以每窗 16 对测 4 MiB Put 的并发 1 和 8。两侧共 576 次写后逐字节正确。目录配额周期 100 ms、突发关闭，保持同步提交和原有缓存配置。为区分阶段，在验证器输出中补充客户端启动与校验的绝对边界；BPF 按该目录 cgroup 的 inode 过滤调度器事件，配对同一 CFS runqueue 的限流起止。首次控制器放置在外部目录时触发输出路径预检，修正真实源码根后独立重跑，原控制器正常清退。
+
+工作负载测量边界内，260 个事件配对为 130 个 runqueue 限流区间，单调钟转换误差上界约 1.65 µs。各 runqueue 并集 1,114.16 ms 全部与 32 次元戎客户端组启动中的 23 次相交。首波与复用合计 288 笔元戎 Put、其后读回校验以及同期 Mooncake 阶段均无重叠。PG 的 cgroup 计数同时增加 23 个限流周期。逐 runqueue 相加与 cgroup 累计统计口径不同，分别为 6,016.66 和 5,692.70 ms。本次证据说明 CPU 配额影响了这个窗口的客户端启动，无法用它解释已经就绪后的单并发写入差距。
+
+天梯 `/home/worktrees/kas-catalog-sched307-retry/bench` 终态 `verify=0`。探针只用于诊断，没有改变正式对照。分段结果可独立复算，清单 `d4614c6f3f4816e2738e06d7dd8d029e9e517d7206f089c56ebe0f9bdb28840f`。[目录限流阶段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-catalog-throttle-stages)
+
+```bash
+ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sha256sum --quiet -c inputs.sha256 results.sha256 && python3 -B - .. | cmp - final-reduction/phase-summary.json' < rfc/2026-11-29-kasandbox-yuanrong-split/c1-catalog-throttle-stages.py
+```
+
 ### PR 源分支的快进记录
 
 以 PR #300 的原源 `54e5d8b` 新建独立分支，先合并社区 `2f77ac2` 得到 `f69be72`，再逐一引入九个性能与验证提交并记录原提交。结果 `b2dda45ae60bffc688a62da19aa50991833a6034` 已推送到 yche 的独立分支。原 PR 源提交和社区主线均为其祖先。已普通快进 `codex/yuanrong-core-kas`，GitCode `refs/merge-requests/300/head` 已同步。
