@@ -671,6 +671,16 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sh
 
 两轮均为 `verify=0 cleanup=0`，输入与结果清单通过，归约逐字节复算一致。天梯目录为 `/home/worktrees/kas-ticket-multiclient318/check` 与 `/home/worktrees/kas-ticket-multiclient319/check`，证据清单 SHA-256 依次为 `de44994469e861f7ab0bb53ccd3e5e5fd0b9bb309a1d0d44a8dfa590ec070678` 与 `3f38c842f5336d9b691e04030d432651f297449f42dc203dae8259ea9ac7f76b`。原型本轮是单进程共享池、不同路径。多进程、同路径冲突和异常恢复需独立验证。[并发补池及阶段耗时](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-ticket-concurrent-refill)
 
+### 将补池合入目录发布事务
+
+320–322 对照独立后台补池与合并补池。后者在一条 SQL 中发布当前对象并补 8 条记录，收到同步提交确认后才交付新记录。两侧维持低水位 16 与现有两个 SDK 写入。四个 worker，单并发使用一个客户端，并发 8 使用八个客户端。三轮共 2,304 次 4 MiB 逐字节和描述符校验通过，无空池。合并组每轮四次用重复 Generation 触发事务失败，验证对象指针、已发布标记和新预留记录均未部分落库。
+
+321、322 在每窗做相同 SDK 预热，分别按 B/A/A/B 与 A/B/B/A 运行，读取同一隔离 PostgreSQL 的 `pg_stat_wal`。单并发每 64 笔的实际 WAL 同步在四组配对中均从 70 次降至 64 次。并发 8 每 128 笔的 WAL 同步分别为 67→74、65→59、77→61、63→62，独立写事务则每窗从 142 降至 128。
+
+两轮单并发的逐窗 p95 差值为 +1.570、−1.554、−22.628、−1.498 ms，方向未在每个配对中复现。最大差值对应后台首窗 p95 31.204 ms，其中同一请求 SDK 26.125 ms、目录发布 4.999 ms。并发 8 四对分别为 +1.178、−0.068、−2.294、+0.274 ms，合并 p95 13.437 ms，后台为 13.034 ms。320 的合并先导窗还出现 40.811 ms 单并发写，其中目录发布 35.285 ms。保留后台补池作为诊断基线。正式 PR 仍用其原有目录，当前实测不覆盖可上线替换或同窗 Mooncake 对照。
+
+天梯收据分别位于 `/home/worktrees/kas-ticket-commit320/check`、`/home/worktrees/kas-ticket-commit321/check`、`/home/worktrees/kas-ticket-commit322/check`，均为 `verify=0 cleanup=0`。两次预热对照经 `compare.py` 逐字节重算一致，322 证据清单覆盖合并归约与 321 清单，SHA-256 为 `09a226082964347a769f1a47585b579e113f8b132084e159566345add73cb0d6`。[发布与补池合并对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-ticket-commit-refill)
+
 ### 4 MiB 载荷与小描述符的 SDK 批量申请
 
 313 用 PR `b2dda45` 的无载荷校验格式构造 170 字节描述符，在天梯沿用相同 SDK 和一个真实元戎 worker。现有方式单独 `Create` 4 MiB，再并行 `Set(Buffer)` 和 `Set(StringView)`。候选一次 `MCreate` 申请载荷和描述符，随后仍用两次独立 `Set(Buffer)`。48 对交替顺序，正式 SDK 路径和候选共计 192 次独立客户端字节对比通过。候选 48 个描述符与所有载荷都匹配 worker 共享 memfd。发布前及放弃预分配后检查 key 不可见。
