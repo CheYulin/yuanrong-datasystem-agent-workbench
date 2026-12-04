@@ -707,6 +707,14 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sh
 
 天梯收据位于 `/home/worktrees/kas-sdk-copy323/check` 和 `/home/worktrees/kas-sdk-copy324/check`，均为 `verify=0 cleanup=0`。归约逐字节重放一致，证据清单 SHA-256 分别为 `8305fd5e364b0e7cae57abfa9ef3fc971106d579ebe951deb86d403fe42fc10c` 和 `451153dcc517da3b4e582b3bb0c14308fcc9be4b10b577628e883342949e50d6`。[公开 Put 的 SDK 与目录分段](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-put-copy-phases)
 
+### 在发布事务内转移写租约
+
+325 从 PR 同树提取实际目录 SQL。在一个隐式同步事务内发布对象，将对象独占锁与命名空间共享锁转为事务持有，再释放原会话锁，省掉发布后的独立解锁请求。独立连接在提交前尝试对象读锁和命名空间删除锁均失败，提交后看到新指针并可取得两把锁。回滚时保留旧状态且无锁泄漏。不完整库存仍保持会话租约以便正常清理。96 组均以六种顺序平衡比较。现有串行、旧的批量提交、事务锁方案的目录 p95 分别为 5.154、6.044、4.174 ms。新方案相对串行差值区间为 [−4.110, +0.839] ms。
+
+326 在四个真实 worker 上以 A/B/B/A、B/A/A/B 比较公开 4 MiB Put，SDK 和两次同步目录提交保持一致。1,536 次独立客户端逐字节读回通过。单并发四个配对的 p95 差值均为负，依次为 −6.846、−0.886、−0.497、−3.039 ms。合并样本 p95 为原路径 12.202 ms、事务锁方案 10.555 ms。并发 8 的逐窗差值为 +45.415、−55.571、−35.889、+31.361 ms，尾延迟仍需同窗复验。本轮比较两个元戎路径，未重跑同期 Mooncake。
+
+327 将候选整理为独立 KASandbox 提交 `3f36ace`，只改三个已有文件。真实 PostgreSQL 普通和原生 SDK race 均通过，终态均为 `verify=0 cleanup=0`。测试覆盖不完整库存可重试、成功后结束写租约以及新连接能在旧会话归还前读取提交结果。325、326、327 的证据清单 SHA-256 分别为 `a21a36d350203c611448c5a3fa0ef4c6ac7f52d8fdd5089535aab1950a99112a`、`fed713d9313f0d561d9d06e3a754da65d048eb0e7a69985b28b48bd453f4d5f3`、`3606c575dda60a131f01a5cd7f3f4aa59094e680eaabe1216716111cd1d5822a`。正式 PR 仍保留原路径，独立候选需要同窗 Mooncake 与 Guest 复验。[候选提交](https://gitcode.com/yche-huawei/KASandbox/commit/3f36ace) [同节点验证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-transaction-lease)
+
 ### 单独改变 WAL 介质的性能上限
 
 310 使用 PR 同树 `4e76a6e`、同一 ELF 和正式端点平衡调度器。四窗以 XFS／tmpfs／tmpfs／XFS 放置 PostgreSQL 的 `pg_wal`，实际挂载逐窗核对。PostgreSQL 数据目录保持 `/home` XFS，两侧各 4 个数据实例和 8 CPU / 24 GiB / 12 GiB，目录仍为 2 CPU。同步提交、fsync、完整页写、fdatasync 和其他工作负载参数相同，共 2,304 次写后逐字节正确。tmpfs 是易失介质，该对照用于隔离介质成本。
