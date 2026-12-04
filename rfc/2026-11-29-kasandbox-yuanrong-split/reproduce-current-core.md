@@ -663,6 +663,14 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sh
 
 首次预检沿用了旧启动器的根路径，在启动服务前退出。修正后，天梯 `/home/worktrees/kas-sdk-mixed313-retry` 的终态为 `verify=0` 和 `startup=0 probe=0 cleanup=0`。输入、结果、证据清单均可核验，归约逐字节复算一致。证据清单 SHA-256 为 `4b4d7e625e92bd527c9f2e5204d217bef6d695363d3f53f6f616708df677c8e0`。[混合批量申请结果](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-sdk-mixed-mcreate)
 
+### 复用已有目录命名空间
+
+315 基于 PR `b2dda45` 把目录 `Open` 的命名空间查找与缺失时注册放进一条 SQL。已有命名空间跳过 `INSERT`，两次同步 Put 提交和数据格式保持原样。首次并发注册如果输掉唯一键竞争，在新语句快照查找已提交 ID。候选只改目录实现和对应回归两个已有路径，独立分支为 `codex/yuanrong-pr300-catalog-namespace-open`，提交 `9f5e057`。
+
+天梯 PostgreSQL 16.15 上，真实数据库与 SDK 标签的模块 race 均通过。并发首建测试先确认等待另一个事务提交，再核对复用同一 ID，独立重复 10 轮通过。四窗按 A/B/B/A 在同一 PostgreSQL 重开已有命名空间，各 48 次，使用 8 条空闲连接和通用计划。基线两个窗口各使序列推进 48 次，候选均为 0。`Open` 合并窗口 p50/p95 为 23.193/27.357 → 22.468/27.315 ms，按窗口内重采样的 p50 和 p95 差值区间分别为 [−1.926, +1.473]、[−1.288, +0.688] ms。这个实验计量连接初始化，不包含 Put。候选保留独立分支。
+
+天梯 `/home/worktrees/kas-catalog-namespace315` 的常规和原生 race 终态均为 `verify=0 cleanup=0`，结果复算逐字节一致。结果和原生清单 SHA-256 分别为 `980baf1fd702d9cc4db3820fedcc7f18800ee11b2e57803590258fef23b8f49c` 和 `7caaffa267518986a5286d58533228315e9ab6fb2207e0ba86c060c484a2c401`。[目录初始化验证](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-catalog-namespace-open)
+
 ### 单独改变 WAL 介质的性能上限
 
 310 使用 PR 同树 `4e76a6e`、同一 ELF 和正式端点平衡调度器。四窗以 XFS／tmpfs／tmpfs／XFS 放置 PostgreSQL 的 `pg_wal`，实际挂载逐窗核对。PostgreSQL 数据目录保持 `/home` XFS，两侧各 4 个数据实例和 8 CPU / 24 GiB / 12 GiB，目录仍为 2 CPU。同步提交、fsync、完整页写、fdatasync 和其他工作负载参数相同，共 2,304 次写后逐字节正确。tmpfs 是易失介质，该对照用于隔离介质成本。
