@@ -665,6 +665,12 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sh
 
 316 的原始日志把行尾写成字面转义，计数步骤退出 1，Go 用例本身通过，服务全部回收。保留原始输出后，归约按实际分隔符解析并逐字节复算一致，证据清单 SHA-256 为 `085a982b46311cf1ddda38002c1ba5726248f2939b8e33eb8236020c4481203a`。317 修正日志格式，终态 `verify=0 cleanup=0`，汇总重算一致，证据清单 SHA-256 为 `fb0dd5e9cf2f5dd8c48e1da02102afd341923da8e1f6cf688f823a248ea56dfb`。天梯收据分别在 `/home/worktrees/kas-ticket-async316/check` 和 `/home/worktrees/kas-ticket-burst317/check`。[预留池补充对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-ticket-async-refill)
 
+318、319 将原型扩为四个真实 worker、单进程八个 SDK 客户端，各有独立数据库会话。每窗先同步填 16 条，后台每次同步补 8 条，按低水位 `4 / 16 / 16 / 4` 把各 128 笔写入发完再读回。两轮共 1,024 次 4 MiB 字节和描述符校验通过，另用独立数据库连接核对每条当前指针及一次性票据使用。低水位 4 在 512 笔中有 13 笔领取时池为空，最大等池 2.535 ms。低水位 16 的 512 笔零空池，领取最大 0.017 ms。
+
+318 的高水位两窗 Put p95 为 48.986、11.439 ms。319 带 SDK 与目录分段，四窗 Put p95 为 17.042、14.582、12.514、11.800 ms。319 每窗从 p95 排名起共 7 笔慢请求，合计 14 笔以 SDK 为最长阶段、14 笔以目录发布为最长阶段。高水位第二窗的 p95 请求 14.582 ms，其中 SDK 3.584 ms、目录发布 10.982 ms、等池 0.002 ms。17/28 笔慢请求与后台补充有时间重叠，此证据不能量化因果。高水位消除了这两轮的空池，尾延迟仍需按 SDK 和目录分段继续验证。
+
+两轮均为 `verify=0 cleanup=0`，输入与结果清单通过，归约逐字节复算一致。天梯目录为 `/home/worktrees/kas-ticket-multiclient318/check` 与 `/home/worktrees/kas-ticket-multiclient319/check`，证据清单 SHA-256 依次为 `de44994469e861f7ab0bb53ccd3e5e5fd0b9bb309a1d0d44a8dfa590ec070678` 与 `3f38c842f5336d9b691e04030d432651f297449f42dc203dae8259ea9ac7f76b`。原型本轮是单进程共享池、不同路径。多进程、同路径冲突和异常恢复需独立验证。[并发补池及阶段耗时](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-ticket-concurrent-refill)
+
 ### 4 MiB 载荷与小描述符的 SDK 批量申请
 
 313 用 PR `b2dda45` 的无载荷校验格式构造 170 字节描述符，在天梯沿用相同 SDK 和一个真实元戎 worker。现有方式单独 `Create` 4 MiB，再并行 `Set(Buffer)` 和 `Set(StringView)`。候选一次 `MCreate` 申请载荷和描述符，随后仍用两次独立 `Set(Buffer)`。48 对交替顺序，正式 SDK 路径和候选共计 192 次独立客户端字节对比通过。候选 48 个描述符与所有载荷都匹配 worker 共享 memfd。发布前及放弃预分配后检查 key 不可见。
