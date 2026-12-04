@@ -655,6 +655,16 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-catalog-sched307-retry/bench && sh
 
 此对照是同节点单客户端的技术探针，尚未通过真实编排入口、混合版本和完整并发语义验证。天梯 `/home/worktrees/kas-ticket-latency309/check` 终态为 `verify=0 cleanup=0`，原始收据清单为 `bed96a75bb58d7d7ce7896d87e6911636469738ea206b0feba08d5b92fce12f4`，归约清单为 `84b59ca8d10164e256ee40da5403ad92176887403c3065274c6be1f806cda3a7`。两次复算字节相同。[预留记录时延对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-ticket-latency)
 
+### 预留池后台补充
+
+316 和 317 在天梯复用 309 的同一 SDK、真实 worker、独立 PostgreSQL、同步提交及两次 SDK 写入。原型在池剩 4 条时用独立数据库连接同步提交下一批 8 条预留，再让请求使用这些已经持久化的标识。两轮各 48 次现有 Put 和 48 次原型写，合计 192 次 4 MiB 逐字节读回通过。
+
+316 交替测两路并逐次读回，现有／原型 p95 为 10.784／10.206 ms，原型包含等待池的开销。分块重采样的 p95 差值区间为 [−6.153, −0.247] ms。5 次后台补充各与一笔原型写重叠，没有与同期现有 Put 重叠。首次填池单独耗时 6.532 ms。
+
+317 先连续执行原型 48 次，再执行现有 Put 48 次，所有读回放到计时之后。原型 48 次共 410.12 ms，5 批补充在各批首条记录使用前已经完成，提前量为 29.27–33.31 ms。请求端等待通道的最大墙钟为 5.3 µs，首次填池为 6.048 ms。两组运行顺序固定，此轮用于验证连续 C1 压力下的池耗尽风险。当前原型仍在诊断 schema 中，未覆盖高并发、多客户端、混合版本和 SDK 结果未知时的防重复消费，PR 正式对照沿用原数据。
+
+316 的原始日志把行尾写成字面转义，计数步骤退出 1，Go 用例本身通过，服务全部回收。保留原始输出后，归约按实际分隔符解析并逐字节复算一致，证据清单 SHA-256 为 `085a982b46311cf1ddda38002c1ba5726248f2939b8e33eb8236020c4481203a`。317 修正日志格式，终态 `verify=0 cleanup=0`，汇总重算一致，证据清单 SHA-256 为 `fb0dd5e9cf2f5dd8c48e1da02102afd341923da8e1f6cf688f823a248ea56dfb`。天梯收据分别在 `/home/worktrees/kas-ticket-async316/check` 和 `/home/worktrees/kas-ticket-burst317/check`。[预留池补充对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-ticket-async-refill)
+
 ### 4 MiB 载荷与小描述符的 SDK 批量申请
 
 313 用 PR `b2dda45` 的无载荷校验格式构造 170 字节描述符，在天梯沿用相同 SDK 和一个真实元戎 worker。现有方式单独 `Create` 4 MiB，再并行 `Set(Buffer)` 和 `Set(StringView)`。候选一次 `MCreate` 申请载荷和描述符，随后仍用两次独立 `Set(Buffer)`。48 对交替顺序，正式 SDK 路径和候选共计 192 次独立客户端字节对比通过。候选 48 个描述符与所有载荷都匹配 worker 共享 memfd。发布前及放弃预分配后检查 key 不可见。
