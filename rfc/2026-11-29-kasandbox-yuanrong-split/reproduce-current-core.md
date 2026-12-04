@@ -597,6 +597,19 @@ ssh tiantiyun-80c128g 'cd /home/worktrees/kas-c1-window-controls302 && sha256sum
 
 首波元戎自身 p95 配对差为 [−37.20, −0.01] ms，但 Mooncake 首波 p95 同期从 25.10 降至 15.35 ms。扣除该变化后区间为 [+0.75, +106.12] ms。单并发复用元戎自身配对差为 [−39.42, +1.01] ms。因此只确认减少了已观测的限流，继续用默认配置。天梯 `/home/worktrees/kas-catalog-burst305/bench` 结果清单为 `3ab35c7843b9c95659b149ea26cd391c80a750093b5e48fe41798ac5f60655d8`。[目录突发四窗](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-catalog-burst)
 
+### 固定 2+6 预算的目录调度周期
+
+306 用同一正式树和调度验证器对比目录周期 100／20／20／100 ms，配额分别为每周期 200／40／40／200 ms 的 CPU 时间。目录仍占等效 2 核，原生服务保持 6 核，突发值均为 0，目录持久化设置与 305 相同。四窗 2,304 次写后逐字节读回通过。
+
+| 4 MiB Put | 元戎 100 ms 周期 p95（ms） | 元戎 20 ms 周期 p95（ms） | 候选同期 Mooncake p95（ms） |
+| --- | ---: | ---: | ---: |
+| 单并发首波 | 15.46 | 15.41 | 15.12 |
+| 单并发复用 | 11.08 | 10.30 | 9.72 |
+| 并发 8 首波 | 22.60 | 20.95 | 31.57 |
+| 并发 8 复用 | 17.11 | 16.76 | 23.22 |
+
+四项元戎 p95 的配对区间均跨零，单并发复用为 [−2.18, +0.98] ms；并发 8 复用吞吐 p50 从 2,257.02 到 2,278.78 MiB/s。目录限流发生比例依次为 20/381、422/996、380/963、22/378，较短周期仍有较多限流。PR 使用 100 ms 默认周期。天梯 `/home/worktrees/kas-catalog-period306/bench` 终态 `verify=0`，结果清单为 `e6f11608e217a770fe8b2f9188d8f43b5a94009b8d0be0e24d1ee38a7e5db235`。[配额周期对照](https://yche.me/ops/kasandbox-pr258-split-20261129.html#candidate-cache-catalog-period) · [Linux cgroup CPU 配置](https://docs.kernel.org/admin-guide/cgroup-v2.html#cpu-interface-files)
+
 ### PR 源分支的快进记录
 
 以 PR #300 的原源 `54e5d8b` 新建独立分支，先合并社区 `2f77ac2` 得到 `f69be72`，再逐一引入九个性能与验证提交并记录原提交。结果 `b2dda45ae60bffc688a62da19aa50991833a6034` 已推送到 yche 的独立分支。原 PR 源提交和社区主线均为其祖先。已普通快进 `codex/yuanrong-core-kas`，GitCode `refs/merge-requests/300/head` 已同步。
